@@ -414,6 +414,7 @@ priv fn be_name_section(mut v: ui.View<BreathEditorMsg>, p: Palette, s: BreathEd
     card(mut v, "name_section", p, |mut v| {
         let label_st = be_text_style(mut v, label_font(), p.muted)
         v.text("label", c.name_field, label_st)
+        let field_id = v.scope_id().child("name")
         let field_st = v.style(ui.Style {
             font: body_font()
             color: .Some(p.text)
@@ -425,6 +426,7 @@ priv fn be_name_section(mut v: ui.View<BreathEditorMsg>, p: Palette, s: BreathEd
             radius: CONTROL_RADIUS
             pad: ui.Insets.xy(12.0, 10.0)
             caret_ink: .Some(p.accent)
+            focus_for: field_id
         })
         if s.native {
             ui.android.Editor.declare(s.name_ed, mut v, "name", c.name_field, ui.Style {
@@ -447,6 +449,7 @@ priv fn be_phases_section(mut v: ui.View<BreathEditorMsg>, p: Palette, s: Breath
     card(mut v, "phases", p, |mut v| {
         let title_st = be_text_style(mut v, label_font(), p.muted)
         v.text("title", c.phases, title_st)
+        v.describe_heading()
         stepper(mut v, "inhale", c.inhale, be_phase_display(s.draft.inhale_ms), p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: -500 }, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500 })
         stepper(mut v, "hold_full", c.hold_full, be_phase_display(s.draft.hold_full_ms), p, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: -500 }, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: 500 })
         stepper(mut v, "exhale", c.exhale, be_phase_display(s.draft.exhale_ms), p, BreathEditorMsg.StepPhase { phase: .Exhale, delta_ms: -500 }, BreathEditorMsg.StepPhase { phase: .Exhale, delta_ms: 500 })
@@ -505,6 +508,7 @@ priv fn be_preview_section(mut v: ui.View<BreathEditorMsg>, p: Palette, s: Breat
     card(mut v, "preview", p, |mut v| {
         let title_st = be_text_style(mut v, label_font(), p.muted)
         v.text("title", c.preview, title_st)
+        v.describe_heading()
         let entries = breath_preview(s.draft)
         v.col("phases", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
             for i in 0..4u64 {
@@ -548,9 +552,9 @@ pub fn breath_editor_view(s: BreathEditorState, c: Copy, mut v: ui.View<BreathEd
             v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
                 let question_st = be_text_style(mut v, label_font(), p.text)
                 v.text("question", c.unsaved_confirm, question_st)
-                v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                    secondary_button(mut v, "keep_editing", c.keep_editing, p, BreathEditorMsg.KeepEditing)
-                    secondary_button(mut v, "discard", c.discard, p, BreathEditorMsg.ConfirmDiscard)
+                v.col("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                    secondary_wide_button(mut v, "keep_editing", c.keep_editing, p, BreathEditorMsg.KeepEditing)
+                    secondary_wide_button(mut v, "discard", c.discard, p, BreathEditorMsg.ConfirmDiscard)
                 }
             }
         }

@@ -44,6 +44,24 @@ pub fn secondary_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: Palet
     v.button_box(key, label, .Hug, .Fixed { pt: CONTROL_H }, st, move msg)
 }
 
+/// Full-width secondary action for confirm dialogs and narrow phone layouts.
+pub fn secondary_wide_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: Palette, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: button_face(BUTTON_PT)
+        bg: .Some(p.surface)
+        hover_bg: .Some(p.surface_alt)
+        pressed_bg: .Some(ui.Color.mix_srgb(p.surface_alt, p.text, 0.10))
+        color: .Some(p.text)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: CONTROL_RADIUS
+        pad: ui.Insets.xy(16.0, 12.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Fill, .Fixed { pt: CONTROL_H }, st, move msg)
+}
+
 priv fn step_button_box<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: Palette, move msg: Msg) {
     let id = v.scope_id().child(key)
     let st = v.style(ui.Style {
@@ -87,13 +105,13 @@ pub fn stepper<Msg>(
 pub fn toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, checked: bool, p: Palette, move msg: Msg) {
     let action_id = v.scope_id().child(key).child("action")
     let action_st = v.style(ui.Style {
-        font: ui.Font.aligned(BODY_PT, ui.FACE_MEDIUM, .Left)
+        font: small_label_font()
         color: .Some(p.text)
         bg: .Some(if checked { p.surface_alt } else { p.surface })
         border_w: 1.0
         border: .Some(if checked { p.accent.with_alpha(0.55) } else { p.border })
         radius: CONTROL_RADIUS
-        pad: ui.Insets { left: 16.0, top: 12.0, right: 84.0, bottom: 12.0 }
+        pad: ui.Insets { left: 16.0, top: 12.0, right: 72.0, bottom: 12.0 }
         focus_for: action_id
     })
     v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: CONTROL_H }, min_w: TOUCH_MIN }) { mut v =>

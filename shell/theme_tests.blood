@@ -93,8 +93,8 @@ test "shell_theme: dark palette meets WCAG AA 4.5:1 for every text/background pa
     assert p.bg == ui.Color.from_rgb(RGB_BG, 1.0)
     assert p.text == ui.Color.from_rgb(RGB_TEXT, 1.0)
     assert p.accent == ui.Color.from_rgb(RGB_ACCENT, 1.0)
-    let bgs: [u32] = [RGB_BG, RGB_SURFACE, RGB_SURFACE_ALT]
-    let inks: [u32] = [RGB_TEXT, RGB_MUTED, RGB_ACCENT, RGB_DANGER, RGB_FOCUS]
+    let bgs: [u32] = [RGB_BG, RGB_SURFACE, RGB_SURFACE_ALT, RGB_SURFACE_HIGH, RGB_WELL]
+    let inks: [u32] = [RGB_TEXT, RGB_MUTED, RGB_ACCENT, RGB_WARM, RGB_DANGER, RGB_FOCUS]
     for i in 0..inks.len() {
         for j in 0..bgs.len() {
             assert ui.tokens.contrast_ratio(inks[i], bgs[j]) >= 4.5
@@ -103,6 +103,8 @@ test "shell_theme: dark palette meets WCAG AA 4.5:1 for every text/background pa
     }
     assert ui.tokens.contrast_ratio(RGB_ON_ACCENT, RGB_ACCENT) >= 4.5
     assert ui.tokens.meets_aa(RGB_ON_ACCENT, RGB_ACCENT)
+    assert ui.tokens.contrast_ratio(RGB_ON_WARM, RGB_WARM) >= 4.5
+    assert ui.tokens.meets_aa(RGB_ON_WARM, RGB_WARM)
     // The calm dark palette is actually dark and low-chroma at the surface level.
     assert ui.tokens.relative_luminance(RGB_BG) < 0.05
     assert ui.tokens.relative_luminance(RGB_SURFACE) < 0.08

@@ -497,18 +497,18 @@ test "shell_strength_editor: header save and cancel buttons are wired with unsav
     assert saved.items[0].name == .Some("Prancha")
     assert saved.items[1].name is .None
     // Item action buttons are wired: down/up reorder, duplicate copies, remove drops.
-    se_tap(mut w, mut p, mut sh, se_item_id(0u64, "actions").child("down"))
+    se_tap(mut w, mut p, mut sh, se_item_id(0u64, "actions").child("order").child("down"))
     assert p.ed.items[0].name == ""
     assert p.ed.items[1].name == "Prancha"
-    se_tap(mut w, mut p, mut sh, se_item_id(1u64, "actions").child("up"))
+    se_tap(mut w, mut p, mut sh, se_item_id(1u64, "actions").child("order").child("up"))
     assert p.ed.items[0].name == "Prancha"
     assert p.ed.items[1].name == ""
-    se_tap(mut w, mut p, mut sh, se_item_id(0u64, "actions").child("duplicate"))
+    se_tap(mut w, mut p, mut sh, se_item_id(0u64, "actions").child("edit").child("duplicate"))
     assert p.ed.items.len() == 3u64
     assert p.ed.items[0].name == "Prancha"
     assert p.ed.items[1].name == "Prancha"
     assert p.ed.items[2].name == ""
-    se_tap(mut w, mut p, mut sh, se_item_id(1u64, "actions").child("remove"))
+    se_tap(mut w, mut p, mut sh, se_item_id(1u64, "actions").child("edit").child("remove"))
     assert p.ed.items.len() == 2u64
     assert p.ed.items[0].name == "Prancha"
     assert p.ed.items[1].name == ""

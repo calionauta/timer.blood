@@ -320,9 +320,9 @@ priv fn confirm_dialog(mut v: ui.View<HomeMsg>, p: Palette, c: Copy, card_st: ui
     v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: st }) { mut v =>
         let q_st = text_style(mut v, label_font(), p.text)
         v.text("question", c.delete_confirm, q_st)
-        v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            secondary_button(mut v, "cancel", c.cancel, p, HomeMsg.CancelDelete)
-            secondary_button(mut v, "confirm_delete", c.delete, p, HomeMsg.ConfirmDelete)
+        v.col("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            secondary_wide_button(mut v, "cancel", c.cancel, p, HomeMsg.CancelDelete)
+            secondary_wide_button(mut v, "confirm_delete", c.delete, p, HomeMsg.ConfirmDelete)
         }
     }
 }

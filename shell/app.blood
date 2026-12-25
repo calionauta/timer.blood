@@ -251,6 +251,7 @@ pub fn summary_view(s: SummaryState, c: Copy, mut v: ui.View<AppMsg>) {
     let status_text = if s.stopped { c.stopped } else { c.complete }
     v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
         v.text("title", c.summary, title_st)
+        v.describe_heading()
         card(mut v, "summary_card", p, |mut v| {
             let value_st = v.style(ui.Style { font: timer_font(TIMER_SMALL_PT), color: .Some(p.text) })
             let label_st = v.style(ui.Style { font: label_font(), color: .Some(p.muted) })

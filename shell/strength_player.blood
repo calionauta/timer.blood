@@ -357,6 +357,7 @@ priv fn sp_summary_view(s: StrengthPlayerState, c: Copy, mut v: ui.View<Strength
     let elapsed_text = "${fmt_ms(s.session.summary.elapsed_ms)} s"
     v.col("summary", ui.Box { w: .Fill, h: .Hug, gap: 16.0, style: panel_st }) { mut v =>
         v.text("title", c.summary, title_st)
+        v.describe_heading()
         v.text("status", if stopped { c.stopped } else { c.complete }, meta_st)
         sp_summary_row(mut v, "elapsed", c.elapsed, elapsed_text, p)
         sp_summary_row(mut v, "sets", c.sets, sp_u64_text(s.session.summary.sets_completed), p)
@@ -385,6 +386,7 @@ pub fn strength_player_view(s: StrengthPlayerState, c: Copy, mut v: ui.View<Stre
             v.col("header", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
                 v.text("program", strength_player_program_text(s, c), meta_st)
                 v.text("item", strength_player_item_text(s), title_st)
+                v.describe_heading()
                 v.text("set", strength_player_set_text(s, c), meta_st)
             }
             v.col("body", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
@@ -451,26 +453,26 @@ pub fn strength_player_view(s: StrengthPlayerState, c: Copy, mut v: ui.View<Stre
                 v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
                     let question_st = sp_text_style(mut v, label_font(), p.text)
                     v.text("question", c.stop_confirm, question_st)
-                    v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                        secondary_button(mut v, "cancel", c.cancel, p, StrengthPlayerMsg.CancelStop)
-                        secondary_button(mut v, "confirm_stop", c.stop, p, StrengthPlayerMsg.ConfirmStop)
+                    v.col("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                        secondary_wide_button(mut v, "cancel", c.cancel, p, StrengthPlayerMsg.CancelStop)
+                        secondary_wide_button(mut v, "confirm_stop", c.stop, p, StrengthPlayerMsg.ConfirmStop)
                     }
                 }
             }
             if !s.confirm_stop {
-                v.col("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.col("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
                     if st is .Rest {
-                        v.row("rest_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
-                            secondary_button(mut v, "extend", c.extend_rest, p, StrengthPlayerMsg.ExtendRest)
-                            secondary_button(mut v, "skip", c.skip_rest, p, StrengthPlayerMsg.Skip)
+                        v.row("rest_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                            secondary_wide_button(mut v, "extend", c.extend_rest, p, StrengthPlayerMsg.ExtendRest)
+                            secondary_wide_button(mut v, "skip", c.skip_rest, p, StrengthPlayerMsg.Skip)
                         }
                     }
-                    v.row("session_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+                    v.col("session_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
                         if !(st is .Rest) {
-                            secondary_button(mut v, "skip", c.skip, p, StrengthPlayerMsg.Skip)
+                            secondary_wide_button(mut v, "skip", c.skip, p, StrengthPlayerMsg.Skip)
                         }
-                        secondary_button(mut v, "pause", if s.session.paused { c.resume } else { c.pause }, p, StrengthPlayerMsg.TogglePause)
-                        secondary_button(mut v, "stop", c.stop, p, StrengthPlayerMsg.AskStop)
+                        secondary_wide_button(mut v, "pause", if s.session.paused { c.resume } else { c.pause }, p, StrengthPlayerMsg.TogglePause)
+                        secondary_wide_button(mut v, "stop", c.stop, p, StrengthPlayerMsg.AskStop)
                     }
                 }
             }

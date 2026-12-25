@@ -380,7 +380,7 @@ priv fn se_seconds_text(ms: u64) -> str {
     out
 }
 
-priv fn se_small_button<Msg>(mut v: ui.View<Msg>, p: Palette, key: str, label: str, move msg: Msg) {
+priv fn se_small_button<Msg>(mut v: ui.View<Msg>, p: Palette, key: str, label: str, w: ui.Sizing, move msg: Msg) {
     let id = v.scope_id().child(key)
     let st = v.style(ui.Style {
         font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Center)
@@ -394,13 +394,14 @@ priv fn se_small_button<Msg>(mut v: ui.View<Msg>, p: Palette, key: str, label: s
         pad: ui.Insets.xy(8.0, 8.0)
         focus_for: id
     })
-    v.button_box(key, label, .Hug, .Fixed { pt: TOUCH_MIN }, st, move msg)
+    v.button_box(key, label, w, .Fixed { pt: TOUCH_MIN }, st, move msg)
 }
 
 priv fn se_name_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState, c: Copy) {
     card(mut v, "name_section", p, |mut v| {
         let label_st = se_text_style(mut v, label_font(), p.muted)
         v.text("label", c.name_field, label_st)
+        let field_id = v.scope_id().child("name")
         let field_st = v.style(ui.Style {
             font: body_font()
             color: .Some(p.text)
@@ -412,6 +413,7 @@ priv fn se_name_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: Streng
             radius: CONTROL_RADIUS
             pad: ui.Insets.xy(12.0, 10.0)
             caret_ink: .Some(p.accent)
+            focus_for: field_id
         })
         if s.native {
             ui.android.Editor.declare(s.name_ed, mut v, "name", c.name_field, ui.Style {
@@ -441,6 +443,8 @@ priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: Strength
     v.col_at("item", index, ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
         let title_st = se_text_style(mut v, label_font(), p.text)
         v.text("title", "${c.item.clone()} ${index + 1u64}", title_st)
+        v.describe_heading()
+        let field_id = v.scope_id().child("name")
         let field_st = v.style(ui.Style {
             font: body_font()
             color: .Some(p.text)
@@ -452,6 +456,7 @@ priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: Strength
             radius: CONTROL_RADIUS
             pad: ui.Insets.xy(12.0, 10.0)
             caret_ink: .Some(p.accent)
+            focus_for: field_id
         })
         if native {
             ui.android.Editor.declare(ed, mut v, "name", c.item_name, ui.Style {
@@ -467,11 +472,15 @@ priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: Strength
         } else {
             v.field("name", c.item_name, it.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetItemName { index, value: text })
         }
-        v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            se_small_button(mut v, p, "up", c.move_up, StrengthEditorMsg.MoveUp { index })
-            se_small_button(mut v, p, "down", c.move_down, StrengthEditorMsg.MoveDown { index })
-            se_small_button(mut v, p, "duplicate", c.duplicate, StrengthEditorMsg.DuplicateItem { index })
-            se_small_button(mut v, p, "remove", c.remove_item, StrengthEditorMsg.RemoveItem { index })
+        v.col("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            v.row("order", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                se_small_button(mut v, p, "up", c.move_up, .Fill, StrengthEditorMsg.MoveUp { index })
+                se_small_button(mut v, p, "down", c.move_down, .Fill, StrengthEditorMsg.MoveDown { index })
+            }
+            v.row("edit", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                se_small_button(mut v, p, "duplicate", c.duplicate, .Fill, StrengthEditorMsg.DuplicateItem { index })
+                se_small_button(mut v, p, "remove", c.remove_item, .Fill, StrengthEditorMsg.RemoveItem { index })
+            }
         }
         stepper(mut v, "sets", c.sets, "${it.sets}", p, StrengthEditorMsg.StepSets { index, delta: -1 }, StrengthEditorMsg.StepSets { index, delta: 1 })
         let seg_label_st = se_text_style(mut v, label_font(), p.muted)
@@ -503,8 +512,9 @@ priv fn se_items_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: Stren
         let title_st = se_text_style(mut v, label_font(), p.muted)
         v.row("items_head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             v.text("title", c.items, title_st)
+            v.describe_heading()
             v.spacer("gap", .Fill, .Fill)
-            se_small_button(mut v, p, "add", c.add_item, StrengthEditorMsg.AddItem)
+            se_small_button(mut v, p, "add", c.add_item, .Hug, StrengthEditorMsg.AddItem)
         }
         for i in 0..s.items.len() {
             let ed = if s.native && i < s.item_eds.len() {
@@ -567,9 +577,9 @@ pub fn strength_editor_view(s: StrengthEditorState, c: Copy, mut v: ui.View<Stre
             v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
                 let question_st = se_text_style(mut v, label_font(), p.text)
                 v.text("question", c.unsaved_confirm, question_st)
-                v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                    secondary_button(mut v, "keep_editing", c.keep_editing, p, StrengthEditorMsg.KeepEditing)
-                    secondary_button(mut v, "discard", c.discard, p, StrengthEditorMsg.ConfirmDiscard)
+                v.col("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                    secondary_wide_button(mut v, "keep_editing", c.keep_editing, p, StrengthEditorMsg.KeepEditing)
+                    secondary_wide_button(mut v, "discard", c.discard, p, StrengthEditorMsg.ConfirmDiscard)
                 }
             }
         }
