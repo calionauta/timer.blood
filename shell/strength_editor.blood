@@ -62,6 +62,9 @@ pub struct StrengthEditorState {
     pub confirm_discard: bool = false
     pub saved: Option<core.StrengthProgram> = .None
     pub cancelled: bool = false
+    pub native: bool = false
+    pub name_ed: ui.android.Editor = ui.android.Editor {}
+    pub item_eds: Vec<ui.android.Editor> = []
 }
 
 /// Bounds mirror `core.validate_strength`; step buttons clamp inside them.
@@ -173,15 +176,46 @@ pub fn strength_validation(p: core.StrengthProgram) -> Option<core.StrengthError
     }
 }
 
-pub fn strength_error_text(e: core.StrengthError) -> str {
+pub fn strength_error_text(e: core.StrengthError, c: Copy) -> str {
     match e {
-        .NoItems => ERROR_ITEMS,
-        .SetsOutOfRange => ERROR_SETS,
-        .DurationOutOfRange => ERROR_DURATION,
-        .TargetOutOfRange => ERROR_TARGET,
-        .PaceOutOfRange => ERROR_PACE,
-        .RestOutOfRange => ERROR_REST,
+        .NoItems => c.error_items.clone(),
+        .SetsOutOfRange => c.error_sets.clone(),
+        .DurationOutOfRange => c.error_duration.clone(),
+        .TargetOutOfRange => c.error_target.clone(),
+        .PaceOutOfRange => c.error_pace.clone(),
+        .RestOutOfRange => c.error_rest.clone(),
     }
+}
+
+pub fn strength_editor_sync_native(mut s: StrengthEditorState) {
+    if !s.native { return }
+    if s.name_ed.value != s.name {
+        let n = s.name.len
+        ui.android.Editor.set(mut s.name_ed, s.name.clone(), n, n)
+    }
+    while s.item_eds.len() < s.items.len() {
+        s.item_eds.push(ui.android.Editor {})
+    }
+    while s.item_eds.len() > s.items.len() {
+        let _gone = s.item_eds.pop() catch { NotFound {} => break }
+    }
+    for i in 0..s.items.len() {
+        if s.item_eds[i].value != s.items[i].name {
+            let n = s.items[i].name.len
+            let name = s.items[i].name.clone()
+            let e = ui.android.Editor {}
+            ui.android.Editor.set(mut e, move name, n, n)
+            let _ = s.item_eds.set(i, move e) ?? ()
+        }
+    }
+}
+
+pub fn strength_editor_name_id() -> ui.Id {
+    ui.key("app").child("strength_editor").child("root").child("content").child("form").child("name_section").child("name")
+}
+
+pub fn strength_item_name_id(index: u64) -> ui.Id {
+    ui.key("app").child("strength_editor").child("root").child("content").child("form").child("items").child("item").index(index).child("name")
 }
 
 /// Total planned duration of the draft: time sets, paced reps and rests count;
@@ -363,10 +397,10 @@ priv fn se_small_button<Msg>(mut v: ui.View<Msg>, p: Palette, key: str, label: s
     v.button_box(key, label, .Hug, .Fixed { pt: TOUCH_MIN }, st, move msg)
 }
 
-priv fn se_name_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState) {
+priv fn se_name_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState, c: Copy) {
     card(mut v, "name_section", p, |mut v| {
         let label_st = se_text_style(mut v, label_font(), p.muted)
-        v.text("label", NAME_FIELD, label_st)
+        v.text("label", c.name_field, label_st)
         let field_st = v.style(ui.Style {
             font: body_font()
             color: .Some(p.text)
@@ -379,11 +413,24 @@ priv fn se_name_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: Streng
             pad: ui.Insets.xy(12.0, 10.0)
             caret_ink: .Some(p.accent)
         })
-        v.field("name", NAME_FIELD, s.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetName { value: text })
+        if s.native {
+            ui.android.Editor.declare(s.name_ed, mut v, "name", c.name_field, ui.Style {
+                font: body_font()
+                color: .Some(p.text)
+                bg: .Some(p.surface_alt)
+                border_w: 1.0
+                border: .Some(p.border)
+                radius: CONTROL_RADIUS
+                pad: ui.Insets.xy(12.0, 10.0)
+                caret_ink: .Some(p.accent)
+            })
+        } else {
+            v.field("name", c.name_field, s.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetName { value: text })
+        }
     })
 }
 
-priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: StrengthItemDraft, index: u64) {
+priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: StrengthItemDraft, index: u64, native: bool, ed: ui.android.Editor, c: Copy) {
     let panel_st = v.style(ui.Style {
         bg: .Some(p.surface_alt)
         border_w: 1.0
@@ -393,7 +440,7 @@ priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: Strength
     })
     v.col_at("item", index, ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
         let title_st = se_text_style(mut v, label_font(), p.text)
-        v.text("title", "${ITEM} ${index + 1u64}", title_st)
+        v.text("title", "${c.item.clone()} ${index + 1u64}", title_st)
         let field_st = v.style(ui.Style {
             font: body_font()
             color: .Some(p.text)
@@ -406,62 +453,93 @@ priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: Strength
             pad: ui.Insets.xy(12.0, 10.0)
             caret_ink: .Some(p.accent)
         })
-        v.field("name", ITEM_NAME, it.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetItemName { index, value: text })
-        v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            se_small_button(mut v, p, "up", MOVE_UP, StrengthEditorMsg.MoveUp { index })
-            se_small_button(mut v, p, "down", MOVE_DOWN, StrengthEditorMsg.MoveDown { index })
-            se_small_button(mut v, p, "duplicate", DUPLICATE, StrengthEditorMsg.DuplicateItem { index })
-            se_small_button(mut v, p, "remove", REMOVE_ITEM, StrengthEditorMsg.RemoveItem { index })
+        if native {
+            ui.android.Editor.declare(ed, mut v, "name", c.item_name, ui.Style {
+                font: body_font()
+                color: .Some(p.text)
+                bg: .Some(p.surface)
+                border_w: 1.0
+                border: .Some(p.border)
+                radius: CONTROL_RADIUS
+                pad: ui.Insets.xy(12.0, 10.0)
+                caret_ink: .Some(p.accent)
+            })
+        } else {
+            v.field("name", c.item_name, it.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetItemName { index, value: text })
         }
-        stepper(mut v, "sets", SETS, "${it.sets}", p, StrengthEditorMsg.StepSets { index, delta: -1 }, StrengthEditorMsg.StepSets { index, delta: 1 })
+        v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            se_small_button(mut v, p, "up", c.move_up, StrengthEditorMsg.MoveUp { index })
+            se_small_button(mut v, p, "down", c.move_down, StrengthEditorMsg.MoveDown { index })
+            se_small_button(mut v, p, "duplicate", c.duplicate, StrengthEditorMsg.DuplicateItem { index })
+            se_small_button(mut v, p, "remove", c.remove_item, StrengthEditorMsg.RemoveItem { index })
+        }
+        stepper(mut v, "sets", c.sets, "${it.sets}", p, StrengthEditorMsg.StepSets { index, delta: -1 }, StrengthEditorMsg.StepSets { index, delta: 1 })
         let seg_label_st = se_text_style(mut v, label_font(), p.muted)
-        v.text("kind_label", SET_TYPE, seg_label_st)
+        v.text("kind_label", c.set_type, seg_label_st)
         let selected = if it.kind is .Time { 0u64 } else { 1u64 }
-        segmented(mut v, "kind", [SET_TYPE_TIME, REPS], selected, p, |i| StrengthEditorMsg.SetKind { index, kind: strength_kind_from_index(i) })
+        segmented(mut v, "kind", [c.set_type_time.clone(), c.reps.clone()], selected, p, |i| StrengthEditorMsg.SetKind { index, kind: strength_kind_from_index(i) })
         match it.kind {
             .Time => {
-                stepper(mut v, "duration", DURATION_FIELD, se_seconds_text(it.duration_ms), p, StrengthEditorMsg.StepDuration { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepDuration { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
+                stepper(mut v, "duration", c.duration_field, se_seconds_text(it.duration_ms), p, StrengthEditorMsg.StepDuration { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepDuration { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
             },
             .Reps => {
-                stepper(mut v, "target", TARGET_FIELD, "${it.target}", p, StrengthEditorMsg.StepTarget { index, delta: -1 }, StrengthEditorMsg.StepTarget { index, delta: 1 })
-                toggle(mut v, "auto_pace", AUTO_PACE, it.auto_pace, p, StrengthEditorMsg.ToggleAutoPace { index })
+                stepper(mut v, "target", c.target_field, "${it.target}", p, StrengthEditorMsg.StepTarget { index, delta: -1 }, StrengthEditorMsg.StepTarget { index, delta: 1 })
+                toggle(mut v, "auto_pace", c.auto_pace, it.auto_pace, p, StrengthEditorMsg.ToggleAutoPace { index })
                 if it.auto_pace {
-                    stepper(mut v, "pace", SECONDS_PER_REP, se_seconds_text(it.pace_ms), p, StrengthEditorMsg.StepPace { index, delta_ms: 0i64 - SE_PACE_STEP_MS.to_i64() }, StrengthEditorMsg.StepPace { index, delta_ms: SE_PACE_STEP_MS.to_i64() })
+                    stepper(mut v, "pace", c.seconds_per_rep, se_seconds_text(it.pace_ms), p, StrengthEditorMsg.StepPace { index, delta_ms: 0i64 - SE_PACE_STEP_MS.to_i64() }, StrengthEditorMsg.StepPace { index, delta_ms: SE_PACE_STEP_MS.to_i64() })
                 }
             },
         }
-        stepper(mut v, "rest", REST_SETS, se_seconds_text(it.rest_ms), p, StrengthEditorMsg.StepRest { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepRest { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
-        toggle(mut v, "rest_after", REST_AFTER_ITEM, it.rest_after_item, p, StrengthEditorMsg.ToggleRestAfter { index })
+        stepper(mut v, "rest", c.rest_sets, se_seconds_text(it.rest_ms), p, StrengthEditorMsg.StepRest { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepRest { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
+        toggle(mut v, "rest_after", c.rest_after_item, it.rest_after_item, p, StrengthEditorMsg.ToggleRestAfter { index })
         if it.rest_after_item {
-            stepper(mut v, "rest_after_ms", REST_AFTER_ITEM_FIELD, se_seconds_text(it.rest_after_item_ms), p, StrengthEditorMsg.StepRestAfter { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepRestAfter { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
+            stepper(mut v, "rest_after_ms", c.rest_after_item_field, se_seconds_text(it.rest_after_item_ms), p, StrengthEditorMsg.StepRestAfter { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepRestAfter { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
         }
     }
 }
 
-priv fn se_items_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState, err: Option<core.StrengthError>) {
+priv fn se_items_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState, err: Option<core.StrengthError>, c: Copy) {
     card(mut v, "items", p, |mut v| {
         let title_st = se_text_style(mut v, label_font(), p.muted)
         v.row("items_head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            v.text("title", ITEMS, title_st)
+            v.text("title", c.items, title_st)
             v.spacer("gap", .Fill, .Fill)
-            se_small_button(mut v, p, "add", ADD_ITEM, StrengthEditorMsg.AddItem)
+            se_small_button(mut v, p, "add", c.add_item, StrengthEditorMsg.AddItem)
         }
         for i in 0..s.items.len() {
-            se_item_card(mut v, p, s.items[i], i)
+            let ed = if s.native && i < s.item_eds.len() {
+                let src = s.item_eds[i]
+                ui.android.Editor {
+                    value: src.value.clone()
+                    selection: src.selection
+                    keyboard: src.keyboard
+                    action: src.action
+                    height: src.height
+                    max_height: src.max_height
+                    line_height: src.line_height
+                    size: src.size
+                    face: src.face
+                    rgb: src.rgb
+                    revision: src.revision
+                }
+            } else {
+                ui.android.Editor {}
+            }
+            se_item_card(mut v, p, s.items[i], i, s.native, ed, c)
         }
         if err is .Some(e) {
             let st = se_text_style(mut v, caption_font(), p.danger)
-            v.text("error", strength_error_text(e), st)
+            v.text("error", strength_error_text(e, c), st)
         }
     })
 }
 
-priv fn se_estimate_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState) {
+priv fn se_estimate_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState, c: Copy) {
     card(mut v, "estimate", p, |mut v| {
         v.row("total_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             let label_st = se_text_style(mut v, caption_font(), p.muted)
             let value_st = se_text_style(mut v, label_font(), p.text)
-            v.text("label", ESTIMATE, label_st)
+            v.text("label", c.estimate, label_st)
             v.spacer("gap", .Fill, .Fill)
             v.text_box("value", se_seconds_text(strength_estimate_ms(s)), .Hug, .Hug, value_st)
         }
@@ -469,37 +547,37 @@ priv fn se_estimate_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: St
 }
 
 /// Draws the strength editor from state; never performs IO.
-pub fn strength_editor_view(s: StrengthEditorState, mut v: ui.View<StrengthEditorMsg>) {
+pub fn strength_editor_view(s: StrengthEditorState, c: Copy, mut v: ui.View<StrengthEditorMsg>) {
     let p = palette()
     let program = strength_editor_program(s)
     let err = strength_validation(program)
     let panel_st = se_panel_style(mut v, p)
-    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), gap: 16.0 }) { mut v =>
+    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0), gap: 16.0 }) { mut v =>
         v.col("header", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
             let title_st = se_text_style(mut v, title_font(), p.text)
-            v.text("title", STRENGTH_EDITOR_TITLE, title_st)
+            v.text("title", c.strength_editor_title, title_st)
             v.describe_heading()
             v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
                 v.spacer("gap", .Fill, .Fill)
-                secondary_button(mut v, "cancel", CANCEL, p, StrengthEditorMsg.Cancel)
-                primary_button(mut v, "save", SAVE, p, StrengthEditorMsg.Save)
+                secondary_button(mut v, "cancel", c.cancel, p, StrengthEditorMsg.Cancel)
+                primary_button(mut v, "save", c.save, p, StrengthEditorMsg.Save)
             }
         }
         if s.confirm_discard {
             v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
                 let question_st = se_text_style(mut v, label_font(), p.text)
-                v.text("question", UNSAVED_CONFIRM, question_st)
+                v.text("question", c.unsaved_confirm, question_st)
                 v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                    secondary_button(mut v, "keep_editing", KEEP_EDITING, p, StrengthEditorMsg.KeepEditing)
-                    secondary_button(mut v, "discard", DISCARD, p, StrengthEditorMsg.ConfirmDiscard)
+                    secondary_button(mut v, "keep_editing", c.keep_editing, p, StrengthEditorMsg.KeepEditing)
+                    secondary_button(mut v, "discard", c.discard, p, StrengthEditorMsg.ConfirmDiscard)
                 }
             }
         }
         v.scroll("content", ui.Box.fill()) { mut v =>
             v.col("form", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
-                se_name_section(mut v, p, s)
-                se_items_section(mut v, p, s, err)
-                se_estimate_section(mut v, p, s)
+                se_name_section(mut v, p, s, c)
+                se_items_section(mut v, p, s, err, c)
+                se_estimate_section(mut v, p, s, c)
             }
         }
     }

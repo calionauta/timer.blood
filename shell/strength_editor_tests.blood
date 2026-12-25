@@ -7,7 +7,7 @@ struct SeProbe {
 }
 
 priv fn se_probe_draw(p: SeProbe, mut v: ui.View<StrengthEditorMsg>) {
-    strength_editor_view(p.ed, mut v)
+    strength_editor_view(p.ed, copy_en(), mut v)
 }
 
 priv fn se_probe_on(mut p: SeProbe, move msg: StrengthEditorMsg, move cmds: ui.Cmds<StrengthEditorMsg>) -> ui.Cmds<StrengthEditorMsg> {
@@ -113,14 +113,14 @@ test "shell_strength_editor: renders empty editor, adds item via button and save
     let p = SeProbe {}
     se_pump(mut w, mut p, mut sh)
     let text = se_rendered_text(w)
-    assert std.text.contains(text, STRENGTH_EDITOR_TITLE)
-    assert std.text.contains(text, NAME_FIELD)
-    assert std.text.contains(text, ITEMS)
-    assert std.text.contains(text, ADD_ITEM)
-    assert std.text.contains(text, ESTIMATE)
-    assert std.text.contains(text, SAVE)
-    assert std.text.contains(text, CANCEL)
-    assert se_node_text(w, se_error_id()) == ERROR_ITEMS
+    assert std.text.contains(text, copy_en().strength_editor_title)
+    assert std.text.contains(text, copy_en().name_field)
+    assert std.text.contains(text, copy_en().items)
+    assert std.text.contains(text, copy_en().add_item)
+    assert std.text.contains(text, copy_en().estimate)
+    assert std.text.contains(text, copy_en().save)
+    assert std.text.contains(text, copy_en().cancel)
+    assert se_node_text(w, se_error_id()) == copy_en().error_items
     assert se_node_text(w, se_estimate_id()) == "0 s"
     // No exercise catalog and no weights anywhere in the editor copy.
     assert std.text.contains(text, "peso") == false
@@ -133,13 +133,13 @@ test "shell_strength_editor: renders empty editor, adds item via button and save
     se_tap(mut w, mut p, mut sh, se_section_id("items").child("items_head").child("add"))
     assert p.ed.items.len() == 1u64
     assert se_node_text(w, se_error_id()) == ""
-    assert se_item_name_text(w, 0u64) == ITEM_NAME
+    assert se_item_name_text(w, 0u64) == copy_en().item_name
     assert se_node_text(w, se_item_value(0u64, "sets")) == "3"
     assert se_node_text(w, se_item_value(0u64, "duration")) == "30 s"
     assert se_node_text(w, se_item_value(0u64, "rest")) == "60 s"
     assert se_node_text(w, se_estimate_id()) == "210 s"
-    assert std.text.contains(se_rendered_text(w), SET_TYPE_TIME)
-    assert std.text.contains(se_rendered_text(w), REPS)
+    assert std.text.contains(se_rendered_text(w), copy_en().set_type_time)
+    assert std.text.contains(se_rendered_text(w), copy_en().reps)
     // Program name and item fields flow into the saved program.
     se_send(mut p, StrengthEditorMsg.SetName { value: "Força A" })
     se_send(mut p, StrengthEditorMsg.SetItemName { index: 0u64, value: "Agachamento" })
@@ -222,7 +222,7 @@ test "shell_strength_editor: add, duplicate, move and remove items with boundary
     se_send(mut p, StrengthEditorMsg.RemoveItem { index: 0u64 })
     se_pump(mut w, mut p, mut sh)
     assert p.ed.items.len() == 0u64
-    assert se_node_text(w, se_error_id()) == ERROR_ITEMS
+    assert se_node_text(w, se_error_id()) == copy_en().error_items
     se_send(mut p, StrengthEditorMsg.Save)
     assert p.ed.saved is .None
 }
@@ -237,23 +237,23 @@ test "shell_strength_editor: switching set type shows the right field and preser
     se_pump(mut w, mut p, mut sh)
     assert se_node_text(w, se_item_value(0u64, "duration")) == "45 s"
     assert se_node_present(w, se_item_id(0u64, "target")) == false
-    assert std.text.contains(se_rendered_text(w), AUTO_PACE) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().auto_pace) == false
     // Tempo -> Repetições: duration is replaced by the rep target and pacing controls.
     se_send(mut p, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
     se_pump(mut w, mut p, mut sh)
     assert se_node_present(w, se_item_id(0u64, "duration")) == false
     assert se_node_text(w, se_item_value(0u64, "duration")) == ""
     assert se_node_text(w, se_item_value(0u64, "target")) == "10"
-    assert std.text.contains(se_rendered_text(w), AUTO_PACE)
-    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().auto_pace)
+    assert std.text.contains(se_rendered_text(w), copy_en().seconds_per_rep) == false
     se_send(mut p, StrengthEditorMsg.SetTarget { index: 0u64, target: 12u64 })
     se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
     se_pump(mut w, mut p, mut sh)
-    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP)
+    assert std.text.contains(se_rendered_text(w), copy_en().seconds_per_rep)
     assert se_node_text(w, se_item_value(0u64, "pace")) == "2 s"
     se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
     se_pump(mut w, mut p, mut sh)
-    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().seconds_per_rep) == false
     se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
     se_send(mut p, StrengthEditorMsg.SetPace { index: 0u64, ms: 1500u64 })
     // Back to Tempo: the prior duration returns and reps-only controls disappear.
@@ -261,8 +261,8 @@ test "shell_strength_editor: switching set type shows the right field and preser
     se_pump(mut w, mut p, mut sh)
     assert se_node_text(w, se_item_value(0u64, "duration")) == "45 s"
     assert se_node_present(w, se_item_id(0u64, "target")) == false
-    assert std.text.contains(se_rendered_text(w), AUTO_PACE) == false
-    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().auto_pace) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().seconds_per_rep) == false
     // And back to Repetições: target, auto-pace and pace value were preserved.
     se_send(mut p, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
     se_pump(mut w, mut p, mut sh)
@@ -285,8 +285,8 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
     let p = SeProbe {}
     se_pump(mut w, mut p, mut sh)
-    assert se_node_text(w, se_error_id()) == ERROR_ITEMS
-    assert std.text.contains(se_rendered_text(w), ERROR_ITEMS)
+    assert se_node_text(w, se_error_id()) == copy_en().error_items
+    assert std.text.contains(se_rendered_text(w), copy_en().error_items)
     se_send(mut p, StrengthEditorMsg.Save)
     assert p.ed.saved is .None
 
@@ -295,7 +295,7 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     let w2 = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
     let p2 = SeProbe { ed: strength_editor_open(core.StrengthProgram { items: [core.Item { sets: 0u64, spec: core.SetSpec.Time { duration_ms: 10_000u64 } }] }) }
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_SETS
+    assert se_node_text(w2, se_error_id()) == copy_en().error_sets
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     // Stepping with + clamps into range and clears the error.
@@ -305,7 +305,7 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     assert se_node_text(w2, se_error_id()) == ""
     se_send(mut p2, StrengthEditorMsg.SetSets { index: 0u64, sets: 0u64 })
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_SETS
+    assert se_node_text(w2, se_error_id()) == copy_en().error_sets
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     se_send(mut p2, StrengthEditorMsg.SetSets { index: 0u64, sets: 3u64 })
@@ -313,7 +313,7 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     // Duration under 1 s.
     se_send(mut p2, StrengthEditorMsg.SetDuration { index: 0u64, ms: 500u64 })
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_DURATION
+    assert se_node_text(w2, se_error_id()) == copy_en().error_duration
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     se_send(mut p2, StrengthEditorMsg.SetDuration { index: 0u64, ms: 10_000u64 })
@@ -324,7 +324,7 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     se_send(mut p2, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
     se_send(mut p2, StrengthEditorMsg.SetTarget { index: 0u64, target: 0u64 })
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_TARGET
+    assert se_node_text(w2, se_error_id()) == copy_en().error_target
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     se_send(mut p2, StrengthEditorMsg.SetTarget { index: 0u64, target: 10u64 })
@@ -333,7 +333,7 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     se_send(mut p2, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
     se_send(mut p2, StrengthEditorMsg.SetPace { index: 0u64, ms: 100u64 })
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_PACE
+    assert se_node_text(w2, se_error_id()) == copy_en().error_pace
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     se_send(mut p2, StrengthEditorMsg.SetPace { index: 0u64, ms: 2000u64 })
@@ -341,14 +341,14 @@ test "shell_strength_editor: invalid drafts show inline core errors and block sa
     // Rest between sets and optional rest between items above the ceiling.
     se_send(mut p2, StrengthEditorMsg.SetRest { index: 0u64, ms: 3_600_001u64 })
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_REST
+    assert se_node_text(w2, se_error_id()) == copy_en().error_rest
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     se_send(mut p2, StrengthEditorMsg.SetRest { index: 0u64, ms: 60_000u64 })
     se_send(mut p2, StrengthEditorMsg.ToggleRestAfter { index: 0u64 })
     se_send(mut p2, StrengthEditorMsg.SetRestAfter { index: 0u64, ms: 3_600_001u64 })
     se_pump(mut w2, mut p2, mut sh2)
-    assert se_node_text(w2, se_error_id()) == ERROR_REST
+    assert se_node_text(w2, se_error_id()) == copy_en().error_rest
     se_send(mut p2, StrengthEditorMsg.Save)
     assert p2.ed.saved is .None
     se_send(mut p2, StrengthEditorMsg.SetRestAfter { index: 0u64, ms: 30_000u64 })
@@ -454,9 +454,9 @@ test "shell_strength_editor: opens an existing program and cancel confirms only 
     assert p3.ed.cancelled == false
     se_pump(mut w, mut p3, mut sh)
     let confirm_text = se_rendered_text(w)
-    assert std.text.contains(confirm_text, UNSAVED_CONFIRM)
-    assert std.text.contains(confirm_text, KEEP_EDITING)
-    assert std.text.contains(confirm_text, DISCARD)
+    assert std.text.contains(confirm_text, copy_en().unsaved_confirm)
+    assert std.text.contains(confirm_text, copy_en().keep_editing)
+    assert std.text.contains(confirm_text, copy_en().discard)
     assert p3.ed.name == "Alterado"
     assert p3.ed.items.len() == 1u64
     se_send(mut p3, StrengthEditorMsg.KeepEditing)
@@ -464,7 +464,7 @@ test "shell_strength_editor: opens an existing program and cancel confirms only 
     assert p3.ed.cancelled == false
     assert p3.ed.items.len() == 1u64
     se_pump(mut w, mut p3, mut sh)
-    assert std.text.contains(se_rendered_text(w), UNSAVED_CONFIRM) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().unsaved_confirm) == false
 
     // Confirming discards edits back to the original program and emits no save.
     se_send(mut p3, StrengthEditorMsg.Cancel)
@@ -477,7 +477,7 @@ test "shell_strength_editor: opens an existing program and cancel confirms only 
     assert p3.ed.items.len() == 2u64
     assert strength_editor_dirty(p3.ed) == false
     se_pump(mut w, mut p3, mut sh)
-    assert std.text.contains(se_rendered_text(w), UNSAVED_CONFIRM) == false
+    assert std.text.contains(se_rendered_text(w), copy_en().unsaved_confirm) == false
 }
 
 test "shell_strength_editor: header save and cancel buttons are wired with unsaved confirm" {
@@ -522,7 +522,7 @@ test "shell_strength_editor: header save and cancel buttons are wired with unsav
     se_tap(mut w, mut p2, mut sh, ui.key("root").child("header").child("actions").child("cancel"))
     assert p2.ed.confirm_discard
     assert p2.ed.cancelled == false
-    assert std.text.contains(se_rendered_text(w), UNSAVED_CONFIRM)
+    assert std.text.contains(se_rendered_text(w), copy_en().unsaved_confirm)
     se_tap(mut w, mut p2, mut sh, ui.key("root").child("confirm").child("buttons").child("keep_editing"))
     assert p2.ed.confirm_discard == false
     assert p2.ed.cancelled == false

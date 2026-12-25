@@ -1,4 +1,4 @@
-/// Typography scale: large tabular timer numerals plus shared title/body/label fonts.
+/// Typography scale: large tabular timer numerals, display screen titles and compact labels.
 namespace shell
 
 pub const TIMER_DISPLAY_PT: f32 = 88.0
@@ -6,8 +6,12 @@ pub const TIMER_LARGE_PT: f32 = 64.0
 pub const TIMER_MEDIUM_PT: f32 = 40.0
 pub const TIMER_SMALL_PT: f32 = 24.0
 pub const TITLE_PT: f32 = 22.0
+pub const SECTION_PT: f32 = 19.0
+pub const CARD_TITLE_PT: f32 = 17.0
 pub const BODY_PT: f32 = 15.0
+pub const LABEL_PT: f32 = 13.0
 pub const CAPTION_PT: f32 = 12.0
+pub const OVERLINE_PT: f32 = 11.0
 pub const BUTTON_PT: f32 = 15.0
 
 /// Tabular numerals so timer digits never jitter as the seconds tick.
@@ -22,6 +26,10 @@ pub fn timer_medium_font() -> ui.Font { timer_font(TIMER_MEDIUM_PT) }
 pub fn timer_small_font() -> ui.Font { timer_font(TIMER_SMALL_PT) }
 
 pub fn title_font() -> ui.Font { ui.Font.sized(TITLE_PT, ui.FACE_SEMIBOLD) }
+pub fn section_font() -> ui.Font { ui.Font.sized(SECTION_PT, ui.FACE_SEMIBOLD) }
+pub fn card_title_font() -> ui.Font { ui.Font.sized(CARD_TITLE_PT, ui.FACE_SEMIBOLD) }
 pub fn body_font() -> ui.Font { ui.Font.sized(BODY_PT, ui.FACE_REGULAR) }
 pub fn label_font() -> ui.Font { ui.Font.aligned(BODY_PT, ui.FACE_MEDIUM, .Left) }
+pub fn small_label_font() -> ui.Font { ui.Font.aligned(LABEL_PT, ui.FACE_MEDIUM, .Left) }
 pub fn caption_font() -> ui.Font { ui.Font.sized(CAPTION_PT, ui.FACE_REGULAR) }
+pub fn overline_font() -> ui.Font { ui.Font.aligned(OVERLINE_PT, ui.FACE_SEMIBOLD, .Left) }

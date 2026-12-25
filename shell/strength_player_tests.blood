@@ -7,7 +7,7 @@ struct SpProbe {
 }
 
 priv fn sp_probe_draw(p: SpProbe, mut v: ui.View<StrengthPlayerMsg>) {
-    strength_player_view(p.pl, mut v)
+    strength_player_view(p.pl, copy_en(), mut v)
 }
 
 priv fn sp_probe_on(mut p: SpProbe, move msg: StrengthPlayerMsg, move cmds: ui.Cmds<StrengthPlayerMsg>) -> ui.Cmds<StrengthPlayerMsg> needs { std.sys.Clock } {
@@ -112,10 +112,10 @@ test "shell_strength_player: time set counts down and auto-advances" {
         sp_pump(mut w, mut p, mut sh)
         assert sp_node_text(w, program_id) == "Força A"
         assert sp_node_text(w, item_id) == "Agachamento"
-        assert sp_node_text(w, set_id) == "${SET} 1 de 2"
-        assert sp_node_text(w, phase_id) == SET_TYPE_TIME
+        assert sp_node_text(w, set_id) == "${copy_en().set} 1 of 2"
+        assert sp_node_text(w, phase_id) == copy_en().set_type_time
         assert sp_node_text(w, seconds_id) == "3 s"
-        assert sp_node_text(w, next_id) == "${NEXT_PHASE}: Agachamento · ${SET_LOWER} 2"
+        assert sp_node_text(w, next_id) == "${copy_en().next_phase}: Agachamento · ${copy_en().set_lower} 2"
 
         sp_advance(1000)
         sp_send(mut p, .Tick)
@@ -127,9 +127,9 @@ test "shell_strength_player: time set counts down and auto-advances" {
         sp_send(mut p, .Tick)
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.state is .WorkTime
-        assert sp_node_text(w, set_id) == "${SET} 2 de 2"
+        assert sp_node_text(w, set_id) == "${copy_en().set} 2 of 2"
         assert sp_node_text(w, seconds_id) == "3 s"
-        assert sp_node_text(w, next_id) == "${NEXT_PHASE}: ${COMPLETE}"
+        assert sp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().complete}"
 
         sp_advance(3000)
         sp_send(mut p, .Tick)
@@ -138,7 +138,7 @@ test "shell_strength_player: time set counts down and auto-advances" {
         assert p.pl.session.summary.sets_completed == 2u64
         assert p.pl.cues.len() > 0u64
         assert p.pl.cues[p.pl.cues.len() - 1u64] == core.Cue { kind: .SessionComplete, category: .Complete, volume: 80 }
-        assert sp_node_text(w, ui.key("root").child("summary").child("title")) == SUMMARY
+        assert sp_node_text(w, ui.key("root").child("summary").child("title")) == copy_en().summary
     }
 }
 
@@ -159,8 +159,8 @@ test "shell_strength_player: reps tap completes the set" {
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.state is .WorkReps
         assert sp_node_text(w, reps_tap_id) == "6"
-        assert sp_node_text(w, caption_id) == TAP_TO_COMPLETE
-        assert sp_node_text(w, set_id) == "${SET} 1 de 2"
+        assert sp_node_text(w, caption_id) == copy_en().tap_to_complete
+        assert sp_node_text(w, set_id) == "${copy_en().set} 1 of 2"
         assert std.text.contains(sp_rendered_text(w), "peso") == false
 
         sp_tap(mut w, mut p, mut sh, reps_tap_id)
@@ -168,7 +168,7 @@ test "shell_strength_player: reps tap completes the set" {
         assert p.pl.session.summary.sets_completed == 1u64
         assert p.pl.session.summary.reps_total == 6u64
         assert p.pl.session.summary.skipped_count == 0u64
-        assert sp_node_text(w, set_id) == "${SET} 2 de 2"
+        assert sp_node_text(w, set_id) == "${copy_en().set} 2 of 2"
         assert sp_node_text(w, reps_tap_id) == "6"
 
         sp_tap(mut w, mut p, mut sh, reps_tap_id)
@@ -250,11 +250,11 @@ test "shell_strength_player: rest extend adds 15 s and skip rest moves on" {
         sp_send(mut p, .Tick)
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.state is .Rest
-        assert sp_node_text(w, phase_id) == REST
+        assert sp_node_text(w, phase_id) == copy_en().rest
         assert sp_node_text(w, seconds_id) == "4 s"
-        assert sp_node_text(w, next_id) == "${NEXT_PHASE}: Agachamento · ${SET_LOWER} 2"
-        assert sp_node_text(w, extend_id) == EXTEND_REST
-        assert sp_node_text(w, skip_rest_id) == SKIP_REST
+        assert sp_node_text(w, next_id) == "${copy_en().next_phase}: Agachamento · ${copy_en().set_lower} 2"
+        assert sp_node_text(w, extend_id) == copy_en().extend_rest
+        assert sp_node_text(w, skip_rest_id) == copy_en().skip_rest
         assert w.rect_of(pause_id) is .Some(_)
 
         sp_advance(1000)
@@ -268,7 +268,7 @@ test "shell_strength_player: rest extend adds 15 s and skip rest moves on" {
 
         sp_tap(mut w, mut p, mut sh, skip_rest_id)
         assert p.pl.session.state is .WorkTime
-        assert sp_node_text(w, set_id) == "${SET} 2 de 2"
+        assert sp_node_text(w, set_id) == "${copy_en().set} 2 of 2"
         assert sp_node_text(w, seconds_id) == "2 s"
     }
 }
@@ -293,15 +293,15 @@ test "shell_strength_player: skip moves on from prepare and work sets and counts
 
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.state is .Prepare
-        assert sp_node_text(w, phase_id) == PREPARE
+        assert sp_node_text(w, phase_id) == copy_en().prepare
         assert sp_node_text(w, seconds_id) == "5 s"
-        assert sp_node_text(w, next_id) == "${NEXT_PHASE}: Agachamento · ${SET_LOWER} 1"
+        assert sp_node_text(w, next_id) == "${copy_en().next_phase}: Agachamento · ${copy_en().set_lower} 1"
 
         sp_send(mut p, .Skip)
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.state is .WorkTime
         assert sp_node_text(w, item_id) == "Agachamento"
-        assert sp_node_text(w, next_id) == "${NEXT_PHASE}: Remada · ${SET_LOWER} 1"
+        assert sp_node_text(w, next_id) == "${copy_en().next_phase}: Remada · ${copy_en().set_lower} 1"
         assert p.pl.session.summary.skipped_count == 0u64
 
         sp_send(mut p, .Skip)
@@ -334,7 +334,7 @@ test "shell_strength_player: pause freezes displayed timer and resume continues"
 
         sp_pump(mut w, mut p, mut sh)
         assert sp_node_text(w, seconds_id) == "4 s"
-        assert sp_node_text(w, pause_id) == PAUSE
+        assert sp_node_text(w, pause_id) == copy_en().pause
 
         sp_advance(1000)
         sp_send(mut p, .Tick)
@@ -345,20 +345,20 @@ test "shell_strength_player: pause freezes displayed timer and resume continues"
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.paused
         assert sp_node_text(w, seconds_id) == "3 s"
-        assert sp_node_text(w, pause_id) == RESUME
+        assert sp_node_text(w, pause_id) == copy_en().resume
 
         sp_advance(5000)
         sp_send(mut p, .Tick)
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.session.paused
         assert sp_node_text(w, seconds_id) == "3 s"
-        assert sp_node_text(w, pause_id) == RESUME
+        assert sp_node_text(w, pause_id) == copy_en().resume
         assert p.pl.session.elapsed_ms(p.pl.now_ms) == 1000u64
 
         sp_send(mut p, .TogglePause)
         sp_pump(mut w, mut p, mut sh)
         assert !p.pl.session.paused
-        assert sp_node_text(w, pause_id) == PAUSE
+        assert sp_node_text(w, pause_id) == copy_en().pause
         sp_advance(1000)
         sp_send(mut p, .Tick)
         sp_pump(mut w, mut p, mut sh)
@@ -415,13 +415,13 @@ test "shell_strength_player: finish shows summary values matching the session wi
         assert p.pl.cues.len() > 0u64
         assert p.pl.cues[p.pl.cues.len() - 1u64] == core.Cue { kind: .SessionComplete, category: .Complete, volume: 80 }
 
-        assert sp_node_text(w, title_id) == SUMMARY
-        assert sp_node_text(w, status_id) == COMPLETE
+        assert sp_node_text(w, title_id) == copy_en().summary
+        assert sp_node_text(w, status_id) == copy_en().complete
         assert sp_node_text(w, elapsed_id) == "${fmt_ms(summary.elapsed_ms)} s"
         assert sp_node_text(w, sets_id) == "1"
         assert sp_node_text(w, reps_id) == "4"
         assert sp_node_text(w, skipped_id) == "1"
-        assert sp_node_text(w, done_id) == FINISH
+        assert sp_node_text(w, done_id) == copy_en().finish
         assert sp_node_text(w, elapsed_id) == "2 s"
 
         sp_tap(mut w, mut p, mut sh, done_id)
@@ -457,7 +457,7 @@ test "shell_strength_player: stop confirm cancels or stops into the summary with
         sp_pump(mut w, mut p, mut sh)
         assert p.pl.confirm_stop
         assert !(p.pl.session.state is .Done)
-        assert std.text.contains(sp_rendered_text(w), STOP_CONFIRM)
+        assert std.text.contains(sp_rendered_text(w), copy_en().stop_confirm)
         assert w.rect_of(pause_id) is .None
         sp_assert_target(w, cancel_id)
         sp_assert_target(w, confirm_id)
@@ -466,7 +466,7 @@ test "shell_strength_player: stop confirm cancels or stops into the summary with
         sp_pump(mut w, mut p, mut sh)
         assert !p.pl.confirm_stop
         assert !(p.pl.session.state is .Done)
-        assert !std.text.contains(sp_rendered_text(w), STOP_CONFIRM)
+        assert !std.text.contains(sp_rendered_text(w), copy_en().stop_confirm)
         assert w.rect_of(pause_id) is .Some(_)
         assert w.rect_of(confirm_id) is .None
         assert sp_node_text(w, seconds_id) == "3 s"
@@ -478,7 +478,7 @@ test "shell_strength_player: stop confirm cancels or stops into the summary with
         assert p.pl.session.state is .Done
         assert p.pl.cues.len() == 0u64
         sp_pump(mut w, mut p, mut sh)
-        assert sp_node_text(w, status_id) == STOPPED
+        assert sp_node_text(w, status_id) == copy_en().stopped
         assert sp_node_text(w, elapsed_id) == "${fmt_ms(p.pl.session.summary.elapsed_ms)} s"
         assert w.rect_of(pause_id) is .None
     }

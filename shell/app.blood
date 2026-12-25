@@ -26,6 +26,7 @@ pub enum SettingsMsg {
     ToggleReduceMotion
     ToggleKeepAwake
     ToggleResumePrompt
+    SetLanguage { lang: core.Lang }
     Back
 }
 
@@ -76,6 +77,7 @@ pub struct AppState {
     pub error: str
     pub feeder: platform.SoundFeeder
     pub ambient_on: bool
+    pub native_input: bool = false
 }
 
 priv fn app_now_ms() -> u64 needs { std.sys.Clock } {
@@ -96,17 +98,17 @@ pub fn app_start(store: platform.Store) -> AppState needs { std.sys.Fs, std.sys.
     let error: str = ""
     let settings = match try platform.Store.load_settings(store) {
         .Ok(v) => v,
-        .Err(_) => { error = ERROR_LOAD.clone(); core.Settings {} },
+        .Err(_) => { error = copy(.English).error_load.clone(); core.Settings {} },
     }
     let load = match try platform.Store.load_library(store) {
         .Ok(v) => v,
-        .Err(_) => { error = ERROR_LOAD.clone(); core.LibraryLoad {} },
+        .Err(_) => { error = copy(.English).error_load.clone(); core.LibraryLoad {} },
     }
-    if load.errors.len() > 0u64 && error.len() == 0u64 { error = ERROR_LOAD.clone() }
+    if load.errors.len() > 0u64 && error.len() == 0u64 { error = copy(.English).error_load.clone() }
     let now = app_now_ms()
     let loaded: Option<core.SessionSnapshot> = match try platform.Store.load_snapshot(store, now) {
         .Ok(v) => v,
-        .Err(_) => { error = ERROR_LOAD.clone(); Option.None },
+        .Err(_) => { error = copy(.English).error_load.clone(); Option.None },
     }
     let home = HomeState { library: load.library }
     let s = AppState {
@@ -197,104 +199,119 @@ priv fn app_cue_settings(settings: core.Settings) -> core.CueSettings {
 
 pub fn settings_view(settings: core.Settings, mut v: ui.View<SettingsMsg>) {
     let p = palette()
+    let c = copy(settings.lang)
     let title_st = v.style(ui.Style { font: title_font(), color: .Some(p.text) })
-    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
-        v.row("header", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
-            v.text("title", SETTINGS, title_st)
-            v.space()
-            secondary_button(mut v, "back", BACK, p, SettingsMsg.Back)
+    let section_st = v.style(ui.Style { font: overline_font(), color: .Some(p.muted) })
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.row("header", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.text("title", c.settings, title_st)
+            v.describe_heading()
+            v.spacer("gap", .Fill, .Fill)
+            secondary_button(mut v, "back", c.back, p, SettingsMsg.Back)
         }
-        card(mut v, "sound_card", p, |mut v| {
-            let label_st = v.style(ui.Style { font: label_font(), color: .Some(p.muted) })
-            v.text("sound_title", SOUND, label_st)
-            toggle(mut v, "phase", SOUND_PHASE, settings.sounds.phase, p, SettingsMsg.TogglePhase)
-            toggle(mut v, "set", SOUND_SET, settings.sounds.set, p, SettingsMsg.ToggleSet)
-            toggle(mut v, "rest", SOUND_REST, settings.sounds.rest, p, SettingsMsg.ToggleRest)
-            toggle(mut v, "countdown", SOUND_COUNTDOWN, settings.sounds.countdown, p, SettingsMsg.ToggleCountdown)
-            toggle(mut v, "complete", SOUND_COMPLETE, settings.sounds.complete, p, SettingsMsg.ToggleComplete)
-            toggle(mut v, "ambient", SOUND_AMBIENT, settings.sounds.ambient, p, SettingsMsg.ToggleAmbient)
-            let vol = "${settings.volume}"
-            stepper(mut v, "volume", VOLUME, vol, p, SettingsMsg.StepVolume { delta: -5i64 }, SettingsMsg.StepVolume { delta: 5i64 })
-        })
-        card(mut v, "behavior_card", p, |mut v| {
-            toggle(mut v, "reduce_motion", REDUCE_MOTION, settings.reduce_motion, p, SettingsMsg.ToggleReduceMotion)
-            toggle(mut v, "keep_awake", KEEP_SCREEN_ON, settings.keep_awake, p, SettingsMsg.ToggleKeepAwake)
-            toggle(mut v, "resume_prompt", RESUME_PROMPT, settings.resume_prompt, p, SettingsMsg.ToggleResumePrompt)
-            let prep_s = settings.prepare_ms / 1000u64
-            let prep = "${prep_s} s"
-            stepper(mut v, "prepare", PREPARE_FIELD, prep, p, SettingsMsg.StepPrepare { delta_s: -1i64 }, SettingsMsg.StepPrepare { delta_s: 1i64 })
-        })
+        v.scroll("content", ui.Box.fill()) { mut v =>
+            v.col("cards", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+                card(mut v, "language_card", p, |mut v| {
+                    v.text("language_title", c.language, section_st)
+                    v.col("language_options", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                        wide_choice(mut v, "lang_en", c.lang_english, settings.lang is .English, p, SettingsMsg.SetLanguage { lang: .English })
+                        wide_choice(mut v, "lang_pt", c.lang_portuguese, settings.lang is .PtBr, p, SettingsMsg.SetLanguage { lang: .PtBr })
+                    }
+                })
+                card(mut v, "sound_card", p, |mut v| {
+                    v.text("sound_title", c.sound, section_st)
+                    toggle(mut v, "phase", c.sound_phase, settings.sounds.phase, p, SettingsMsg.TogglePhase)
+                    toggle(mut v, "set", c.sound_set, settings.sounds.set, p, SettingsMsg.ToggleSet)
+                    toggle(mut v, "rest", c.sound_rest, settings.sounds.rest, p, SettingsMsg.ToggleRest)
+                    toggle(mut v, "countdown", c.sound_countdown, settings.sounds.countdown, p, SettingsMsg.ToggleCountdown)
+                    toggle(mut v, "complete", c.sound_complete, settings.sounds.complete, p, SettingsMsg.ToggleComplete)
+                    toggle(mut v, "ambient", c.sound_ambient, settings.sounds.ambient, p, SettingsMsg.ToggleAmbient)
+                    let vol = "${settings.volume}"
+                    stepper(mut v, "volume", c.volume, vol, p, SettingsMsg.StepVolume { delta: -5i64 }, SettingsMsg.StepVolume { delta: 5i64 })
+                })
+                card(mut v, "behavior_card", p, |mut v| {
+                    v.text("behavior_title", c.behavior, section_st)
+                    toggle(mut v, "reduce_motion", c.reduce_motion, settings.reduce_motion, p, SettingsMsg.ToggleReduceMotion)
+                    toggle(mut v, "keep_awake", c.keep_screen_on, settings.keep_awake, p, SettingsMsg.ToggleKeepAwake)
+                    toggle(mut v, "resume_prompt", c.resume_prompt, settings.resume_prompt, p, SettingsMsg.ToggleResumePrompt)
+                    let prep_s = settings.prepare_ms / 1000u64
+                    let prep = "${prep_s} s"
+                    stepper(mut v, "prepare", c.prepare_field, prep, p, SettingsMsg.StepPrepare { delta_s: -1i64 }, SettingsMsg.StepPrepare { delta_s: 1i64 })
+                })
+            }
+        }
     }
 }
 
-pub fn summary_view(s: SummaryState, mut v: ui.View<AppMsg>) {
+pub fn summary_view(s: SummaryState, c: Copy, mut v: ui.View<AppMsg>) {
     let p = palette()
     let title_st = v.style(ui.Style { font: title_font(), color: .Some(p.text) })
     let secs = s.elapsed_ms / 1000u64
-    let round_text = "${s.rounds} ${if s.rounds == 1u64 { ROUND_LOWER } else { ROUNDS_LOWER }}"
-    let status_text = if s.stopped { STOPPED } else { COMPLETE }
-    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
-        v.text("title", SUMMARY, title_st)
+    let round_text = "${s.rounds} ${if s.rounds == 1u64 { c.round_lower } else { c.rounds_lower }}"
+    let status_text = if s.stopped { c.stopped } else { c.complete }
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.text("title", c.summary, title_st)
         card(mut v, "summary_card", p, |mut v| {
             let value_st = v.style(ui.Style { font: timer_font(TIMER_SMALL_PT), color: .Some(p.text) })
             let label_st = v.style(ui.Style { font: label_font(), color: .Some(p.muted) })
             if s.kind == HomeKind.Breathing {
-                v.text("elapsed_label", ELAPSED, label_st)
+                v.text("elapsed_label", c.elapsed, label_st)
                 v.text("elapsed", "${secs} s", value_st)
                 v.text("rounds", round_text, value_st)
             } else {
-                v.text("sets", "${s.sets_completed} ${SETS}", value_st)
-                v.text("reps", "${s.reps_total} ${REPS}", value_st)
-                v.text("skipped", "${s.skipped_count} ${SKIPPED}", label_st)
+                v.text("sets", "${s.sets_completed} ${c.sets}", value_st)
+                v.text("reps", "${s.reps_total} ${c.reps}", value_st)
+                v.text("skipped", "${s.skipped_count} ${c.skipped}", label_st)
             }
             v.text("status", status_text, label_st)
         })
-        primary_button(mut v, "done", FINISH, p, AppMsg.SummaryDone)
+        primary_button(mut v, "done", c.finish, p, AppMsg.SummaryDone)
     }
 }
 
 pub fn app_view(s: AppState, mut v: ui.View<AppMsg>) {
-    v.col("app", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+    let p = palette()
+    let c = copy(s.settings.lang)
+    let app_st = v.style(ui.Style { bg: .Some(p.bg), color: .Some(p.text) })
+    v.col("app", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: app_st }) { mut v =>
         if s.error.len() > 0u64 {
-            let p = palette()
             let err_st = v.style(ui.Style { font: label_font(), color: .Some(p.danger) })
-            v.row("error", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 8.0, pad: ui.Insets.xy(12.0, 6.0) }) { mut v =>
+            v.row("error", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 8.0, pad: ui.Insets.xy(16.0, 6.0) }) { mut v =>
                 v.text("message", s.error.clone(), err_st)
                 v.space()
-                secondary_button(mut v, "dismiss", FINISH, p, AppMsg.DismissError)
+                secondary_button(mut v, "dismiss", c.finish, p, AppMsg.DismissError)
             }
         }
         if s.has_resume && s.route is .Home {
-            let p = palette()
             let q_st = v.style(ui.Style { font: title_font(), color: .Some(p.text) })
             card(mut v, "resume_prompt", p, |mut v| {
-                v.text("question", RESUME_SESSION, q_st)
+                v.text("question", c.resume_session, q_st)
                 v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                    primary_button(mut v, "accept", RESUME, p, AppMsg.ResumeAccept)
-                    secondary_button(mut v, "discard", DISCARD, p, AppMsg.ResumeDiscard)
+                    primary_button(mut v, "accept", c.resume, p, AppMsg.ResumeAccept)
+                    secondary_button(mut v, "discard", c.discard, p, AppMsg.ResumeDiscard)
                 }
             })
         }
         match s.route {
             .Home => v.scope("home", |move m: HomeMsg| -> AppMsg { AppMsg.Home(move m) }, |mut cv| {
-                home_view(s.home, mut cv)
+                home_view(s.home, c, mut cv)
             }),
             .BreathEditor => v.scope("breath_editor", |move m: BreathEditorMsg| -> AppMsg { AppMsg.BreathEditor(move m) }, |mut cv| {
-                breath_editor_view(s.breath_editor, mut cv)
+                breath_editor_view(s.breath_editor, c, mut cv)
             }),
             .StrengthEditor => v.scope("strength_editor", |move m: StrengthEditorMsg| -> AppMsg { AppMsg.StrengthEditor(move m) }, |mut cv| {
-                strength_editor_view(s.strength_editor, mut cv)
+                strength_editor_view(s.strength_editor, c, mut cv)
             }),
             .BreathPlayer => v.scope("breath_player", |move m: BreathPlayerMsg| -> AppMsg { AppMsg.BreathPlayer(move m) }, |mut cv| {
-                breath_player_view(s.breath_player, mut cv)
+                breath_player_view(s.breath_player, c, mut cv)
             }),
             .StrengthPlayer => v.scope("strength_player", |move m: StrengthPlayerMsg| -> AppMsg { AppMsg.StrengthPlayer(move m) }, |mut cv| {
-                strength_player_view(s.strength_player, mut cv)
+                strength_player_view(s.strength_player, c, mut cv)
             }),
             .Settings => v.scope("settings", |move m: SettingsMsg| -> AppMsg { AppMsg.Settings(move m) }, |mut cv| {
                 settings_view(s.settings, mut cv)
             }),
-            .Summary => summary_view(s.summary, mut v),
+            .Summary => summary_view(s.summary, c, mut v),
         }
     }
 }
@@ -509,7 +526,7 @@ priv fn app_save_snapshot(mut s: AppState, now_ms: u64) needs { std.sys.Fs, std.
                 s.saved_snapshot = snap
                 s.has_saved_snapshot = true
             },
-            .Err(_) => { s.error = ERROR_SAVE.clone() },
+            .Err(_) => { s.error = copy(s.settings.lang).error_save.clone() },
         },
     }
 }
@@ -660,7 +677,7 @@ priv fn app_save_library(mut s: AppState, move candidate: core.Library) -> bool 
             true
         },
         .Err(_) => {
-            s.error = ERROR_SAVE.clone()
+            s.error = copy(s.settings.lang).error_save.clone()
             false
         },
     }
@@ -698,7 +715,7 @@ priv fn app_apply_settings<S: platform.SoundSink>(mut s: AppState, next: core.Se
             app_sync_audio(mut s, mut sink)
             app_sync_ambient(mut s, mut sink)
         },
-        .Err(_) => { s.error = ERROR_SAVE.clone() },
+        .Err(_) => { s.error = copy(s.settings.lang).error_save.clone() },
     }
 }
 
@@ -763,13 +780,19 @@ pub fn app_update<S: platform.SoundSink>(
                 match kind {
                     .Breathing => {
                         let ed = breath_editor_new()
+                        ed.draft.name = copy(s.settings.lang).default_breathing_name.clone()
                         ed.draft.prepare_ms = s.settings.prepare_ms
                         ed.original = ed.draft.clone()
+                        ed.native = s.native_input
+                        breath_editor_sync_native(mut ed)
                         s.breath_editor = ed
                         app_route_to(mut s, .BreathEditor)
                     },
                     .Strength => {
-                        s.strength_editor = strength_editor_new()
+                        let ed = strength_editor_new()
+                        ed.native = s.native_input
+                        strength_editor_sync_native(mut ed)
+                        s.strength_editor = ed
                         app_route_to(mut s, .StrengthEditor)
                     },
                 }
@@ -904,6 +927,7 @@ priv fn app_settings_msg<S: platform.SoundSink>(mut s: AppState, mut sink: S, ms
         .ToggleReduceMotion => { next.reduce_motion = !next.reduce_motion },
         .ToggleKeepAwake => { next.keep_awake = !next.keep_awake },
         .ToggleResumePrompt => { next.resume_prompt = !next.resume_prompt },
+        .SetLanguage { lang } => { next.lang = lang },
         .Back => {},
     }
     if next == s.settings { return }
@@ -952,6 +976,7 @@ priv fn app_forward_breath_editor(
 ) needs { std.sys.Fs } {
     let cc = ui.Cmds.new<BreathEditorMsg>()
     let _ = breath_editor_update(mut s.breath_editor, move emsg, move cc)
+    breath_editor_sync_native(mut s.breath_editor)
     if s.route is .BreathEditor {
         let saved = std.mem.take(mut s.breath_editor.saved)
         match saved {
@@ -988,6 +1013,7 @@ priv fn app_forward_strength_editor(
 ) needs { std.sys.Fs } {
     let cc = ui.Cmds.new<StrengthEditorMsg>()
     let _ = strength_editor_update(mut s.strength_editor, move emsg, move cc)
+    strength_editor_sync_native(mut s.strength_editor)
     if s.route is .StrengthEditor {
         let saved = std.mem.take(mut s.strength_editor.saved)
         match saved {
@@ -1016,4 +1042,80 @@ priv fn app_forward_strength_editor(
             app_pop(mut s)
         }
     }
+}
+
+/// Receives Android IME edits for the focused native name field.
+pub fn native_editor_receive(mut s: AppState, id: ui.Id, ev: ui.engine.HostEvent, data: [u8]) -> bool {
+    if id.is_none() { return false }
+    match s.route {
+        .BreathEditor => {
+            if s.breath_editor.native && id == breath_editor_name_id() {
+                if ui.android.Editor.receive(mut s.breath_editor.name_ed, id, ev, data) {
+                    s.breath_editor.draft.name = s.breath_editor.name_ed.value.clone()
+                    return true
+                }
+            }
+        },
+        .StrengthEditor => {
+            if s.strength_editor.native {
+                if id == strength_editor_name_id() {
+                    if ui.android.Editor.receive(mut s.strength_editor.name_ed, id, ev, data) {
+                        s.strength_editor.name = s.strength_editor.name_ed.value.clone()
+                        return true
+                    }
+                }
+                for i in 0..s.strength_editor.items.len() {
+                    if id == strength_item_name_id(i) {
+                        if ui.android.Editor.receive(mut s.strength_editor.item_eds[i], id, ev, data) {
+                            s.strength_editor.items[i].name = s.strength_editor.item_eds[i].value.clone()
+                            return true
+                        }
+                    }
+                }
+            }
+        },
+        _ => {},
+    }
+    false
+}
+
+pub fn native_editor_active(s: AppState, id: ui.Id) -> bool {
+    if id.is_none() { return false }
+    match s.route {
+        .BreathEditor => s.breath_editor.native && id == breath_editor_name_id(),
+        .StrengthEditor => {
+            if !s.strength_editor.native { return false }
+            if id == strength_editor_name_id() { return true }
+            for i in 0..s.strength_editor.items.len() {
+                if id == strength_item_name_id(i) { return true }
+            }
+            false
+        },
+        _ => false,
+    }
+}
+
+pub fn native_editor_write(s: AppState, surf: ui.android.Surface<AppMsg>, mut out: [u8]) -> u64 {
+    let id = surf.inner.window.focused()
+    match s.route {
+        .BreathEditor => {
+            if s.breath_editor.native && id == breath_editor_name_id() {
+                return ui.android.Editor.write(s.breath_editor.name_ed, surf, id, mut out)
+            }
+        },
+        .StrengthEditor => {
+            if s.strength_editor.native {
+                if id == strength_editor_name_id() {
+                    return ui.android.Editor.write(s.strength_editor.name_ed, surf, id, mut out)
+                }
+                for i in 0..s.strength_editor.items.len() {
+                    if id == strength_item_name_id(i) {
+                        return ui.android.Editor.write(s.strength_editor.item_eds[i], surf, id, mut out)
+                    }
+                }
+            }
+        },
+        _ => {},
+    }
+    0u64
 }

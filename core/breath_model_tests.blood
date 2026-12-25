@@ -40,7 +40,7 @@ test "breath_model: validates amplitude and defaults optional name" {
     let fifty = BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, variation: Variation { amplitude_pct: 50 } }
     assert err_of(zero) is .None
     assert err_of(fifty) is .None
-    assert zero.name == "Respiração"
+    assert zero.name == "Breathing"
     let named = BreathingProgram { name: "Calma", inhale_ms: 1000, exhale_ms: 1000, variation: Variation {} }
     assert named.name == "Calma"
 }

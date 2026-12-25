@@ -6,7 +6,7 @@ struct BeProbe {
 }
 
 priv fn be_probe_draw(p: BeProbe, mut v: ui.View<BreathEditorMsg>) {
-    breath_editor_view(p.ed, mut v)
+    breath_editor_view(p.ed, copy_en(), mut v)
 }
 
 priv fn be_probe_on(mut p: BeProbe, move msg: BreathEditorMsg, move cmds: ui.Cmds<BreathEditorMsg>) -> ui.Cmds<BreathEditorMsg> {
@@ -87,27 +87,27 @@ test "shell_breath_editor: renders controls, round 1 preview and inline core err
     let p = BeProbe {}
     be_pump(mut w, mut p, mut sh)
     let text = be_rendered_text(w)
-    assert std.text.contains(text, EDITOR_TITLE)
-    assert std.text.contains(text, NAME_FIELD)
-    assert std.text.contains(text, PHASES)
-    assert std.text.contains(text, PREPARE_FIELD)
-    assert std.text.contains(text, ROUNDS)
-    assert std.text.contains(text, VARIATION)
-    assert std.text.contains(text, VARIATION_PHASES)
-    assert std.text.contains(text, AMPLITUDE)
-    assert std.text.contains(text, PREVIEW)
-    assert std.text.contains(text, ROUND_TOTAL)
-    assert std.text.contains(text, SAVE)
-    assert std.text.contains(text, CANCEL)
+    assert std.text.contains(text, copy_en().editor_title)
+    assert std.text.contains(text, copy_en().name_field)
+    assert std.text.contains(text, copy_en().phases)
+    assert std.text.contains(text, copy_en().prepare_field)
+    assert std.text.contains(text, copy_en().rounds)
+    assert std.text.contains(text, copy_en().variation)
+    assert std.text.contains(text, copy_en().variation_phases)
+    assert std.text.contains(text, copy_en().amplitude)
+    assert std.text.contains(text, copy_en().preview)
+    assert std.text.contains(text, copy_en().round_total)
+    assert std.text.contains(text, copy_en().save)
+    assert std.text.contains(text, copy_en().cancel)
     for i in 0..4u64 {
-        assert std.text.contains(text, breath_phase_label(breath_phase_slot(i)))
+        assert std.text.contains(text, breath_phase_label(breath_phase_slot(i), copy_en()))
         assert be_node_text(w, be_preview_plan_id(i)) == "0 s"
     }
     assert be_node_text(w, be_stepper_value("phases", "inhale")) == "0 s"
     assert be_node_text(w, be_stepper_value("rounds_section", "rounds")) == "1"
     assert be_node_text(w, be_stepper_value("prepare_section", "prepare")) == "0 s"
-    assert be_node_text(w, be_section_id("phases").child("error")) == ERROR_ALL_PHASES_ZERO
-    assert std.text.contains(text, ERROR_ALL_PHASES_ZERO)
+    assert be_node_text(w, be_section_id("phases").child("error")) == copy_en().error_all_phases_zero
+    assert std.text.contains(text, copy_en().error_all_phases_zero)
     assert be_node_text(w, be_preview_total_id()) == "0 s"
     // Validating a fresh empty draft blocks save.
     be_send(mut p, BreathEditorMsg.Save)
@@ -344,8 +344,8 @@ test "shell_breath_editor: invalid drafts show inline core errors and block save
     let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
     let p = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 200u64, exhale_ms: 1000u64, rounds: 5u64, variation: core.Variation {} }) }
     be_pump(mut w, mut p, mut sh)
-    assert be_node_text(w, be_section_id("phases").child("error")) == ERROR_INHALE
-    assert std.text.contains(be_rendered_text(w), ERROR_INHALE)
+    assert be_node_text(w, be_section_id("phases").child("error")) == copy_en().error_inhale
+    assert std.text.contains(be_rendered_text(w), copy_en().error_inhale)
     be_send(mut p, BreathEditorMsg.Save)
     assert p.ed.saved is .None
     be_send(mut p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500i64 })
@@ -360,7 +360,7 @@ test "shell_breath_editor: invalid drafts show inline core errors and block save
     let w2 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
     let p2 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 300u64, rounds: 5u64, variation: core.Variation {} }) }
     be_pump(mut w2, mut p2, mut sh2)
-    assert be_node_text(w2, be_section_id("phases").child("error")) == ERROR_EXHALE
+    assert be_node_text(w2, be_section_id("phases").child("error")) == copy_en().error_exhale
     be_send(mut p2, BreathEditorMsg.Save)
     assert p2.ed.saved is .None
 
@@ -369,7 +369,7 @@ test "shell_breath_editor: invalid drafts show inline core errors and block save
     let w3 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
     let p3 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 1000u64, rounds: 0u64, variation: core.Variation {} }) }
     be_pump(mut w3, mut p3, mut sh3)
-    assert be_node_text(w3, be_section_id("rounds_section").child("error")) == ERROR_ROUNDS
+    assert be_node_text(w3, be_section_id("rounds_section").child("error")) == copy_en().error_rounds
     be_send(mut p3, BreathEditorMsg.Save)
     assert p3.ed.saved is .None
 
@@ -378,7 +378,7 @@ test "shell_breath_editor: invalid drafts show inline core errors and block save
     let w4 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
     let p4 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 1000u64, rounds: 5u64, variation: core.Variation { amplitude_pct: 51u64 } }) }
     be_pump(mut w4, mut p4, mut sh4)
-    assert be_node_text(w4, be_section_id("variation").child("error")) == ERROR_AMPLITUDE
+    assert be_node_text(w4, be_section_id("variation").child("error")) == copy_en().error_amplitude
     be_send(mut p4, BreathEditorMsg.Save)
     assert p4.ed.saved is .None
 
@@ -387,7 +387,7 @@ test "shell_breath_editor: invalid drafts show inline core errors and block save
     let w5 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
     let p5 = BeProbe { ed: breath_editor_open(core.BreathingProgram { rounds: 5u64, variation: core.Variation {} }) }
     be_pump(mut w5, mut p5, mut sh5)
-    assert be_node_text(w5, be_section_id("phases").child("error")) == ERROR_ALL_PHASES_ZERO
+    assert be_node_text(w5, be_section_id("phases").child("error")) == copy_en().error_all_phases_zero
     be_send(mut p5, BreathEditorMsg.Save)
     assert p5.ed.saved is .None
 }
@@ -414,9 +414,9 @@ test "shell_breath_editor: cancel confirms only when dirty and discards edits" {
     assert p2.ed.cancelled == false
     be_pump(mut w, mut p2, mut sh)
     let confirm_text = be_rendered_text(w)
-    assert std.text.contains(confirm_text, UNSAVED_CONFIRM)
-    assert std.text.contains(confirm_text, KEEP_EDITING)
-    assert std.text.contains(confirm_text, DISCARD)
+    assert std.text.contains(confirm_text, copy_en().unsaved_confirm)
+    assert std.text.contains(confirm_text, copy_en().keep_editing)
+    assert std.text.contains(confirm_text, copy_en().discard)
     assert p2.ed.draft.name == "Alterado"
     assert p2.ed.draft.inhale_ms == 2500u64
 
@@ -425,7 +425,7 @@ test "shell_breath_editor: cancel confirms only when dirty and discards edits" {
     assert p2.ed.cancelled == false
     assert p2.ed.draft.inhale_ms == 2500u64
     be_pump(mut w, mut p2, mut sh)
-    assert std.text.contains(be_rendered_text(w), UNSAVED_CONFIRM) == false
+    assert std.text.contains(be_rendered_text(w), copy_en().unsaved_confirm) == false
 
     // Confirming discards edits back to the original program and emits no save.
     be_send(mut p2, BreathEditorMsg.Cancel)
@@ -434,11 +434,11 @@ test "shell_breath_editor: cancel confirms only when dirty and discards edits" {
     assert p2.ed.cancelled
     assert p2.ed.confirm_discard == false
     assert p2.ed.saved is .None
-    assert p2.ed.draft.name == "Respiração"
+    assert p2.ed.draft.name == "Breathing"
     assert p2.ed.draft.inhale_ms == 1000u64
     assert breath_editor_dirty(p2.ed) == false
     be_pump(mut w, mut p2, mut sh)
-    assert std.text.contains(be_rendered_text(w), UNSAVED_CONFIRM) == false
+    assert std.text.contains(be_rendered_text(w), copy_en().unsaved_confirm) == false
 }
 
 test "shell_breath_editor: header save and cancel buttons are wired with unsaved confirm" {
@@ -461,7 +461,7 @@ test "shell_breath_editor: header save and cancel buttons are wired with unsaved
     be_tap(mut w, mut p2, mut sh, ui.key("root").child("header").child("actions").child("cancel"))
     assert p2.ed.confirm_discard
     assert p2.ed.cancelled == false
-    assert std.text.contains(be_rendered_text(w), UNSAVED_CONFIRM)
+    assert std.text.contains(be_rendered_text(w), copy_en().unsaved_confirm)
     be_tap(mut w, mut p2, mut sh, ui.key("root").child("confirm").child("buttons").child("keep_editing"))
     assert p2.ed.confirm_discard == false
     assert p2.ed.cancelled == false

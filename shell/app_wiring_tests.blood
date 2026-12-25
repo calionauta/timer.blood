@@ -211,7 +211,9 @@ test "app_wiring: settings persistence round trip" {
             app_send(mut p, AppMsg.Settings(.ToggleKeepAwake))
             app_send(mut p, AppMsg.Settings(.StepPrepare { delta_s: 1i64 }))
             app_send(mut p, AppMsg.Settings(.ToggleResumePrompt))
+            app_send(mut p, AppMsg.Settings(.SetLanguage { lang: .PtBr }))
             assert !p.app.settings.sounds.phase
+            assert p.app.settings.lang is .PtBr
             assert !p.app.settings.sounds.ambient
             assert p.app.settings.volume == 75u64
             assert p.app.settings.reduce_motion
@@ -222,6 +224,9 @@ test "app_wiring: settings persistence round trip" {
             assert reloaded == p.app.settings
             let p2 = app_probe(platform.Store.new("mem-cfg"))
             assert p2.app.settings == p.app.settings
+            app_send(mut p, AppMsg.Settings(.Back))
+            assert p.app.route is .Home
+            assert std.text.contains(app_render_text(p), "Biblioteca")
             app_send(mut p, AppMsg.Settings(.Back))
             assert p.app.route is .Home
             assert p.app.back_stack.len() == 0u64
@@ -254,9 +259,9 @@ test "app_wiring: snapshot resume restores progress and stale discard" {
             assert p2.app.has_resume
             assert p2.app.resume_pending.progress_ms == 500u64
             let text = app_render_text(p2)
-            assert std.text.contains(text, RESUME_SESSION)
-            assert std.text.contains(text, "Retomar treino?")
-            assert std.text.contains(text, DISCARD)
+            assert std.text.contains(text, copy_en().resume_session)
+            assert std.text.contains(text, "Resume session?")
+            assert std.text.contains(text, copy_en().discard)
             app_send(mut p2, AppMsg.ResumeAccept)
             assert p2.app.route is .BreathPlayer
             assert !p2.app.has_resume
@@ -307,8 +312,8 @@ test "app_wiring: deleting referenced program discards snapshot" {
             }
             assert loaded is .None
             let text = app_render_text(p2)
-            assert std.text.contains(text, EMPTY_BREATHING_HINT)
-            assert std.text.contains(text, EMPTY_STRENGTH_HINT)
+            assert std.text.contains(text, copy_en().empty_breathing_hint)
+            assert std.text.contains(text, copy_en().empty_strength_hint)
         }
     }
 }
@@ -320,10 +325,10 @@ test "app_wiring: empty library renders home hints" {
             assert p.app.route is .Home
             assert p.app.home.library.breathing.len() == 0u64
             let text = app_render_text(p)
-            assert std.text.contains(text, EMPTY_BREATHING_HINT)
-            assert std.text.contains(text, EMPTY_STRENGTH_HINT)
-            assert std.text.contains(text, NEW_PROGRAM)
-            assert std.text.contains(text, SETTINGS)
+            assert std.text.contains(text, copy_en().empty_breathing_hint)
+            assert std.text.contains(text, copy_en().empty_strength_hint)
+            assert std.text.contains(text, copy_en().new_program)
+            assert std.text.contains(text, copy_en().settings)
         }
     }
 }
@@ -393,7 +398,7 @@ test "app_wiring: save failure keeps state and surfaces error" {
             app_send(mut p, AppMsg.BreathEditor(.Save))
             assert p.app.route is .BreathEditor
             assert p.app.home.library.breathing.len() == 0u64
-            assert p.app.error == ERROR_SAVE
+            assert p.app.error == copy_en().error_save
             assert p.app.breath_editor.saved is .None
             let p2 = app_probe(platform.Store.new("mem-ok"))
             app_send(mut p2, AppMsg.Home(.Settings))
@@ -478,7 +483,73 @@ test "app_wiring: settings save failure keeps old settings and error" {
             assert p.app.route is .Settings
             assert p.app.settings.sounds.phase
             assert p.app.settings == before
-            assert p.app.error == ERROR_SAVE
+            assert p.app.error == copy_en().error_save
+        }
+    }
+}
+
+test "app_wiring: android native name fields declare ids and receive IME edits" {
+    provide { std.sys.MemFs } {
+        provide { std.sys.Clock.Test } {
+            let store = platform.Store.new("mem-native")
+            let p = app_probe(store)
+            p.app.native_input = true
+            app_send(mut p, AppMsg.Home(.New { kind: .Breathing }))
+            assert p.app.route is .BreathEditor
+            assert p.app.breath_editor.native
+            let id = breath_editor_name_id()
+            assert native_editor_active(p.app, id)
+            let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+            let w = ui.Scene.open<AppMsg>(256, 420.0, 900.0)
+            let _ = w.step_with(p, mut sh, ui.OutlineText { advance: 8.5 }, app_draw)
+            let found = false
+            for f in w.slab.v.fields {
+                if f.id == id { found = true }
+            }
+            assert found
+            let bytes: [u8; 32] = [0u8; 32]
+            std.bytes.store_u64_le_slice(mut bytes, 0u64, id.bits)
+            std.bytes.store_u64_le_slice(mut bytes, 8u64, p.app.breath_editor.name_ed.revision)
+            let text = "Box"
+            for i in 0u64..text.len { bytes[16u64 + i] = text.byte(i) }
+            let ev = ui.engine.HostEvent { kind: ui.android.EV_EDIT, mods: 0u32, a: 3, b: 3, t_ns: 0u64 }
+            assert native_editor_receive(mut p.app, id, ev, bytes[0u64..19u64])
+            assert p.app.breath_editor.draft.name == "Box"
+            assert !native_editor_receive(mut p.app, ui.key("other"), ev, bytes[0u64..19u64])
+        }
+    }
+    provide { std.sys.MemFs } {
+        provide { std.sys.Clock.Test } {
+            let store = platform.Store.new("mem-native-sp")
+            let p = app_probe(store)
+            p.app.native_input = true
+            app_send(mut p, AppMsg.Home(.New { kind: .Strength }))
+            assert p.app.route is .StrengthEditor
+            assert p.app.strength_editor.native
+            app_send(mut p, AppMsg.StrengthEditor(.AddItem))
+            let name_id = strength_editor_name_id()
+            let item_id = strength_item_name_id(0u64)
+            assert native_editor_active(p.app, name_id)
+            assert native_editor_active(p.app, item_id)
+            let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+            let w = ui.Scene.open<AppMsg>(256, 420.0, 900.0)
+            let _ = w.step_with(p, mut sh, ui.OutlineText { advance: 8.5 }, app_draw)
+            let has_name = false
+            let has_item = false
+            for f in w.slab.v.fields {
+                if f.id == name_id { has_name = true }
+                if f.id == item_id { has_item = true }
+            }
+            assert has_name
+            assert has_item
+            let bytes: [u8; 32] = [0u8; 32]
+            std.bytes.store_u64_le_slice(mut bytes, 0u64, item_id.bits)
+            std.bytes.store_u64_le_slice(mut bytes, 8u64, p.app.strength_editor.item_eds[0u64].revision)
+            let text = "Squat"
+            for i in 0u64..text.len { bytes[16u64 + i] = text.byte(i) }
+            let ev = ui.engine.HostEvent { kind: ui.android.EV_EDIT, mods: 0u32, a: 5, b: 5, t_ns: 0u64 }
+            assert native_editor_receive(mut p.app, item_id, ev, bytes[0u64..21u64])
+            assert p.app.strength_editor.items[0u64].name == "Squat"
         }
     }
 }

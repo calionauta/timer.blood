@@ -25,7 +25,7 @@ pub struct Variation {
 @derive(Eq, std.Json)
 pub struct BreathingProgram {
     id: str = ""
-    name: str = "Respiração"
+    name: str = "Breathing"
     inhale_ms: u64 = 0
     hold_full_ms: u64 = 0
     exhale_ms: u64 = 0

@@ -84,19 +84,19 @@ pub fn breath_phases(p: core.BreathingProgram) -> str {
 }
 
 /// Example: `4-7-8 · 8 voltas`.
-pub fn breath_summary(p: core.BreathingProgram) -> str {
+pub fn breath_summary(p: core.BreathingProgram, c: Copy) -> str {
     let out = breath_phases(p)
     out.push(" · ")
     out.push_u64(p.rounds)
     out.push(" ")
-    out.push(if p.rounds == 1u64 { ROUND_LOWER } else { ROUNDS_LOWER })
+    out.push(if p.rounds == 1u64 { c.round_lower } else { c.rounds_lower })
     out
 }
 
-pub fn strength_name(p: core.StrengthProgram) -> str {
+pub fn strength_name(p: core.StrengthProgram, c: Copy) -> str {
     match p.name {
-        .Some(n) => if n.len() > 0u64 { n.clone() } else { STRENGTH.clone() },
-        .None => STRENGTH.clone(),
+        .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
+        .None => c.strength.clone(),
     }
 }
 
@@ -109,17 +109,17 @@ pub fn strength_sets(p: core.StrengthProgram) -> u64 {
 }
 
 /// Example: `3 exercícios · 12 séries`.
-pub fn strength_summary(p: core.StrengthProgram) -> str {
+pub fn strength_summary(p: core.StrengthProgram, c: Copy) -> str {
     let n = p.items.len()
     let sets = strength_sets(p)
     let out: str = ""
     out.push_u64(n)
     out.push(" ")
-    out.push(if n == 1u64 { EXERCISE } else { EXERCISES })
+    out.push(if n == 1u64 { c.exercise } else { c.exercises })
     out.push(" · ")
     out.push_u64(sets)
     out.push(" ")
-    out.push(if sets == 1u64 { SET_LOWER } else { SETS_LOWER })
+    out.push(if sets == 1u64 { c.set_lower } else { c.sets_lower })
     out
 }
 
@@ -294,38 +294,47 @@ priv fn overflow_style<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
     })
 }
 
-fn last_used_name(s: HomeState, last: LastUsed) -> Option<str> {
+fn last_used_name(s: HomeState, last: LastUsed, c: Copy) -> Option<str> {
     match last.kind {
         .Breathing => match find_program(s.library, last.kind, last.id) {
             .Some(i) => .Some(s.library.breathing[i].name.clone()),
             .None => .None,
         },
         .Strength => match find_program(s.library, last.kind, last.id) {
-            .Some(i) => .Some(strength_name(s.library.strength[i])),
+            .Some(i) => .Some(strength_name(s.library.strength[i], c)),
             .None => .None,
         },
     }
 }
 
-priv fn confirm_dialog(mut v: ui.View<HomeMsg>, p: Palette, card_st: ui.StyleId) {
-    v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: card_st }) { mut v =>
+priv fn confirm_dialog(mut v: ui.View<HomeMsg>, p: Palette, c: Copy, card_st: ui.StyleId) {
+    let st = v.style(ui.Style {
+        font: label_font()
+        color: .Some(p.text)
+        bg: .Some(p.danger_soft)
+        border_w: 1.0
+        border: .Some(p.danger)
+        radius: 16.0
+        pad: ui.Insets.all(16.0)
+    })
+    v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: st }) { mut v =>
         let q_st = text_style(mut v, label_font(), p.text)
-        v.text("question", DELETE_CONFIRM, q_st)
+        v.text("question", c.delete_confirm, q_st)
         v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            secondary_button(mut v, "cancel", CANCEL, p, HomeMsg.CancelDelete)
-            secondary_button(mut v, "confirm_delete", DELETE, p, HomeMsg.ConfirmDelete)
+            secondary_button(mut v, "cancel", c.cancel, p, HomeMsg.CancelDelete)
+            secondary_button(mut v, "confirm_delete", c.delete, p, HomeMsg.ConfirmDelete)
         }
     }
 }
 
-priv fn quick_start_card(mut v: ui.View<HomeMsg>, p: Palette, name: str, card_st: ui.StyleId) {
+priv fn quick_start_card(mut v: ui.View<HomeMsg>, p: Palette, c: Copy, name: str, card_st: ui.StyleId) {
     v.col("last_used", ui.Box { w: .Fill, h: .Hug, gap: 8.0, style: card_st }) { mut v =>
-        let cap_st = text_style(mut v, caption_font(), p.muted)
-        let name_st = text_style(mut v, label_font(), p.text)
-        v.text("caption", LAST_USED, cap_st)
+        let cap_st = text_style(mut v, overline_font(), p.accent)
+        let name_st = text_style(mut v, card_title_font(), p.text)
+        v.text("caption", c.last_used, cap_st)
         v.text_box("name", display_name(name), .Fill, .Hug, name_st)
         v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            primary_button(mut v, "quick_start", QUICK_START, p, HomeMsg.QuickStart)
+            primary_button(mut v, "quick_start", c.quick_start, p, HomeMsg.QuickStart)
         }
     }
 }
@@ -333,6 +342,7 @@ priv fn quick_start_card(mut v: ui.View<HomeMsg>, p: Palette, name: str, card_st
 priv fn program_card(
     mut v: ui.View<HomeMsg>,
     p: Palette,
+    c: Copy,
     s: HomeState,
     kind: HomeKind,
     index: u64,
@@ -340,20 +350,20 @@ priv fn program_card(
 ) {
     let name = match kind {
         .Breathing => s.library.breathing[index].name.clone(),
-        .Strength => strength_name(s.library.strength[index]),
+        .Strength => strength_name(s.library.strength[index], c),
     }
     let summary = match kind {
-        .Breathing => breath_summary(s.library.breathing[index]),
-        .Strength => strength_summary(s.library.strength[index]),
+        .Breathing => breath_summary(s.library.breathing[index], c),
+        .Strength => strength_summary(s.library.strength[index], c),
     }
     let open = match s.menu {
         .Some(m) => m.kind == kind && m.index == index,
         .None => false,
     }
-    v.col_at("card", index, ui.Box { w: .Fill, h: .Hug, gap: 8.0, style: card_st }) { mut v =>
+    v.col_at("card", index, ui.Box { w: .Fill, h: .Hug, gap: 10.0, style: card_st }) { mut v =>
         v.row("head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             v.col("info", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
-                let name_st = text_style(mut v, label_font(), p.text)
+                let name_st = text_style(mut v, card_title_font(), p.text)
                 let sum_st = text_style(mut v, caption_font(), p.muted)
                 v.text_box("name", display_name(name), .Fill, .Hug, name_st)
                 v.text_box("summary", summary, .Fill, .Hug, sum_st)
@@ -361,52 +371,64 @@ priv fn program_card(
             let ov_st = overflow_style(mut v, p)
             let ov_msg = if open { HomeMsg.CloseMenu } else { HomeMsg.OpenMenu { kind, index } }
             v.button_box("overflow", "⋯", .Fixed { pt: TOUCH_MIN }, .Fixed { pt: TOUCH_MIN }, ov_st, ov_msg)
-            v.describe(0u8, MORE_ACTIONS)
+            v.describe(0u8, c.more_actions)
         }
         v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            primary_button(mut v, "start", START, p, HomeMsg.Start { kind, index })
+            primary_button(mut v, "start", c.start, p, HomeMsg.Start { kind, index })
         }
         if open {
             v.row("menu", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                secondary_button(mut v, "duplicate", DUPLICATE, p, HomeMsg.Duplicate { kind, index })
-                secondary_button(mut v, "delete", DELETE, p, HomeMsg.AskDelete { kind, index })
+                secondary_button(mut v, "duplicate", c.duplicate, p, HomeMsg.Duplicate { kind, index })
+                secondary_button(mut v, "delete", c.delete, p, HomeMsg.AskDelete { kind, index })
             }
         }
     }
 }
 
-priv fn section(mut v: ui.View<HomeMsg>, p: Palette, s: HomeState, kind: HomeKind, card_st: ui.StyleId) {
+priv fn section(mut v: ui.View<HomeMsg>, p: Palette, c: Copy, s: HomeState, kind: HomeKind, card_st: ui.StyleId) {
     let key = match kind {
         .Breathing => "breathing",
         .Strength => "strength",
     }
     let title = match kind {
-        .Breathing => BREATHING,
-        .Strength => STRENGTH,
+        .Breathing => c.breathing,
+        .Strength => c.strength,
+    }
+    let ink = match kind {
+        .Breathing => p.accent,
+        .Strength => p.warm,
     }
     let hint = match kind {
-        .Breathing => EMPTY_BREATHING_HINT,
-        .Strength => EMPTY_STRENGTH_HINT,
+        .Breathing => c.empty_breathing_hint,
+        .Strength => c.empty_strength_hint,
     }
     let count = match kind {
         .Breathing => s.library.breathing.len(),
         .Strength => s.library.strength.len(),
     }
+    let hint_st_id = v.style(ui.Style {
+        font: body_font()
+        color: .Some(p.muted)
+        bg: .Some(p.well)
+        border_w: 1.0
+        border: .Some(p.border_soft)
+        radius: 16.0
+        pad: ui.Insets.all(16.0)
+    })
     v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
         v.row("header", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            let h_st = text_style(mut v, title_font(), p.text)
+            let h_st = v.style(ui.Style { font: section_font(), color: .Some(ink) })
             v.text("title", title, h_st)
             v.describe_heading()
             v.spacer("gap", .Fill, .Fill)
-            secondary_button(mut v, "new", NEW_PROGRAM, p, HomeMsg.New { kind })
+            secondary_button(mut v, "new", c.new_program, p, HomeMsg.New { kind })
         }
         if count == 0u64 {
-            let hint_st = text_style(mut v, body_font(), p.muted)
-            v.text_box("hint", hint, .Fill, .Hug, hint_st)
+            v.text_box("hint", hint, .Fill, .Hug, hint_st_id)
         } else {
             v.col("cards", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
                 for i in 0..count {
-                    program_card(mut v, p, s, kind, i, card_st)
+                    program_card(mut v, p, c, s, kind, i, card_st)
                 }
             }
         }
@@ -414,29 +436,29 @@ priv fn section(mut v: ui.View<HomeMsg>, p: Palette, s: HomeState, kind: HomeKin
 }
 
 /// Draws the Home screen from state; never performs IO.
-pub fn home_view(s: HomeState, mut v: ui.View<HomeMsg>) {
+pub fn home_view(s: HomeState, c: Copy, mut v: ui.View<HomeMsg>) {
     let p = palette()
     let card_st = card_style(mut v, p)
-    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), gap: 16.0 }) { mut v =>
+    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0), gap: 16.0 }) { mut v =>
         v.row("header", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
             let title_st = text_style(mut v, title_font(), p.text)
-            v.text("title", LIBRARY, title_st)
+            v.text("title", c.library, title_st)
             v.describe_heading()
             v.spacer("gap", .Fill, .Fill)
-            secondary_button(mut v, "settings", SETTINGS, p, HomeMsg.Settings)
+            secondary_button(mut v, "settings", c.settings, p, HomeMsg.Settings)
         }
         if s.confirm is .Some(_) {
-            confirm_dialog(mut v, p, card_st)
+            confirm_dialog(mut v, p, c, card_st)
         }
         if s.last_used is .Some(last) {
-            if last_used_name(s, last) is .Some(name) {
-                quick_start_card(mut v, p, name, card_st)
+            if last_used_name(s, last, c) is .Some(name) {
+                quick_start_card(mut v, p, c, name, card_st)
             }
         }
         v.scroll("content", ui.Box.fill()) { mut v =>
-            v.col("sections", ui.Box { w: .Fill, h: .Hug, gap: 24.0 }) { mut v =>
-                section(mut v, p, s, .Breathing, card_st)
-                section(mut v, p, s, .Strength, card_st)
+            v.col("sections", ui.Box { w: .Fill, h: .Hug, gap: 28.0 }) { mut v =>
+                section(mut v, p, c, s, .Breathing, card_st)
+                section(mut v, p, c, s, .Strength, card_st)
             }
         }
     }

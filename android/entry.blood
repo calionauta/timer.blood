@@ -56,6 +56,17 @@ priv fn android_on(
     shell.app_update(mut s.app, mut s.sink, move msg, move cmds)
 }
 
+impl ui.App<shell.AppMsg> for TimerApp {
+    fn draw(s: TimerApp, mut v: ui.View<shell.AppMsg>) {
+        android_draw(s, mut v)
+    }
+    fn on(mut s: TimerApp, msg: shell.AppMsg, mut cmds: ui.Cmds<shell.AppMsg>) {
+        let _ = s
+        let _ = msg
+        let _ = cmds
+    }
+}
+
 priv fn android_draw(s: TimerApp, mut v: ui.View<shell.AppMsg>) {
     let can_close = !(s.app.route is shell.AppRoute.Home)
     let pad: ui.Insets = if s.edges == ui.android.Insets.zero() {
@@ -69,6 +80,12 @@ priv fn android_draw(s: TimerApp, mut v: ui.View<shell.AppMsg>) {
         }
         shell.app_view(s.app, mut v)
     })
+}
+
+priv fn android_requests(rt: AndroidRuntime) -> u32 {
+    let id = rt.surface.inner.window.focused()
+    let budget: u32 = if shell.native_editor_active(rt.model.app, id) { 1u32 } else { 0u32 }
+    ui.android.Surface.requests(rt.surface, budget, rt.model.app.has_saved_snapshot)
 }
 
 priv fn apply_saved(mut model: TimerApp, saved: [u8]) needs { std.sys.Fs, std.sys.Clock } {
@@ -96,6 +113,14 @@ priv fn event_into(
     text: [u8],
 ) -> u32 needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
     let _ = reduce_motion
+    if kind == ui.android.EV_EDIT || kind == ui.android.EV_EDITOR_HEIGHT {
+        let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+        let id = rt.surface.inner.window.focused()
+        if shell.native_editor_receive(mut rt.model.app, id, ev, text) {
+            rt.surface.inner.window.invalidate()
+        }
+        return android_requests(rt)
+    }
     if kind == ui.android.EV_EDGES {
         match ui.android.Edges.decode(text) {
             .Some(edges) => {
@@ -108,7 +133,7 @@ priv fn event_into(
             },
             .None => {},
         }
-        return ui.android.Surface.requests(rt.surface, 0u32, rt.model.app.has_saved_snapshot)
+        return android_requests(rt)
     }
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     ui.android.route_with(mut rt.surface.inner.window, mut rt.model, ev, android_draw, android_on)
@@ -118,9 +143,14 @@ priv fn event_into(
         ui.dispatch_with(mut rt.surface.inner.window, mut rt.model, shell.AppMsg.Wake, android_draw, android_on)
     }
     if kind == ui.engine.EV_TICK {
-        ui.android.Surface.frame_with(mut rt.surface, rt.model, handle, android_draw)
+        ui.android.Surface.step(mut rt.surface, rt.model, handle)
+        let id = rt.surface.inner.window.focused()
+        if shell.native_editor_active(rt.model.app, id) {
+            let _ = ui.android.Surface.overlay(mut rt.surface, id)
+        }
+        ui.android.Surface.show(mut rt.surface, handle)
     }
-    ui.android.Surface.requests(rt.surface, 0u32, rt.model.app.has_saved_snapshot)
+    android_requests(rt)
 }
 
 @export("blood_android_open")
@@ -128,6 +158,7 @@ pub fn android_open(saved: [u8]) -> u64 {
     provide { std.sys.SystemFs, std.sys.Clock.Live } {
     let store = platform.Store.new(ANDROID_DATA_DIR)
     let app = provide { std.sys.SystemFs, std.sys.Clock.Live } { shell.app_start(store) }
+    app.native_input = true
     let env = provide { AppJni } { AppJni.env() }
     let vm = provide { AppJni } { AppJni.vm() }
     let sink = provide { std.Unsafe } {
@@ -221,4 +252,28 @@ pub fn android_snapshot(handle: u64, mut out: [u8]) -> u64 {
         }
     }
     n
+}
+
+@export("blood_android_editor")
+pub fn android_editor(handle: u64, mut out: [u8]) -> u64 {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { ui.WindowHost } {
+        let data = match std.hot.try_with_box_mut<AndroidRuntime, Vec<u8>>(handle, |mut rt: AndroidRuntime| -> Vec<u8> {
+            let buf: Vec<u8> = []
+            for _ in 0..4096u64 { buf.push(0u8) }
+            let n = shell.native_editor_write(rt.model.app, rt.surface, mut buf)
+            if n == 0u64 || n > buf.len() { return [] }
+            buf.truncate(n)
+            buf
+        }) {
+            .Some(v) => v,
+            .None => return 0u64,
+        }
+        let n = data.len()
+        if n > 0u64 && n <= out.len {
+            for i in 0..n { out[i] = data[i] }
+        }
+        n
+    }
+    }
 }

@@ -154,11 +154,11 @@ pub fn strength_player_update(
     cmds
 }
 
-pub fn strength_player_program_text(s: StrengthPlayerState) -> str {
+pub fn strength_player_program_text(s: StrengthPlayerState, c: Copy) -> str {
     let program = s.session.program
     match program.name {
-        .Some(n) => if n.len() > 0u64 { n.clone() } else { STRENGTH.clone() },
-        .None => STRENGTH.clone(),
+        .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
+        .None => c.strength.clone(),
     }
 }
 
@@ -205,12 +205,12 @@ pub fn strength_player_item_text(s: StrengthPlayerState) -> str {
     }
 }
 
-pub fn strength_player_set_text(s: StrengthPlayerState) -> str {
+pub fn strength_player_set_text(s: StrengthPlayerState, c: Copy) -> str {
     match sp_work_ref(s) {
         .Some(w) => {
             let sets = s.session.program.items[w.item_index].sets
             let cur = w.set_index + 1u64
-            "${SET} ${cur} de ${sets}"
+            "${c.set.clone()} ${cur} ${c.of} ${sets}"
         },
         .None => "",
     }
@@ -274,27 +274,27 @@ priv fn sp_next_step(s: StrengthPlayerState) -> Option<core.SessionStep> {
     }
 }
 
-priv fn sp_step_label(p: core.StrengthProgram, step: core.SessionStep) -> str {
+priv fn sp_step_label(p: core.StrengthProgram, step: core.SessionStep, c: Copy) -> str {
     match step {
-        .Prepare => PREPARE,
+        .Prepare => c.prepare.clone(),
         .Work { item_index, set_index, .. } => {
             let item = core.item_label(p, item_index)
             let cur = set_index + 1u64
-            "${item} · ${SET_LOWER} ${cur}"
+            "${item} · ${c.set_lower} ${cur}"
         },
-        .Rest { duration_ms } => "${REST} · ${fmt_ms(duration_ms)} s",
-        .ItemRest { duration_ms } => "${REST} · ${fmt_ms(duration_ms)} s",
-        .Done => COMPLETE,
+        .Rest { duration_ms } => "${c.rest.clone()} · ${fmt_ms(duration_ms)} s",
+        .ItemRest { duration_ms } => "${c.rest.clone()} · ${fmt_ms(duration_ms)} s",
+        .Done => c.complete.clone(),
     }
 }
 
-pub fn strength_player_next_text(s: StrengthPlayerState) -> str {
+pub fn strength_player_next_text(s: StrengthPlayerState, c: Copy) -> str {
     if s.session.state is .Done { return "" }
     let label = match sp_next_step(s) {
-        .Some(step) => sp_step_label(s.session.program, step),
-        .None => COMPLETE,
+        .Some(step) => sp_step_label(s.session.program, step, c),
+        .None => c.complete.clone(),
     }
-    "${NEXT_PHASE}: ${label}"
+    "${c.next_phase.clone()}: ${label}"
 }
 
 priv fn sp_reps_target(s: StrengthPlayerState) -> u64 {
@@ -350,24 +350,24 @@ priv fn sp_summary_row(mut v: ui.View<StrengthPlayerMsg>, key: str, label: str, 
     }
 }
 
-priv fn sp_summary_view(s: StrengthPlayerState, mut v: ui.View<StrengthPlayerMsg>, p: Palette, panel_st: ui.StyleId) {
+priv fn sp_summary_view(s: StrengthPlayerState, c: Copy, mut v: ui.View<StrengthPlayerMsg>, p: Palette, panel_st: ui.StyleId) {
     let title_st = sp_text_style(mut v, title_font(), p.text)
     let meta_st = sp_text_style(mut v, label_font(), p.muted)
     let stopped = s.stopped || s.session.summary.stopped
     let elapsed_text = "${fmt_ms(s.session.summary.elapsed_ms)} s"
     v.col("summary", ui.Box { w: .Fill, h: .Hug, gap: 16.0, style: panel_st }) { mut v =>
-        v.text("title", SUMMARY, title_st)
-        v.text("status", if stopped { STOPPED } else { COMPLETE }, meta_st)
-        sp_summary_row(mut v, "elapsed", ELAPSED, elapsed_text, p)
-        sp_summary_row(mut v, "sets", SETS, sp_u64_text(s.session.summary.sets_completed), p)
-        sp_summary_row(mut v, "reps", REPS, sp_u64_text(s.session.summary.reps_total), p)
-        sp_summary_row(mut v, "skipped", SKIPPED, sp_u64_text(s.session.summary.skipped_count), p)
-        primary_button(mut v, "done", FINISH, p, StrengthPlayerMsg.Done)
+        v.text("title", c.summary, title_st)
+        v.text("status", if stopped { c.stopped } else { c.complete }, meta_st)
+        sp_summary_row(mut v, "elapsed", c.elapsed, elapsed_text, p)
+        sp_summary_row(mut v, "sets", c.sets, sp_u64_text(s.session.summary.sets_completed), p)
+        sp_summary_row(mut v, "reps", c.reps, sp_u64_text(s.session.summary.reps_total), p)
+        sp_summary_row(mut v, "skipped", c.skipped, sp_u64_text(s.session.summary.skipped_count), p)
+        primary_button(mut v, "done", c.finish, p, StrengthPlayerMsg.Done)
     }
 }
 
 /// Draws the strength player from state; never performs IO.
-pub fn strength_player_view(s: StrengthPlayerState, mut v: ui.View<StrengthPlayerMsg>) {
+pub fn strength_player_view(s: StrengthPlayerState, c: Copy, mut v: ui.View<StrengthPlayerMsg>) {
     let p = palette()
     let st = s.session.state
     let done = st is .Done
@@ -378,26 +378,26 @@ pub fn strength_player_view(s: StrengthPlayerState, mut v: ui.View<StrengthPlaye
     let meta_st = sp_text_style(mut v, label_font(), p.muted)
     let hint_st = sp_text_style(mut v, body_font(), p.muted)
     let panel_st = sp_panel_style(mut v, p)
-    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), gap: 16.0, align: .Center }) { mut v =>
+    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0), gap: 16.0, align: .Center }) { mut v =>
         if done {
-            sp_summary_view(s, mut v, p, panel_st)
+            sp_summary_view(s, c, mut v, p, panel_st)
         } else {
             v.col("header", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
-                v.text("program", strength_player_program_text(s), meta_st)
+                v.text("program", strength_player_program_text(s, c), meta_st)
                 v.text("item", strength_player_item_text(s), title_st)
-                v.text("set", strength_player_set_text(s), meta_st)
+                v.text("set", strength_player_set_text(s, c), meta_st)
             }
             v.col("body", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
                 match st {
                     .Prepare => {
-                        v.text("phase", PREPARE, phase_st)
+                        v.text("phase", c.prepare, phase_st)
                         v.text("seconds", strength_player_seconds_text(s), seconds_st)
-                        v.text("next", strength_player_next_text(s), hint_st)
+                        v.text("next", strength_player_next_text(s, c), hint_st)
                     },
                     .WorkTime => {
-                        v.text("phase", SET_TYPE_TIME, phase_st)
+                        v.text("phase", c.set_type_time, phase_st)
                         v.text("seconds", strength_player_seconds_text(s), seconds_st)
-                        v.text("next", strength_player_next_text(s), hint_st)
+                        v.text("next", strength_player_next_text(s, c), hint_st)
                     },
                     .WorkReps => {
                         let target = sp_reps_target(s)
@@ -435,14 +435,14 @@ pub fn strength_player_view(s: StrengthPlayerState, mut v: ui.View<StrengthPlaye
                                 focus_for: tap_id
                             })
                             v.button_box("reps_tap", sp_u64_text(target), .Fill, .Fixed { pt: SP_TAP_H }, tap_st, StrengthPlayerMsg.TapComplete)
-                            v.text("caption", TAP_TO_COMPLETE, hint_st)
+                            v.text("caption", c.tap_to_complete, hint_st)
                         }
-                        v.text("next", strength_player_next_text(s), hint_st)
+                        v.text("next", strength_player_next_text(s, c), hint_st)
                     },
                     .Rest => {
-                        v.text("phase", REST, phase_st)
+                        v.text("phase", c.rest, phase_st)
                         v.text("seconds", strength_player_seconds_text(s), seconds_st)
-                        v.text("next", strength_player_next_text(s), hint_st)
+                        v.text("next", strength_player_next_text(s, c), hint_st)
                     },
                     .Done => {},
                 }
@@ -450,10 +450,10 @@ pub fn strength_player_view(s: StrengthPlayerState, mut v: ui.View<StrengthPlaye
             if s.confirm_stop {
                 v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
                     let question_st = sp_text_style(mut v, label_font(), p.text)
-                    v.text("question", STOP_CONFIRM, question_st)
+                    v.text("question", c.stop_confirm, question_st)
                     v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                        secondary_button(mut v, "cancel", CANCEL, p, StrengthPlayerMsg.CancelStop)
-                        secondary_button(mut v, "confirm_stop", STOP, p, StrengthPlayerMsg.ConfirmStop)
+                        secondary_button(mut v, "cancel", c.cancel, p, StrengthPlayerMsg.CancelStop)
+                        secondary_button(mut v, "confirm_stop", c.stop, p, StrengthPlayerMsg.ConfirmStop)
                     }
                 }
             }
@@ -461,16 +461,16 @@ pub fn strength_player_view(s: StrengthPlayerState, mut v: ui.View<StrengthPlaye
                 v.col("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
                     if st is .Rest {
                         v.row("rest_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
-                            secondary_button(mut v, "extend", EXTEND_REST, p, StrengthPlayerMsg.ExtendRest)
-                            secondary_button(mut v, "skip", SKIP_REST, p, StrengthPlayerMsg.Skip)
+                            secondary_button(mut v, "extend", c.extend_rest, p, StrengthPlayerMsg.ExtendRest)
+                            secondary_button(mut v, "skip", c.skip_rest, p, StrengthPlayerMsg.Skip)
                         }
                     }
                     v.row("session_actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
                         if !(st is .Rest) {
-                            secondary_button(mut v, "skip", SKIP, p, StrengthPlayerMsg.Skip)
+                            secondary_button(mut v, "skip", c.skip, p, StrengthPlayerMsg.Skip)
                         }
-                        secondary_button(mut v, "pause", if s.session.paused { RESUME } else { PAUSE }, p, StrengthPlayerMsg.TogglePause)
-                        secondary_button(mut v, "stop", STOP, p, StrengthPlayerMsg.AskStop)
+                        secondary_button(mut v, "pause", if s.session.paused { c.resume } else { c.pause }, p, StrengthPlayerMsg.TogglePause)
+                        secondary_button(mut v, "stop", c.stop, p, StrengthPlayerMsg.AskStop)
                     }
                 }
             }

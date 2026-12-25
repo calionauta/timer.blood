@@ -33,7 +33,7 @@ priv fn si(name: str, sets: u64, reps: u64) -> core.Item {
 
 priv fn state_with() -> HomeState {
     let breathing = Vec.with_capacity<core.BreathingProgram>(1)
-    breathing.push(bp("b1", "Respiração 4-7-8"))
+    breathing.push(bp("b1", "Breathing 4-7-8"))
     let items = Vec.with_capacity<core.Item>(3)
     let i: u64 = 0
     while i < 3u64 {
@@ -41,12 +41,12 @@ priv fn state_with() -> HomeState {
         i += 1u64
     }
     let strength = Vec.with_capacity<core.StrengthProgram>(1)
-    strength.push(core.StrengthProgram { id: "s1", name: .Some("Circuito"), items: move items })
+    strength.push(core.StrengthProgram { id: "s1", name: .Some("Circuit"), items: move items })
     HomeState { library: core.Library { breathing: move breathing, strength: move strength } }
 }
 
 priv fn probe_draw(p: Probe, mut v: ui.View<HomeMsg>) {
-    home_view(p.home, mut v)
+    home_view(p.home, copy_en(), mut v)
 }
 
 priv fn probe_on(mut p: Probe, move msg: HomeMsg, move cmds: ui.Cmds<HomeMsg>) -> ui.Cmds<HomeMsg> {
@@ -109,17 +109,17 @@ test "shell_home: renders both sections with pt-BR labels and empty state hints"
     let p = Probe {}
     pump(mut w, mut p, mut sh)
     let text = rendered_text(w)
-    assert std.text.contains(text, LIBRARY)
-    assert std.text.contains(text, SETTINGS)
-    assert std.text.contains(text, BREATHING)
-    assert std.text.contains(text, STRENGTH)
-    assert std.text.contains(text, NEW_PROGRAM)
-    assert std.text.contains(text, EMPTY_BREATHING_HINT)
-    assert std.text.contains(text, EMPTY_STRENGTH_HINT)
-    assert node_text(w, section_id(.Breathing).child("header").child("title")) == BREATHING
-    assert node_text(w, section_id(.Strength).child("header").child("title")) == STRENGTH
-    assert node_text(w, section_id(.Breathing).child("hint")) == EMPTY_BREATHING_HINT
-    assert node_text(w, section_id(.Strength).child("hint")) == EMPTY_STRENGTH_HINT
+    assert std.text.contains(text, copy_en().library)
+    assert std.text.contains(text, copy_en().settings)
+    assert std.text.contains(text, copy_en().breathing)
+    assert std.text.contains(text, copy_en().strength)
+    assert std.text.contains(text, copy_en().new_program)
+    assert std.text.contains(text, copy_en().empty_breathing_hint)
+    assert std.text.contains(text, copy_en().empty_strength_hint)
+    assert node_text(w, section_id(.Breathing).child("header").child("title")) == copy_en().breathing
+    assert node_text(w, section_id(.Strength).child("header").child("title")) == copy_en().strength
+    assert node_text(w, section_id(.Breathing).child("hint")) == copy_en().empty_breathing_hint
+    assert node_text(w, section_id(.Strength).child("hint")) == copy_en().empty_strength_hint
     assert w.rect_of(ui.key("root").child("header").child("settings")) is .Some(_)
     assert w.rect_of(section_id(.Breathing).child("header").child("new")) is .Some(_)
     assert w.rect_of(section_id(.Strength).child("header").child("new")) is .Some(_)
@@ -130,17 +130,17 @@ test "shell_home: program cards show name and summary lines" {
     let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
     let p = Probe { home: state_with() }
     pump(mut w, mut p, mut sh)
-    assert node_text(w, card_id(.Breathing, 0).child("head").child("info").child("name")) == "Respiração 4-7-8"
-    assert node_text(w, card_id(.Breathing, 0).child("head").child("info").child("summary")) == "4-7-8 · 8 voltas"
-    assert node_text(w, card_id(.Strength, 0).child("head").child("info").child("name")) == "Circuito"
-    assert node_text(w, card_id(.Strength, 0).child("head").child("info").child("summary")) == "3 exercícios · 12 séries"
+    assert node_text(w, card_id(.Breathing, 0).child("head").child("info").child("name")) == "Breathing 4-7-8"
+    assert node_text(w, card_id(.Breathing, 0).child("head").child("info").child("summary")) == "4-7-8 · 8 rounds"
+    assert node_text(w, card_id(.Strength, 0).child("head").child("info").child("name")) == "Circuit"
+    assert node_text(w, card_id(.Strength, 0).child("head").child("info").child("summary")) == "3 exercises · 12 sets"
     let p1 = bp("one", "Una")
-    assert breath_summary(core.BreathingProgram { rounds: 1, ..p1 }) == "4-7-8 · 1 volta"
+    assert breath_summary(core.BreathingProgram { rounds: 1, ..p1 }, copy_en()) == "4-7-8 · 1 round"
     assert fmt_ms(7500) == "7.5"
     assert fmt_ms(4000) == "4"
     let single = core.StrengthProgram { id: "s", name: .None, items: [si("Agachamento", 1, 10)] }
-    assert strength_name(single) == STRENGTH
-    assert strength_summary(single) == "1 exercício · 1 série"
+    assert strength_name(single, copy_en()) == copy_en().strength
+    assert strength_summary(single, copy_en()) == "1 exercise · 1 set"
 }
 
 test "shell_home: taps emit expected messages" {
@@ -169,15 +169,15 @@ test "shell_home: taps emit expected messages" {
     assert last_sent(p) == HomeMsg.OpenMenu { kind: .Strength, index: 0 }
     assert p.home.menu is .Some(CardRef { kind: .Strength, index: 0 })
     let open_text = rendered_text(w)
-    assert std.text.contains(open_text, DUPLICATE)
-    assert std.text.contains(open_text, DELETE)
-    assert node_text(w, card_button(.Strength, 0, "menu", "duplicate")) == DUPLICATE
-    assert node_text(w, card_button(.Strength, 0, "menu", "delete")) == DELETE
+    assert std.text.contains(open_text, copy_en().duplicate)
+    assert std.text.contains(open_text, copy_en().delete)
+    assert node_text(w, card_button(.Strength, 0, "menu", "duplicate")) == copy_en().duplicate
+    assert node_text(w, card_button(.Strength, 0, "menu", "delete")) == copy_en().delete
 
     tap(mut w, mut p, mut sh, card_button(.Strength, 0, "head", "overflow"))
     assert last_sent(p) == HomeMsg.CloseMenu
     assert p.home.menu is .None
-    assert !std.text.contains(rendered_text(w), DELETE)
+    assert !std.text.contains(rendered_text(w), copy_en().delete)
 
     tap(mut w, mut p, mut sh, card_button(.Strength, 0, "head", "overflow"))
     tap(mut w, mut p, mut sh, card_button(.Strength, 0, "menu", "delete"))
@@ -203,12 +203,12 @@ test "shell_home: delete requires confirm and cancel keeps the program" {
     tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "menu", "delete"))
     assert p.home.library.breathing.len() == 1u64
     assert p.home.confirm is .Some(CardRef { kind: .Breathing, index: 0 })
-    assert std.text.contains(rendered_text(w), DELETE_CONFIRM)
+    assert std.text.contains(rendered_text(w), copy_en().delete_confirm)
 
     tap(mut w, mut p, mut sh, ui.key("root").child("confirm").child("buttons").child("cancel"))
     assert p.home.library.breathing.len() == 1u64
     assert p.home.confirm is .None
-    assert !std.text.contains(rendered_text(w), DELETE_CONFIRM)
+    assert !std.text.contains(rendered_text(w), copy_en().delete_confirm)
     assert p.home.library.breathing[0].id == "b1"
 
     tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "head", "overflow"))
@@ -218,7 +218,7 @@ test "shell_home: delete requires confirm and cancel keeps the program" {
     assert p.home.library.breathing.len() == 0u64
     assert p.home.confirm is .None
     assert p.home.last_used is .None
-    assert std.text.contains(rendered_text(w), EMPTY_BREATHING_HINT)
+    assert std.text.contains(rendered_text(w), copy_en().empty_breathing_hint)
 }
 
 test "shell_home: duplicate creates a copy with new id" {
@@ -251,7 +251,7 @@ test "shell_home: duplicate creates a copy with new id" {
     let s1 = p.home.library.strength[1]
     assert s1.id != s0.id
     assert s1.items.len() == s0.items.len()
-    assert strength_summary(s1) == strength_summary(s0)
+    assert strength_summary(s1, copy_en()) == strength_summary(s0, copy_en())
 }
 
 test "shell_home: long names truncate without panic" {
@@ -285,16 +285,16 @@ test "shell_home: start sets last used and quick start restarts it" {
     let p = Probe { home: state_with() }
     pump(mut w, mut p, mut sh)
     assert w.rect_of(ui.key("root").child("last_used")) is .None
-    assert !std.text.contains(rendered_text(w), LAST_USED)
+    assert !std.text.contains(rendered_text(w), copy_en().last_used)
 
     tap(mut w, mut p, mut sh, card_button(.Strength, 0, "actions", "start"))
     assert p.home.last_used is .Some(LastUsed { kind: .Strength, id: "s1" })
     assert p.home.started is .Some(StartRequest { kind: .Strength, id: "s1" })
-    assert std.text.contains(rendered_text(w), LAST_USED)
-    assert std.text.contains(rendered_text(w), QUICK_START)
+    assert std.text.contains(rendered_text(w), copy_en().last_used)
+    assert std.text.contains(rendered_text(w), copy_en().quick_start)
     let quick = ui.key("root").child("last_used").child("actions").child("quick_start")
     assert w.rect_of(quick) is .Some(_)
-    assert node_text(w, ui.key("root").child("last_used").child("name")) == "Circuito"
+    assert node_text(w, ui.key("root").child("last_used").child("name")) == "Circuit"
 
     p.home.started = .None
     tap(mut w, mut p, mut sh, quick)

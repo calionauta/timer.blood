@@ -7,7 +7,7 @@ struct BpProbe {
 }
 
 priv fn bp_probe_draw(p: BpProbe, mut v: ui.View<BreathPlayerMsg>) {
-    breath_player_view(p.pl, mut v)
+    breath_player_view(p.pl, copy_en(), mut v)
 }
 
 priv fn bp_pump(mut w: ui.Scene<BreathPlayerMsg>, mut p: BpProbe, mut sh: ui.Window) {
@@ -61,17 +61,17 @@ test "shell_breath_player: all four pt-BR labels appear over one cycle with prep
 
         let seen: str = ""
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == PREPARE
+        assert bp_node_text(w, phase_id) == copy_en().prepare
         assert bp_node_text(w, seconds_id) == "1 s"
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${INHALE}"
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().inhale}"
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == INHALE
+        assert bp_node_text(w, phase_id) == copy_en().inhale
         seen.push(bp_node_text(w, phase_id)); seen.push(" ")
         assert bp_node_text(w, seconds_id) == "1 s"
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${HOLD_FULL}"
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().hold_full}"
         assert breath_player_progress(p.pl) == 0.0
 
         bp_advance(500)
@@ -83,32 +83,32 @@ test "shell_breath_player: all four pt-BR labels appear over one cycle with prep
         bp_advance(500)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == HOLD_FULL
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${EXHALE}"
+        assert bp_node_text(w, phase_id) == copy_en().hold_full
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().exhale}"
         seen.push(bp_node_text(w, phase_id)); seen.push(" ")
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == EXHALE
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${HOLD_EMPTY}"
+        assert bp_node_text(w, phase_id) == copy_en().exhale
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().hold_empty}"
         seen.push(bp_node_text(w, phase_id)); seen.push(" ")
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == HOLD_EMPTY
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${COMPLETE}"
+        assert bp_node_text(w, phase_id) == copy_en().hold_empty
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().complete}"
         seen.push(bp_node_text(w, phase_id))
-        assert std.text.contains(seen, INHALE)
-        assert std.text.contains(seen, HOLD_FULL)
-        assert std.text.contains(seen, EXHALE)
-        assert std.text.contains(seen, HOLD_EMPTY)
+        assert std.text.contains(seen, copy_en().inhale)
+        assert std.text.contains(seen, copy_en().hold_full)
+        assert std.text.contains(seen, copy_en().exhale)
+        assert std.text.contains(seen, copy_en().hold_empty)
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == COMPLETE
+        assert bp_node_text(w, phase_id) == copy_en().complete
     }
 }
 
@@ -123,19 +123,19 @@ test "shell_breath_player: pause freezes displayed seconds and resume continues"
 
         bp_pump(mut w, mut p, mut sh)
         assert bp_node_text(w, seconds_id) == "4 s"
-        assert bp_node_text(w, pause_id) == PAUSE
+        assert bp_node_text(w, pause_id) == copy_en().pause
 
         bp_advance(1001)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == INHALE
+        assert bp_node_text(w, phase_id) == copy_en().inhale
         assert bp_node_text(w, seconds_id) == "3 s"
 
         bp_send(mut p, .TogglePause)
         bp_pump(mut w, mut p, mut sh)
         assert p.pl.session.paused
         assert bp_node_text(w, seconds_id) == "3 s"
-        assert bp_node_text(w, pause_id) == RESUME
+        assert bp_node_text(w, pause_id) == copy_en().resume
         let frozen_progress = breath_player_progress(p.pl)
 
         bp_advance(5000)
@@ -143,13 +143,13 @@ test "shell_breath_player: pause freezes displayed seconds and resume continues"
         bp_pump(mut w, mut p, mut sh)
         assert p.pl.session.paused
         assert bp_node_text(w, seconds_id) == "3 s"
-        assert bp_node_text(w, pause_id) == RESUME
+        assert bp_node_text(w, pause_id) == copy_en().resume
         assert breath_player_progress(p.pl) == frozen_progress
 
         bp_send(mut p, .TogglePause)
         bp_pump(mut w, mut p, mut sh)
         assert !p.pl.session.paused
-        assert bp_node_text(w, pause_id) == PAUSE
+        assert bp_node_text(w, pause_id) == copy_en().pause
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
@@ -170,7 +170,7 @@ test "shell_breath_player: skip advances phase and emitted session events feed t
 
         bp_pump(mut w, mut p, mut sh)
         assert p.pl.cues == [core.Cue { kind: .BreathPhase { phase: .Inhale }, category: .Breath, volume: 80 }]
-        assert bp_node_text(w, phase_id) == INHALE
+        assert bp_node_text(w, phase_id) == copy_en().inhale
 
         bp_advance(200)
         bp_send(mut p, .Tick)
@@ -180,9 +180,9 @@ test "shell_breath_player: skip advances phase and emitted session events feed t
         assert p.pl.session.state is .HoldFull
         assert p.pl.cues == [core.Cue { kind: .BreathPhase { phase: .HoldFull }, category: .Breath, volume: 80 }]
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == HOLD_FULL
+        assert bp_node_text(w, phase_id) == copy_en().hold_full
         assert bp_node_text(w, seconds_id) == "2 s"
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${EXHALE}"
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().exhale}"
 
         bp_advance(200)
         bp_send(mut p, .Skip)
@@ -194,7 +194,7 @@ test "shell_breath_player: skip advances phase and emitted session events feed t
         assert p.pl.session.state is .Done
         assert p.pl.cues == [core.Cue { kind: .SessionComplete, category: .Complete, volume: 80 }]
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == COMPLETE
+        assert bp_node_text(w, phase_id) == copy_en().complete
 
         bp_send(mut p, .Skip)
         assert p.pl.session.state is .Done
@@ -221,7 +221,7 @@ test "shell_breath_player: stop confirm cancels or stops with silence" {
         bp_pump(mut w, mut p, mut sh)
         assert p.pl.confirm_stop
         assert !(p.pl.session.state is .Done)
-        assert std.text.contains(bp_rendered_text(w), STOP_CONFIRM)
+        assert std.text.contains(bp_rendered_text(w), copy_en().stop_confirm)
         assert w.rect_of(cancel_id) is .Some(_)
         assert w.rect_of(confirm_id) is .Some(_)
         assert w.rect_of(pause_id) is .None
@@ -230,7 +230,7 @@ test "shell_breath_player: stop confirm cancels or stops with silence" {
         bp_pump(mut w, mut p, mut sh)
         assert !p.pl.confirm_stop
         assert !(p.pl.session.state is .Done)
-        assert !std.text.contains(bp_rendered_text(w), STOP_CONFIRM)
+        assert !std.text.contains(bp_rendered_text(w), copy_en().stop_confirm)
         assert w.rect_of(pause_id) is .Some(_)
         assert w.rect_of(confirm_id) is .None
 
@@ -241,7 +241,7 @@ test "shell_breath_player: stop confirm cancels or stops with silence" {
         assert p.pl.session.state is .Done
         assert p.pl.cues.len() == 0u64
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == STOPPED
+        assert bp_node_text(w, phase_id) == copy_en().stopped
         assert bp_node_text(w, elapsed_id).len() > 0u64
         assert w.rect_of(pause_id) is .None
     }
@@ -278,7 +278,7 @@ test "shell_breath_player: zero-hold phases never stall at 0 s" {
         let seconds_id = ui.key("root").child("body").child("seconds")
 
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == INHALE
+        assert bp_node_text(w, phase_id) == copy_en().inhale
         assert bp_node_text(w, seconds_id) == "1 s"
 
         // At the exact deadline, before the next tick, the countdown still reads 1 s.
@@ -289,31 +289,31 @@ test "shell_breath_player: zero-hold phases never stall at 0 s" {
 
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == EXHALE
+        assert bp_node_text(w, phase_id) == copy_en().exhale
         assert bp_node_text(w, seconds_id) == "1 s"
         assert p.pl.cues == [core.Cue { kind: .BreathPhase { phase: .Exhale }, category: .Breath, volume: 80 }]
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == INHALE
+        assert bp_node_text(w, phase_id) == copy_en().inhale
         assert p.pl.session.round == 2u64
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == EXHALE
+        assert bp_node_text(w, phase_id) == copy_en().exhale
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == COMPLETE
+        assert bp_node_text(w, phase_id) == copy_en().complete
         assert p.pl.cues == [core.Cue { kind: .SessionComplete, category: .Complete, volume: 80 }]
 
         // No cue ever planned for a skipped zero-duration hold.
         let kinds = bp_rendered_text(w)
-        assert !std.text.contains(kinds, HOLD_FULL)
-        assert !std.text.contains(kinds, HOLD_EMPTY)
+        assert !std.text.contains(kinds, copy_en().hold_full)
+        assert !std.text.contains(kinds, copy_en().hold_empty)
     }
 }
 
@@ -328,40 +328,40 @@ test "shell_breath_player: round counter increments and the final phase shows co
         let pause_id = ui.key("root").child("controls").child("pause")
 
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, round_id) == "${ROUND} 1 de 2"
-        assert bp_node_text(w, phase_id) == INHALE
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${HOLD_FULL}"
+        assert bp_node_text(w, round_id) == "${copy_en().round} 1 of 2"
+        assert bp_node_text(w, phase_id) == copy_en().inhale
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().hold_full}"
 
         bp_advance(3000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
         assert p.pl.session.round == 2u64
-        assert bp_node_text(w, round_id) == "${ROUND} 2 de 2"
-        assert bp_node_text(w, phase_id) == INHALE
+        assert bp_node_text(w, round_id) == "${copy_en().round} 2 of 2"
+        assert bp_node_text(w, phase_id) == copy_en().inhale
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == HOLD_FULL
+        assert bp_node_text(w, phase_id) == copy_en().hold_full
 
         bp_advance(500)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == EXHALE
+        assert bp_node_text(w, phase_id) == copy_en().exhale
 
         bp_advance(1000)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
-        assert bp_node_text(w, phase_id) == HOLD_EMPTY
-        assert bp_node_text(w, round_id) == "${ROUND} 2 de 2"
-        assert bp_node_text(w, next_id) == "${NEXT_PHASE}: ${COMPLETE}"
+        assert bp_node_text(w, phase_id) == copy_en().hold_empty
+        assert bp_node_text(w, round_id) == "${copy_en().round} 2 of 2"
+        assert bp_node_text(w, next_id) == "${copy_en().next_phase}: ${copy_en().complete}"
 
         bp_advance(500)
         bp_send(mut p, .Tick)
         bp_pump(mut w, mut p, mut sh)
         assert p.pl.session.state is .Done
-        assert bp_node_text(w, phase_id) == COMPLETE
-        assert std.text.contains(bp_rendered_text(w), COMPLETE)
+        assert bp_node_text(w, phase_id) == copy_en().complete
+        assert std.text.contains(bp_rendered_text(w), copy_en().complete)
         assert p.pl.cues == [core.Cue { kind: .SessionComplete, category: .Complete, volume: 80 }]
         assert w.rect_of(pause_id) is .None
     }

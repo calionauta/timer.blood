@@ -1,29 +1,87 @@
 /// `shell_theme`: copy, palette contrast, typography, control hit sizes and orb animation.
 namespace shell
 
-test "shell_theme: pt-BR copy constants are complete and non-empty" {
+test "shell_theme: English is the default copy and both languages are complete" {
     assert APP_NAME == "timer.blood"
-    assert BREATHING == "Respiração"
-    assert STRENGTH == "Força"
-    assert START == "Iniciar"
-    assert PAUSE == "Pausar"
-    assert RESUME == "Retomar"
-    assert STOP == "Encerrar"
-    assert PREPARE == "Prepare-se"
-    assert INHALE == "Inspire"
-    assert HOLD_FULL == "Segure"
-    assert EXHALE == "Expire"
-    assert HOLD_EMPTY == "Segure vazio"
-    assert ROUNDS == "Voltas"
-    assert REPS == "Repetições"
-    assert REST == "Descanso"
-    assert STOP_CONFIRM == "Encerrar treino?"
-    assert REDUCE_MOTION == "Reduzir movimento"
+    let en = copy(.English)
+    assert en.breathing == "Breathing"
+    assert en.strength == "Strength"
+    assert en.library == "Library"
+    assert en.settings == "Settings"
+    assert en.start == "Start"
+    assert en.pause == "Pause"
+    assert en.resume == "Resume"
+    assert en.stop == "Stop"
+    assert en.prepare == "Get ready"
+    assert en.inhale == "Inhale"
+    assert en.hold_full == "Hold"
+    assert en.exhale == "Exhale"
+    assert en.hold_empty == "Hold empty"
+    assert en.rounds == "Rounds"
+    assert en.reps == "Reps"
+    assert en.rest == "Rest"
+    assert en.stop_confirm == "End session?"
+    assert en.reduce_motion == "Reduce motion"
+    assert en.language == "Language"
+    assert en.lang_english == "English"
+    assert en.lang_portuguese == "Português (Brasil)"
+    let pt = copy(.PtBr)
+    assert pt.breathing == "Respiração"
+    assert pt.strength == "Força"
+    assert pt.library == "Biblioteca"
+    assert pt.settings == "Ajustes"
+    assert pt.start == "Iniciar"
+    assert pt.pause == "Pausar"
+    assert pt.resume == "Retomar"
+    assert pt.stop == "Encerrar"
+    assert pt.prepare == "Prepare-se"
+    assert pt.inhale == "Inspire"
+    assert pt.hold_full == "Segure"
+    assert pt.exhale == "Expire"
+    assert pt.hold_empty == "Segure vazio"
+    assert pt.rounds == "Voltas"
+    assert pt.reps == "Repetições"
+    assert pt.rest == "Descanso"
+    assert pt.stop_confirm == "Encerrar treino?"
+    assert pt.reduce_motion == "Reduzir movimento"
+    assert pt.language == "Idioma"
+    assert pt.lang_english == "English"
+    assert pt.lang_portuguese == "Português (Brasil)"
     let all: [str] = [
-        APP_NAME, BREATHING, STRENGTH, LIBRARY, SETTINGS, START, PAUSE, RESUME, STOP, SKIP,
-        SAVE, CANCEL, DELETE, DUPLICATE, NEW_PROGRAM, DISCARD, FINISH, PREPARE, INHALE, HOLD_FULL,
-        EXHALE, HOLD_EMPTY, ROUND, ROUNDS, SET, SETS, REPS, REST, ELAPSED, COMPLETE, STOP_CONFIRM,
-        RESUME_SESSION, SUMMARY, REDUCE_MOTION, SOUND, VOLUME, KEEP_SCREEN_ON, DECREASE, INCREASE,
+        en.breathing, en.strength, en.library, en.settings, en.start, en.pause, en.resume, en.stop, en.skip,
+        en.save, en.cancel, en.delete, en.duplicate, en.new_program, en.discard, en.finish, en.prepare, en.inhale,
+        en.hold_full, en.exhale, en.hold_empty, en.round, en.rounds, en.set, en.sets, en.round_lower,
+        en.rounds_lower, en.set_lower, en.sets_lower, en.reps, en.rest, en.elapsed, en.skipped, en.tap_to_complete,
+        en.extend_rest, en.skip_rest, en.complete, en.stopped, en.next_phase, en.stop_confirm, en.resume_session,
+        en.summary, en.reduce_motion, en.sound, en.volume, en.keep_screen_on, en.decrease, en.increase,
+        en.delete_confirm, en.more_actions, en.last_used, en.quick_start, en.empty_breathing_hint,
+        en.empty_strength_hint, en.exercise, en.exercises, en.editor_title, en.name_field, en.phases,
+        en.prepare_field, en.variation, en.variation_phases, en.amplitude, en.preview, en.round_total,
+        en.keep_editing, en.unsaved_confirm, en.error_rounds, en.error_all_phases_zero, en.error_inhale,
+        en.error_exhale, en.error_amplitude, en.strength_editor_title, en.items, en.item, en.add_item,
+        en.item_name, en.set_type, en.set_type_time, en.duration_field, en.target_field, en.auto_pace,
+        en.seconds_per_rep, en.rest_sets, en.rest_after_item, en.rest_after_item_field, en.estimate,
+        en.move_up, en.move_down, en.remove_item, en.error_items, en.error_sets, en.error_duration,
+        en.error_target, en.error_pace, en.error_rest, en.back, en.sound_phase, en.sound_set, en.sound_rest,
+        en.sound_countdown, en.sound_complete, en.sound_ambient, en.resume_prompt, en.error_save, en.error_load,
+        en.behavior, en.language, en.lang_english, en.lang_portuguese, en.default_breathing_name, en.of,
+        pt.breathing, pt.strength, pt.library, pt.settings, pt.start, pt.pause, pt.resume, pt.stop, pt.skip,
+        pt.save, pt.cancel, pt.delete, pt.duplicate, pt.new_program, pt.discard, pt.finish, pt.prepare, pt.inhale,
+        pt.hold_full, pt.exhale, pt.hold_empty, pt.round, pt.rounds, pt.set, pt.sets, pt.round_lower,
+        pt.rounds_lower, pt.set_lower, pt.sets_lower, pt.reps, pt.rest, pt.elapsed, pt.skipped, pt.tap_to_complete,
+        pt.extend_rest, pt.skip_rest, pt.complete, pt.stopped, pt.next_phase, pt.stop_confirm, pt.resume_session,
+        pt.summary, pt.reduce_motion, pt.sound, pt.volume, pt.keep_screen_on, pt.decrease, pt.increase,
+        pt.delete_confirm, pt.more_actions, pt.last_used, pt.quick_start, pt.empty_breathing_hint,
+        pt.empty_strength_hint, pt.exercise, pt.exercises, pt.editor_title, pt.name_field, pt.phases,
+        pt.prepare_field, pt.variation, pt.variation_phases, pt.amplitude, pt.preview, pt.round_total,
+        pt.keep_editing, pt.unsaved_confirm, pt.error_rounds, pt.error_all_phases_zero, pt.error_inhale,
+        pt.error_exhale, pt.error_amplitude, pt.strength_editor_title, pt.items, pt.item, pt.add_item,
+        pt.item_name, pt.set_type, pt.set_type_time, pt.duration_field, pt.target_field, pt.auto_pace,
+        pt.seconds_per_rep, pt.rest_sets, pt.rest_after_item, pt.rest_after_item_field, pt.estimate,
+        pt.move_up, pt.move_down, pt.remove_item, pt.error_items, pt.error_sets, pt.error_duration,
+        pt.error_target, pt.error_pace, pt.error_rest, pt.back, pt.sound_phase, pt.sound_set, pt.sound_rest,
+        pt.sound_countdown, pt.sound_complete, pt.sound_ambient, pt.resume_prompt, pt.error_save, pt.error_load,
+        pt.behavior, pt.language, pt.lang_english, pt.lang_portuguese, pt.default_breathing_name, pt.of,
     ]
     for i in 0..all.len() {
         assert all[i].len > 0u64
@@ -56,7 +114,7 @@ priv fn type_draw(_s: u64, mut v: ui.View<u64>) {
     let body_st = v.style(ui.Style { font: body_font(), color: .Some(p.text) })
     v.col("root", ui.Box { gap: 8.0 }) { mut v =>
         v.text("timer", "04:59", timer_st)
-        v.text("body", INHALE, body_st)
+        v.text("body", copy_en().inhale, body_st)
     }
 }
 
@@ -84,14 +142,14 @@ test "shell_theme: timer typography renders big centered tabular numerals" {
 priv fn controls_draw(_s: u64, mut v: ui.View<u64>) {
     let p = palette()
     v.col("root", ui.Box { pad: ui.Insets.all(16.0), gap: 12.0, h: .Hug }) { mut v =>
-        primary_button(mut v, "primary", START, p, 1u64)
-        secondary_button(mut v, "secondary", PAUSE, p, 2u64)
-        stepper(mut v, "stepper", ROUNDS, "4", p, 3u64, 4u64)
-        toggle(mut v, "toggle", REDUCE_MOTION, true, p, 5u64)
-        segmented(mut v, "segmented", [BREATHING, STRENGTH], 0u64, p, |i| 10u64 + i)
+        primary_button(mut v, "primary", copy_en().start, p, 1u64)
+        secondary_button(mut v, "secondary", copy_en().pause, p, 2u64)
+        stepper(mut v, "stepper", copy_en().rounds, "4", p, 3u64, 4u64)
+        toggle(mut v, "toggle", copy_en().reduce_motion, true, p, 5u64)
+        segmented(mut v, "segmented", [copy_en().breathing, copy_en().strength], 0u64, p, |i| 10u64 + i)
         card(mut v, "card", p, |mut v| {
             let st = v.style(ui.Style { font: body_font(), color: .Some(p.text) })
-            v.text("caption", SUMMARY, st)
+            v.text("caption", copy_en().summary, st)
         })
     }
 }

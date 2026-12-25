@@ -106,15 +106,15 @@ pub fn breath_player_update(
     cmds
 }
 
-/// pt-BR label for a session phase; `.Done` reads as completion.
-pub fn breath_player_label(state: core.BreathState) -> str {
+/// Localized label for a session phase; `.Done` reads as completion.
+pub fn breath_player_label(state: core.BreathState, c: Copy) -> str {
     match state {
-        .Prepare => PREPARE,
-        .Inhale => INHALE,
-        .HoldFull => HOLD_FULL,
-        .Exhale => EXHALE,
-        .HoldEmpty => HOLD_EMPTY,
-        .Done => COMPLETE,
+        .Prepare => c.prepare.clone(),
+        .Inhale => c.inhale.clone(),
+        .HoldFull => c.hold_full.clone(),
+        .Exhale => c.exhale.clone(),
+        .HoldEmpty => c.hold_empty.clone(),
+        .Done => c.complete.clone(),
     }
 }
 
@@ -185,16 +185,16 @@ priv fn bp_kind(state: core.BreathState) -> PhaseKind {
     }
 }
 
-pub fn breath_player_next_text(s: BreathPlayerState) -> str {
+pub fn breath_player_next_text(s: BreathPlayerState, c: Copy) -> str {
     if s.session.state is .Done { return "" }
     let label = match breath_player_next_state(s) {
-        .Some(st) => breath_player_label(st),
-        .None => COMPLETE,
+        .Some(st) => breath_player_label(st, c),
+        .None => c.complete.clone(),
     }
-    "${NEXT_PHASE}: ${label}"
+    "${c.next_phase.clone()}: ${label}"
 }
 
-pub fn breath_player_round_text(s: BreathPlayerState) -> str {
+pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
     let total = s.session.program.rounds
     let cur = if s.session.round == 0u64 {
         1u64
@@ -203,7 +203,7 @@ pub fn breath_player_round_text(s: BreathPlayerState) -> str {
     } else {
         s.session.round
     }
-    "${ROUND} ${cur} de ${total}"
+    "${c.round.clone()} ${cur} ${c.of} ${total}"
 }
 
 pub fn breath_player_seconds_text(s: BreathPlayerState) -> str {
@@ -228,7 +228,7 @@ priv fn bp_panel_style<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
 }
 
 /// Draws the breathing player from state; never performs IO.
-pub fn breath_player_view(s: BreathPlayerState, mut v: ui.View<BreathPlayerMsg>) {
+pub fn breath_player_view(s: BreathPlayerState, c: Copy, mut v: ui.View<BreathPlayerMsg>) {
     let p = palette()
     let st = s.session.state
     let done = st is .Done
@@ -241,39 +241,39 @@ pub fn breath_player_view(s: BreathPlayerState, mut v: ui.View<BreathPlayerMsg>)
     let progress = breath_player_progress(s)
     let orb_progress = if st is .Prepare && !s.reduced_motion { 0.0 } else { progress }
     let label = if done {
-        if s.stopped { STOPPED } else { COMPLETE }
+        if s.stopped { c.stopped.clone() } else { c.complete.clone() }
     } else {
-        breath_player_label(st)
+        breath_player_label(st, c)
     }
-    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), gap: 16.0, align: .Center }) { mut v =>
+    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0), gap: 16.0, align: .Center }) { mut v =>
         v.row("header", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            v.text("round", breath_player_round_text(s), meta_st)
+            v.text("round", breath_player_round_text(s, c), meta_st)
         }
         v.col("body", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
             orb(mut v, "orb", BP_ORB_SIZE, bp_kind(st), orb_progress, s.reduced_motion, p)
             v.text("phase", label, if done { title_st } else { phase_st })
             if done {
-                v.text("elapsed", "${ELAPSED}: ${fmt_ms(s.session.elapsed_ms(s.now_ms))} s", meta_st)
+                v.text("elapsed", "${c.elapsed.clone()}: ${fmt_ms(s.session.elapsed_ms(s.now_ms))} s", meta_st)
             } else {
                 v.text("seconds", breath_player_seconds_text(s), seconds_st)
-                v.text("next", breath_player_next_text(s), hint_st)
+                v.text("next", breath_player_next_text(s, c), hint_st)
             }
         }
         if s.confirm_stop {
             v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
                 let question_st = bp_text_style(mut v, label_font(), p.text)
-                v.text("question", STOP_CONFIRM, question_st)
+                v.text("question", c.stop_confirm, question_st)
                 v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                    secondary_button(mut v, "cancel", CANCEL, p, BreathPlayerMsg.CancelStop)
-                    secondary_button(mut v, "confirm_stop", STOP, p, BreathPlayerMsg.ConfirmStop)
+                    secondary_button(mut v, "cancel", c.cancel, p, BreathPlayerMsg.CancelStop)
+                    secondary_button(mut v, "confirm_stop", c.stop, p, BreathPlayerMsg.ConfirmStop)
                 }
             }
         }
         if !done && !s.confirm_stop {
             v.row("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
-                secondary_button(mut v, "pause", if s.session.paused { RESUME } else { PAUSE }, p, BreathPlayerMsg.TogglePause)
-                secondary_button(mut v, "skip", SKIP, p, BreathPlayerMsg.Skip)
-                secondary_button(mut v, "stop", STOP, p, BreathPlayerMsg.AskStop)
+                secondary_button(mut v, "pause", if s.session.paused { c.resume } else { c.pause }, p, BreathPlayerMsg.TogglePause)
+                secondary_button(mut v, "skip", c.skip, p, BreathPlayerMsg.Skip)
+                secondary_button(mut v, "stop", c.stop, p, BreathPlayerMsg.AskStop)
             }
         }
     }

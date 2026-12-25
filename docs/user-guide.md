@@ -2,7 +2,8 @@
 
 O Timer Blood é um app de treino para **Android** e **macOS desktop** com dois tipos de prática:
 **respiração** (um timer guiado por fases) e **força** (séries medidas por tempo ou por
-repetições, sem registrar pesos). Toda a interface está em pt-BR.
+repetições, sem registrar pesos). O app abre em **inglês** por padrão; troque para
+**Português (Brasil)** em **Settings → Language**.
 
 O app guarda seus programas no próprio aparelho. Você cria os programas na **Biblioteca** e os
 inicia quando quiser; o app avisa por som e por tela cada fase, série, descanso e conclusão.
@@ -170,7 +171,13 @@ O botão **Concluir** volta para a Biblioteca. Encerrar um treino não apaga os 
 
 ## 6. Ajustes
 
-Cada mudança nos Ajustes é salva na hora, no próprio aparelho.
+Cada mudança nos Ajustes é salva na hora, no próprio aparelho. A tela rola para mostrar
+todas as opções.
+
+### Idioma
+
+- **Language**: o app abre em **English**; selecione **Português (Brasil)** para usar a
+  interface em português. A escolha é salva na hora.
 
 ### Som
 

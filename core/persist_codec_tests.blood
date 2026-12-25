@@ -174,7 +174,7 @@ test "persist_codec: tolerant decode ignores unknown fields and defaults missing
     let loaded = must_library(library_text)
     assert loaded.errors == []
     assert loaded.library.breathing.len() == 1
-    assert loaded.library.breathing[0].name == "Respiração"
+    assert loaded.library.breathing[0].name == "Breathing"
     assert loaded.library.breathing[0].rounds == 1
     assert loaded.library.breathing[0].inhale_ms == 1000
     assert loaded.library.strength == []
@@ -223,7 +223,7 @@ test "persist_codec: skips invalid programs and reports them while keeping valid
     let breath_load = must_library(breath_text)
     assert breath_load.library.breathing.len() == 2
     assert breath_load.library.breathing[0] == codec_breath("b1")
-    assert breath_load.library.breathing[1].name == "Respiração"
+    assert breath_load.library.breathing[1].name == "Breathing"
     assert breath_load.errors == ["breathing[2]: invalid", "breathing[3]: unreadable"]
 
     let valid_strength = std.json.encode(codec_strength("s1"))

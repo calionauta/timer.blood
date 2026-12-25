@@ -1,122 +1,354 @@
-/// pt-BR copy shared by desktop and Android.
+/// Localized UI copy shared by desktop and Android; English is the shipped default.
 namespace shell
 
 pub const APP_NAME: str = "timer.blood"
 
-pub const BREATHING: str = "Respiração"
-pub const STRENGTH: str = "Força"
-pub const LIBRARY: str = "Biblioteca"
-pub const SETTINGS: str = "Ajustes"
+pub struct Copy {
+    pub breathing: str
+    pub strength: str
+    pub library: str
+    pub settings: str
+    pub start: str
+    pub pause: str
+    pub resume: str
+    pub stop: str
+    pub skip: str
+    pub save: str
+    pub cancel: str
+    pub delete: str
+    pub duplicate: str
+    pub new_program: str
+    pub discard: str
+    pub finish: str
+    pub prepare: str
+    pub inhale: str
+    pub hold_full: str
+    pub exhale: str
+    pub hold_empty: str
+    pub round: str
+    pub rounds: str
+    pub set: str
+    pub sets: str
+    pub round_lower: str
+    pub rounds_lower: str
+    pub set_lower: str
+    pub sets_lower: str
+    pub reps: str
+    pub rest: str
+    pub elapsed: str
+    pub skipped: str
+    pub tap_to_complete: str
+    pub extend_rest: str
+    pub skip_rest: str
+    pub complete: str
+    pub stopped: str
+    pub next_phase: str
+    pub stop_confirm: str
+    pub resume_session: str
+    pub summary: str
+    pub reduce_motion: str
+    pub sound: str
+    pub volume: str
+    pub keep_screen_on: str
+    pub decrease: str
+    pub increase: str
+    pub delete_confirm: str
+    pub more_actions: str
+    pub last_used: str
+    pub quick_start: str
+    pub empty_breathing_hint: str
+    pub empty_strength_hint: str
+    pub exercise: str
+    pub exercises: str
+    pub editor_title: str
+    pub name_field: str
+    pub phases: str
+    pub prepare_field: str
+    pub variation: str
+    pub variation_phases: str
+    pub amplitude: str
+    pub preview: str
+    pub round_total: str
+    pub keep_editing: str
+    pub unsaved_confirm: str
+    pub error_rounds: str
+    pub error_all_phases_zero: str
+    pub error_inhale: str
+    pub error_exhale: str
+    pub error_amplitude: str
+    pub strength_editor_title: str
+    pub items: str
+    pub item: str
+    pub add_item: str
+    pub item_name: str
+    pub set_type: str
+    pub set_type_time: str
+    pub duration_field: str
+    pub target_field: str
+    pub auto_pace: str
+    pub seconds_per_rep: str
+    pub rest_sets: str
+    pub rest_after_item: str
+    pub rest_after_item_field: str
+    pub estimate: str
+    pub move_up: str
+    pub move_down: str
+    pub remove_item: str
+    pub error_items: str
+    pub error_sets: str
+    pub error_duration: str
+    pub error_target: str
+    pub error_pace: str
+    pub error_rest: str
+    pub back: str
+    pub sound_phase: str
+    pub sound_set: str
+    pub sound_rest: str
+    pub sound_countdown: str
+    pub sound_complete: str
+    pub sound_ambient: str
+    pub resume_prompt: str
+    pub error_save: str
+    pub error_load: str
+    pub behavior: str
+    pub language: str
+    pub lang_english: str
+    pub lang_portuguese: str
+    pub default_breathing_name: str
+    pub of: str
+}
 
-pub const START: str = "Iniciar"
-pub const PAUSE: str = "Pausar"
-pub const RESUME: str = "Retomar"
-pub const STOP: str = "Encerrar"
-pub const SKIP: str = "Pular"
-pub const SAVE: str = "Salvar"
-pub const CANCEL: str = "Cancelar"
-pub const DELETE: str = "Excluir"
-pub const DUPLICATE: str = "Duplicar"
-pub const NEW_PROGRAM: str = "Novo programa"
-pub const DISCARD: str = "Descartar"
-pub const FINISH: str = "Concluir"
+pub fn copy_en() -> Copy { copy(.English) }
 
-pub const PREPARE: str = "Prepare-se"
-pub const INHALE: str = "Inspire"
-pub const HOLD_FULL: str = "Segure"
-pub const EXHALE: str = "Expire"
-pub const HOLD_EMPTY: str = "Segure vazio"
-pub const ROUND: str = "Volta"
-pub const ROUNDS: str = "Voltas"
-pub const SET: str = "Série"
-pub const SETS: str = "Séries"
-pub const ROUND_LOWER: str = "volta"
-pub const ROUNDS_LOWER: str = "voltas"
-pub const SET_LOWER: str = "série"
-pub const SETS_LOWER: str = "séries"
-pub const REPS: str = "Repetições"
-pub const REST: str = "Descanso"
-pub const ELAPSED: str = "Tempo total"
-pub const SKIPPED: str = "Puladas"
-pub const TAP_TO_COMPLETE: str = "Toque para concluir"
-pub const EXTEND_REST: str = "+15 s"
-pub const SKIP_REST: str = "Pular descanso"
-pub const COMPLETE: str = "Concluído"
-pub const STOPPED: str = "Encerrado"
-pub const NEXT_PHASE: str = "Em seguida"
-
-pub const STOP_CONFIRM: str = "Encerrar treino?"
-pub const RESUME_SESSION: str = "Retomar treino?"
-pub const SUMMARY: str = "Resumo"
-
-pub const REDUCE_MOTION: str = "Reduzir movimento"
-pub const SOUND: str = "Som"
-pub const VOLUME: str = "Volume"
-pub const KEEP_SCREEN_ON: str = "Manter tela ligada"
-
-pub const DECREASE: str = "Diminuir"
-pub const INCREASE: str = "Aumentar"
-
-pub const DELETE_CONFIRM: str = "Excluir programa?"
-pub const MORE_ACTIONS: str = "Mais ações"
-pub const LAST_USED: str = "Último usado"
-pub const QUICK_START: str = "Iniciar último usado"
-pub const EMPTY_BREATHING_HINT: str = "Nenhum programa de respiração. Toque em Novo programa para criar."
-pub const EMPTY_STRENGTH_HINT: str = "Nenhum treino de força. Toque em Novo programa para criar."
-pub const EXERCISE: str = "exercício"
-pub const EXERCISES: str = "exercícios"
-
-pub const EDITOR_TITLE: str = "Programa de respiração"
-pub const NAME_FIELD: str = "Nome"
-pub const PHASES: str = "Fases"
-pub const PREPARE_FIELD: str = "Preparo (s)"
-pub const VARIATION: str = "Variação"
-pub const VARIATION_PHASES: str = "Fases com variação"
-pub const AMPLITUDE: str = "Amplitude"
-pub const PREVIEW: str = "Prévia da 1ª volta"
-pub const ROUND_TOTAL: str = "Total da volta"
-pub const KEEP_EDITING: str = "Continuar editando"
-pub const UNSAVED_CONFIRM: str = "Descartar alterações?"
-
-pub const ERROR_ROUNDS: str = "Voltas deve ficar entre 1 e 999"
-pub const ERROR_ALL_PHASES_ZERO: str = "Informe ao menos uma fase"
-pub const ERROR_INHALE: str = "Inspire deve ter ao menos 0,5 s"
-pub const ERROR_EXHALE: str = "Expire deve ter ao menos 0,5 s"
-pub const ERROR_AMPLITUDE: str = "Amplitude deve ficar entre 0% e 50%"
-
-pub const STRENGTH_EDITOR_TITLE: str = "Programa de força"
-pub const ITEMS: str = "Itens"
-pub const ITEM: str = "Item"
-pub const ADD_ITEM: str = "Adicionar item"
-pub const ITEM_NAME: str = "Nome (opcional)"
-pub const SET_TYPE: str = "Tipo de série"
-pub const SET_TYPE_TIME: str = "Tempo"
-pub const DURATION_FIELD: str = "Duração (s)"
-pub const TARGET_FIELD: str = "Repetições alvo"
-pub const AUTO_PACE: str = "Ritmo automático"
-pub const SECONDS_PER_REP: str = "Segundos por repetição"
-pub const REST_SETS: str = "Descanso entre séries"
-pub const REST_AFTER_ITEM: str = "Descanso após o item"
-pub const REST_AFTER_ITEM_FIELD: str = "Descanso após o item (s)"
-pub const ESTIMATE: str = "Duração estimada"
-pub const MOVE_UP: str = "Subir"
-pub const MOVE_DOWN: str = "Descer"
-pub const REMOVE_ITEM: str = "Remover"
-
-pub const ERROR_ITEMS: str = "Adicione ao menos um item"
-pub const ERROR_SETS: str = "Séries deve ficar entre 1 e 99"
-pub const ERROR_DURATION: str = "Duração deve ficar entre 1 s e 3600 s"
-pub const ERROR_TARGET: str = "Repetições deve ficar entre 1 e 999"
-pub const ERROR_PACE: str = "Segundos por repetição deve ficar entre 0,5 s e 60 s"
-pub const ERROR_REST: str = "Descanso deve ficar até 3600 s"
-
-pub const BACK: str = "Voltar"
-pub const SOUND_PHASE: str = "Fases da respiração"
-pub const SOUND_SET: str = "Fim de série"
-pub const SOUND_REST: str = "Fim de descanso"
-pub const SOUND_COUNTDOWN: str = "Contagem"
-pub const SOUND_COMPLETE: str = "Conclusão"
-pub const SOUND_AMBIENT: str = "Som ambiente"
-pub const RESUME_PROMPT: str = "Perguntar ao retomar"
-pub const ERROR_SAVE: str = "Não foi possível salvar os dados"
-pub const ERROR_LOAD: str = "Não foi possível ler os dados salvos"
+pub fn copy(lang: core.Lang) -> Copy {
+    match lang {
+        .English => Copy {
+            breathing: "Breathing"
+            strength: "Strength"
+            library: "Library"
+            settings: "Settings"
+            start: "Start"
+            pause: "Pause"
+            resume: "Resume"
+            stop: "Stop"
+            skip: "Skip"
+            save: "Save"
+            cancel: "Cancel"
+            delete: "Delete"
+            duplicate: "Duplicate"
+            new_program: "New program"
+            discard: "Discard"
+            finish: "Done"
+            prepare: "Get ready"
+            inhale: "Inhale"
+            hold_full: "Hold"
+            exhale: "Exhale"
+            hold_empty: "Hold empty"
+            round: "Round"
+            rounds: "Rounds"
+            set: "Set"
+            sets: "Sets"
+            round_lower: "round"
+            rounds_lower: "rounds"
+            set_lower: "set"
+            sets_lower: "sets"
+            reps: "Reps"
+            rest: "Rest"
+            elapsed: "Total time"
+            skipped: "Skipped"
+            tap_to_complete: "Tap to complete"
+            extend_rest: "+15 s"
+            skip_rest: "Skip rest"
+            complete: "Complete"
+            stopped: "Stopped"
+            next_phase: "Next up"
+            stop_confirm: "End session?"
+            resume_session: "Resume session?"
+            summary: "Summary"
+            reduce_motion: "Reduce motion"
+            sound: "Sound"
+            volume: "Volume"
+            keep_screen_on: "Keep screen on"
+            decrease: "Decrease"
+            increase: "Increase"
+            delete_confirm: "Delete program?"
+            more_actions: "More actions"
+            last_used: "Last used"
+            quick_start: "Start last used"
+            empty_breathing_hint: "No breathing programs yet. Tap New program to create one."
+            empty_strength_hint: "No strength workouts yet. Tap New program to create one."
+            exercise: "exercise"
+            exercises: "exercises"
+            editor_title: "Breathing program"
+            name_field: "Name"
+            phases: "Phases"
+            prepare_field: "Prepare (s)"
+            variation: "Variation"
+            variation_phases: "Phases that vary"
+            amplitude: "Amplitude"
+            preview: "First-round preview"
+            round_total: "Round total"
+            keep_editing: "Keep editing"
+            unsaved_confirm: "Discard changes?"
+            error_rounds: "Rounds must be between 1 and 999"
+            error_all_phases_zero: "Enter at least one phase"
+            error_inhale: "Inhale must be at least 0.5 s"
+            error_exhale: "Exhale must be at least 0.5 s"
+            error_amplitude: "Amplitude must be between 0% and 50%"
+            strength_editor_title: "Strength program"
+            items: "Items"
+            item: "Item"
+            add_item: "Add item"
+            item_name: "Name (optional)"
+            set_type: "Set type"
+            set_type_time: "Time"
+            duration_field: "Duration (s)"
+            target_field: "Target reps"
+            auto_pace: "Auto pace"
+            seconds_per_rep: "Seconds per rep"
+            rest_sets: "Rest between sets"
+            rest_after_item: "Rest after item"
+            rest_after_item_field: "Rest after item (s)"
+            estimate: "Estimated duration"
+            move_up: "Move up"
+            move_down: "Move down"
+            remove_item: "Remove"
+            error_items: "Add at least one item"
+            error_sets: "Sets must be between 1 and 99"
+            error_duration: "Duration must be between 1 s and 3600 s"
+            error_target: "Reps must be between 1 and 999"
+            error_pace: "Seconds per rep must be between 0.5 s and 60 s"
+            error_rest: "Rest must be at most 3600 s"
+            back: "Back"
+            sound_phase: "Breathing phases"
+            sound_set: "Set end"
+            sound_rest: "Rest end"
+            sound_countdown: "Countdown"
+            sound_complete: "Completion"
+            sound_ambient: "Ambient sound"
+            resume_prompt: "Ask to resume"
+            error_save: "Could not save data"
+            error_load: "Could not read saved data"
+            behavior: "Behavior"
+            language: "Language"
+            lang_english: "English"
+            lang_portuguese: "Português (Brasil)"
+            default_breathing_name: "Breathing"
+            of: "of"
+        }
+        .PtBr => Copy {
+            breathing: "Respiração"
+            strength: "Força"
+            library: "Biblioteca"
+            settings: "Ajustes"
+            start: "Iniciar"
+            pause: "Pausar"
+            resume: "Retomar"
+            stop: "Encerrar"
+            skip: "Pular"
+            save: "Salvar"
+            cancel: "Cancelar"
+            delete: "Excluir"
+            duplicate: "Duplicar"
+            new_program: "Novo programa"
+            discard: "Descartar"
+            finish: "Concluir"
+            prepare: "Prepare-se"
+            inhale: "Inspire"
+            hold_full: "Segure"
+            exhale: "Expire"
+            hold_empty: "Segure vazio"
+            round: "Volta"
+            rounds: "Voltas"
+            set: "Série"
+            sets: "Séries"
+            round_lower: "volta"
+            rounds_lower: "voltas"
+            set_lower: "série"
+            sets_lower: "séries"
+            reps: "Repetições"
+            rest: "Descanso"
+            elapsed: "Tempo total"
+            skipped: "Puladas"
+            tap_to_complete: "Toque para concluir"
+            extend_rest: "+15 s"
+            skip_rest: "Pular descanso"
+            complete: "Concluído"
+            stopped: "Encerrado"
+            next_phase: "Em seguida"
+            stop_confirm: "Encerrar treino?"
+            resume_session: "Retomar treino?"
+            summary: "Resumo"
+            reduce_motion: "Reduzir movimento"
+            sound: "Som"
+            volume: "Volume"
+            keep_screen_on: "Manter tela ligada"
+            decrease: "Diminuir"
+            increase: "Aumentar"
+            delete_confirm: "Excluir programa?"
+            more_actions: "Mais ações"
+            last_used: "Último usado"
+            quick_start: "Iniciar último usado"
+            empty_breathing_hint: "Nenhum programa de respiração. Toque em Novo programa para criar."
+            empty_strength_hint: "Nenhum treino de força. Toque em Novo programa para criar."
+            exercise: "exercício"
+            exercises: "exercícios"
+            editor_title: "Programa de respiração"
+            name_field: "Nome"
+            phases: "Fases"
+            prepare_field: "Preparo (s)"
+            variation: "Variação"
+            variation_phases: "Fases com variação"
+            amplitude: "Amplitude"
+            preview: "Prévia da 1ª volta"
+            round_total: "Total da volta"
+            keep_editing: "Continuar editando"
+            unsaved_confirm: "Descartar alterações?"
+            error_rounds: "Voltas deve ficar entre 1 e 999"
+            error_all_phases_zero: "Informe ao menos uma fase"
+            error_inhale: "Inspire deve ter ao menos 0,5 s"
+            error_exhale: "Expire deve ter ao menos 0,5 s"
+            error_amplitude: "Amplitude deve ficar entre 0% e 50%"
+            strength_editor_title: "Programa de força"
+            items: "Itens"
+            item: "Item"
+            add_item: "Adicionar item"
+            item_name: "Nome (opcional)"
+            set_type: "Tipo de série"
+            set_type_time: "Tempo"
+            duration_field: "Duração (s)"
+            target_field: "Repetições alvo"
+            auto_pace: "Ritmo automático"
+            seconds_per_rep: "Segundos por repetição"
+            rest_sets: "Descanso entre séries"
+            rest_after_item: "Descanso após o item"
+            rest_after_item_field: "Descanso após o item (s)"
+            estimate: "Duração estimada"
+            move_up: "Subir"
+            move_down: "Descer"
+            remove_item: "Remover"
+            error_items: "Adicione ao menos um item"
+            error_sets: "Séries deve ficar entre 1 e 99"
+            error_duration: "Duração deve ficar entre 1 s e 3600 s"
+            error_target: "Repetições deve ficar entre 1 e 999"
+            error_pace: "Segundos por repetição deve ficar entre 0,5 s e 60 s"
+            error_rest: "Descanso deve ficar até 3600 s"
+            back: "Voltar"
+            sound_phase: "Fases da respiração"
+            sound_set: "Fim de série"
+            sound_rest: "Fim de descanso"
+            sound_countdown: "Contagem"
+            sound_complete: "Conclusão"
+            sound_ambient: "Som ambiente"
+            resume_prompt: "Perguntar ao retomar"
+            error_save: "Não foi possível salvar os dados"
+            error_load: "Não foi possível ler os dados salvos"
+            behavior: "Comportamento"
+            language: "Idioma"
+            lang_english: "English"
+            lang_portuguese: "Português (Brasil)"
+            default_breathing_name: "Respiração"
+            of: "de"
+        }
+    }
+}

@@ -1,44 +1,69 @@
-/// Calm dark palette. Every text/background pair is tested >= 4.5:1 in `shell_theme` tests.
+/// Calm dark palette: deep ink surfaces, sea-glass accent for breathing, warm sand for strength.
+/// Every text/background pair is tested >= 4.5:1 in `shell_theme` tests.
 namespace shell
 
-pub const RGB_BG: u32 = 0x0d1215u32
-pub const RGB_SURFACE: u32 = 0x141c20u32
-pub const RGB_SURFACE_ALT: u32 = 0x1b2529u32
-pub const RGB_BORDER: u32 = 0x2b3a40u32
-pub const RGB_TRACK_OFF: u32 = 0x33454cu32
-pub const RGB_TEXT: u32 = 0xe8f0f2u32
-pub const RGB_MUTED: u32 = 0xa9bec4u32
-pub const RGB_ACCENT: u32 = 0x7fd1c1u32
-pub const RGB_ON_ACCENT: u32 = 0x06211cu32
-pub const RGB_DANGER: u32 = 0xf2a6a0u32
-pub const RGB_FOCUS: u32 = 0x9be3d4u32
+pub const RGB_BG: u32 = 0x0a1114u32
+pub const RGB_SURFACE: u32 = 0x101a1fu32
+pub const RGB_SURFACE_ALT: u32 = 0x17262cu32
+pub const RGB_SURFACE_HIGH: u32 = 0x1d3038u32
+pub const RGB_WELL: u32 = 0x0c1518u32
+pub const RGB_BORDER: u32 = 0x24373eu32
+pub const RGB_BORDER_SOFT: u32 = 0x1a2a30u32
+pub const RGB_TRACK_OFF: u32 = 0x2a3e45u32
+pub const RGB_TEXT: u32 = 0xedf4f4u32
+pub const RGB_MUTED: u32 = 0xa4b8beu32
+pub const RGB_ACCENT: u32 = 0x7fe0c9u32
+pub const RGB_ON_ACCENT: u32 = 0x04241du32
+pub const RGB_WARM: u32 = 0xf3c57eu32
+pub const RGB_ON_WARM: u32 = 0x2b1b04u32
+pub const RGB_DANGER: u32 = 0xf5a7a1u32
+pub const RGB_FOCUS: u32 = 0x93e6d3u32
 
 pub struct Palette {
     pub bg: ui.Color
     pub surface: ui.Color
     pub surface_alt: ui.Color
+    pub surface_high: ui.Color
+    pub well: ui.Color
     pub border: ui.Color
+    pub border_soft: ui.Color
     pub track_off: ui.Color
     pub text: ui.Color
     pub muted: ui.Color
     pub accent: ui.Color
+    pub accent_soft: ui.Color
     pub on_accent: ui.Color
+    pub warm: ui.Color
+    pub warm_soft: ui.Color
+    pub on_warm: ui.Color
     pub danger: ui.Color
+    pub danger_soft: ui.Color
     pub focus: ui.Color
 }
 
 pub fn palette() -> Palette {
+    let accent = ui.Color.from_rgb(RGB_ACCENT, 1.0)
+    let warm = ui.Color.from_rgb(RGB_WARM, 1.0)
+    let danger = ui.Color.from_rgb(RGB_DANGER, 1.0)
     Palette {
         bg: ui.Color.from_rgb(RGB_BG, 1.0)
         surface: ui.Color.from_rgb(RGB_SURFACE, 1.0)
         surface_alt: ui.Color.from_rgb(RGB_SURFACE_ALT, 1.0)
+        surface_high: ui.Color.from_rgb(RGB_SURFACE_HIGH, 1.0)
+        well: ui.Color.from_rgb(RGB_WELL, 1.0)
         border: ui.Color.from_rgb(RGB_BORDER, 1.0)
+        border_soft: ui.Color.from_rgb(RGB_BORDER_SOFT, 1.0)
         track_off: ui.Color.from_rgb(RGB_TRACK_OFF, 1.0)
         text: ui.Color.from_rgb(RGB_TEXT, 1.0)
         muted: ui.Color.from_rgb(RGB_MUTED, 1.0)
-        accent: ui.Color.from_rgb(RGB_ACCENT, 1.0)
+        accent: accent
+        accent_soft: accent.with_alpha(0.14)
         on_accent: ui.Color.from_rgb(RGB_ON_ACCENT, 1.0)
-        danger: ui.Color.from_rgb(RGB_DANGER, 1.0)
+        warm: warm
+        warm_soft: warm.with_alpha(0.14)
+        on_warm: ui.Color.from_rgb(RGB_ON_WARM, 1.0)
+        danger: danger
+        danger_soft: danger.with_alpha(0.12)
         focus: ui.Color.from_rgb(RGB_FOCUS, 1.0)
     }
 }

@@ -9,7 +9,8 @@ Timer Blood is a training timer for **Android** and **macOS desktop** with two k
   in between. No weights to log: you only choose times, reps, cadence and rests.
 
 One Blood codebase draws the whole UI with Blood's `ui` package (`pkg/ui`): the shared `shell`
-package renders through `ui.app` on macOS and `ui.android` on Android. UI text is pt-BR.
+package renders through `ui.app` on macOS and `ui.android` on Android. UI text is English by
+  default, with a Português (Brasil) option in Settings.
 
 See `docs/user-guide.md` (pt-BR) for how to use the app.
 
@@ -26,8 +27,8 @@ See `docs/user-guide.md` (pt-BR) for how to use the app.
   motion), next-up preview, pause/resume, skip, +15 s on a rest, stop with confirmation, summary.
 - Sound: synthesized cues (breathing phases, set end, rest end, countdown, completion) and a
   looping ambient bed during breathing sessions; per-category toggles and volume 0–100.
-- Settings: sounds, volume, reduced motion, keep screen on (macOS), resume prompt, prepare lead-in.
-- Resume: a session snapshot survives app restarts (24 h window) and asks `Retomar treino?`.
+- Settings: language (English default, Português (Brasil)), sounds, volume, reduced motion, keep screen on (macOS), resume prompt, prepare lead-in.
+- Resume: a session snapshot survives app restarts (24 h window) and asks `Resume session?`.
 - Platform hosts: Android `NativeActivity` with a JNI `AudioTrack` sink; macOS AppKit window with
   an `AVAudioPlayer` sink and IOKit keep-awake.
 
@@ -38,7 +39,7 @@ See `docs/user-guide.md` (pt-BR) for how to use the app.
 | `core/` | Pure Blood (no host access): breathing and strength models, sessions, cue planner, persistence codecs, validation |
 | `sound/` | Cue synthesizer and ambient bed on Blood's `audio` DSP package |
 | `platform/` | Local store over `std.sys.Fs` (atomic writes, backups, snapshot staleness), sound-sink interfaces and feeder |
-| `shell/` | Shared UI on `pkg/ui`: home/library, editors, players, settings, summary, pt-BR copy |
+| `shell/` | Shared UI on `pkg/ui`: home/library, editors, players, settings, summary, English/pt-BR copy |
 | `android/` | Android entry (`blood_android_*` ABI), JNI `AudioTrack` sink, manifest/resources, bundled `pkg/ui` Android host C/Java sources |
 | `desktop/` | macOS entry over `ui.app`, `AVAudioPlayer` sink, IOKit keep-awake, window shim, `Info.plist` template |
 | `scripts/` | `blood` wrapper, toolchain and Android SDK setup/checks, APK build, macOS bundle checks/build, `verify-all.sh` |
