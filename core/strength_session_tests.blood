@@ -1,0 +1,613 @@
+namespace core
+
+priv fn ss_test_advance(ms: u64) needs { std.sys.Clock.TestControl } {
+    std.sys.Clock.Test.advance(std.time.nanos(ms * 1_000_000))
+}
+
+priv fn ss_test_now() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() / 1_000_000
+}
+
+priv fn ss_time_item(duration_ms: u64) -> Item {
+    Item { spec: .Time { duration_ms } }
+}
+
+priv fn ss_reps_item(target: u64, pace: Option<u64>) -> Item {
+    Item { spec: .Reps { target, pace_ms: pace } }
+}
+
+test "strength_session: lead-in and time set emit 3/2/1 countdown ticks by deadline" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram { items: [ss_time_item(10_000)] })
+        s.lead_in_ms = 4000
+        assert s.start() == [
+            StrengthEvent.StepEntered { step: .Prepare, planned_ms: 4000 },
+        ]
+        assert s.state is .Prepare
+        assert s.remaining_ms(ss_test_now()) == 4000
+
+        ss_test_advance(1500)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 3 }]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 2 }]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 1 }]
+        ss_test_advance(500)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Time { duration_ms: 10_000 } }
+                planned_ms: 10_000
+            },
+        ]
+        assert s.state is .WorkTime
+        assert s.remaining_ms(ss_test_now()) == 10_000
+
+        ss_test_advance(6500)
+        assert s.tick(ss_test_now()) == []
+        assert s.remaining_ms(ss_test_now()) == 3500
+        ss_test_advance(500)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 3 }]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 2 }]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 1 }]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 0, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 14_000
+                    sets_completed: 1
+                    reps_total: 0
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+        assert s.state is .Done
+        assert s.current_step() is .Done
+        assert s.elapsed_ms(ss_test_now()) == 14_000
+        assert s.remaining_ms(ss_test_now()) == 0
+    }
+}
+
+test "strength_session: janky multi-boundary tick lands in the right state with one final tick" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [
+                Item { sets: 2, spec: .Time { duration_ms: 10_000 }, rest_ms: 5000 },
+                Item { sets: 1, spec: .Time { duration_ms: 5000 } },
+            ]
+        })
+        assert s.start() == [
+            StrengthEvent.StepEntered { step: .Prepare, planned_ms: 5000 },
+        ]
+        // One 4 s jump crosses the 3/2/1 thresholds of the lead-in: only the final tick survives.
+        ss_test_advance(4000)
+        assert s.tick(ss_test_now()) == [StrengthEvent.CountdownTick { seconds_left: 1 }]
+        assert s.remaining_ms(ss_test_now()) == 1000
+
+        // Jump past the lead-in and most of the first set: only the final set tick survives.
+        ss_test_advance(10_000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Time { duration_ms: 10_000 } }
+                planned_ms: 10_000
+            },
+            StrengthEvent.CountdownTick { seconds_left: 1 },
+        ]
+        assert s.state is .WorkTime
+        assert s.remaining_ms(ss_test_now()) == 1000
+
+        // One jump crosses set 0, its rest, and set 1 into the next item's first set.
+        ss_test_advance(17_000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Rest { duration_ms: 5000 }
+                planned_ms: 5000
+            },
+            StrengthEvent.RestEnded { skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 1, spec: .Time { duration_ms: 10_000 } }
+                planned_ms: 10_000
+            },
+            StrengthEvent.CountdownTick { seconds_left: 1 },
+            StrengthEvent.SetEnded { item_index: 0, set_index: 1, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 1, set_index: 0, spec: .Time { duration_ms: 5000 } }
+                planned_ms: 5000
+            },
+        ]
+        assert s.state is .WorkTime
+        assert s.current_step() == .Work {
+            item_index: 1
+            set_index: 0
+            spec: .Time { duration_ms: 5000 }
+        }
+        assert s.remaining_ms(ss_test_now()) == 4000
+        assert s.elapsed_ms(ss_test_now()) == 31_000
+        assert s.summary.sets_completed == 2
+    }
+}
+
+test "strength_session: manual reps finish on complete_set and skip a rest without counting it" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [
+                Item { sets: 2, spec: .Reps { target: 8, pace_ms: .None }, rest_ms: 3000 },
+                Item { sets: 1, spec: .Reps { target: 5, pace_ms: .None } },
+            ]
+        })
+        s.lead_in_ms = 0
+        assert s.start() == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Reps { target: 8, pace_ms: .None } }
+                planned_ms: 0
+            },
+        ]
+        assert s.state is .WorkReps
+        assert s.remaining_ms(ss_test_now()) == 0
+
+        ss_test_advance(2000)
+        assert s.tick(ss_test_now()) == []
+        assert s.complete_set() == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 8, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Rest { duration_ms: 3000 }
+                planned_ms: 3000
+            },
+        ]
+        assert s.state is .Rest
+        assert s.remaining_ms(ss_test_now()) == 3000
+        // complete_set is a reps-set action only.
+        assert s.complete_set() == []
+
+        assert s.skip() == [
+            StrengthEvent.RestEnded { skipped: true },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 1, spec: .Reps { target: 8, pace_ms: .None } }
+                planned_ms: 0
+            },
+        ]
+        assert s.state is .WorkReps
+        assert s.summary.skipped_count == 0
+
+        ss_test_advance(1000)
+        assert s.complete_set() == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 1, reps: 8, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 1, set_index: 0, spec: .Reps { target: 5, pace_ms: .None } }
+                planned_ms: 0
+            },
+        ]
+        assert s.complete_set() == [
+            StrengthEvent.SetEnded { item_index: 1, set_index: 0, reps: 5, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 3000
+                    sets_completed: 3
+                    reps_total: 21
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+        assert s.state is .Done
+        assert s.elapsed_ms(ss_test_now()) == 3000
+    }
+}
+
+test "strength_session: auto-pace reps tick every pace_ms and auto-complete at target" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [ss_reps_item(3, .Some(2000))]
+        })
+        s.lead_in_ms = 0
+        assert s.start() == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Reps { target: 3, pace_ms: .Some(2000) } }
+                planned_ms: 6000
+            },
+        ]
+        assert s.state is .WorkReps
+        assert s.remaining_ms(ss_test_now()) == 6000
+
+        ss_test_advance(1500)
+        assert s.tick(ss_test_now()) == []
+        assert s.reps_done == 0
+        assert s.remaining_ms(ss_test_now()) == 4500
+
+        ss_test_advance(500)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 1 },
+        ]
+        assert s.reps_done == 1
+        ss_test_advance(2000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 2 },
+        ]
+        ss_test_advance(2000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 3 },
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 3, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 6000
+                    sets_completed: 1
+                    reps_total: 3
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+        assert s.state is .Done
+        assert s.elapsed_ms(ss_test_now()) == 6000
+    }
+}
+
+test "strength_session: pause during auto-pace reps keeps fractional rep progress" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [ss_reps_item(3, .Some(2000))]
+        })
+        s.lead_in_ms = 0
+        let _ = s.start()
+        ss_test_advance(1500)
+        assert s.tick(ss_test_now()) == []
+        assert s.pause() == []
+        assert s.paused
+        assert s.remaining_ms(ss_test_now()) == 4500
+        assert s.elapsed_ms(ss_test_now()) == 1500
+
+        ss_test_advance(10_000)
+        assert s.tick(ss_test_now()) == []
+        assert s.paused
+        assert s.reps_done == 0
+        assert s.remaining_ms(ss_test_now()) == 4500
+        assert s.elapsed_ms(ss_test_now()) == 1500
+
+        assert s.resume() == []
+        assert !s.paused
+        // 1500 ms already elapsed + 500 ms after resume reaches rep 1 at 2000 ms.
+        ss_test_advance(250)
+        assert s.tick(ss_test_now()) == []
+        assert s.reps_done == 0
+        assert s.remaining_ms(ss_test_now()) == 4250
+        ss_test_advance(250)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 1 },
+        ]
+        assert s.reps_done == 1
+        assert s.remaining_ms(ss_test_now()) == 4000
+
+        ss_test_advance(2000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 2 },
+        ]
+        ss_test_advance(2000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 3 },
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 3, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 6000
+                    sets_completed: 1
+                    reps_total: 3
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+        assert s.state is .Done
+    }
+}
+
+test "strength_session: pause freezes timers in prepare, time set, rest, manual reps and done" {
+    provide { std.sys.Clock.Test } {
+        // Prepare + time set + rest.
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [
+                Item { sets: 2, spec: .Time { duration_ms: 4000 }, rest_ms: 4000 },
+            ]
+        })
+        s.lead_in_ms = 1000
+        let _ = s.start()
+        ss_test_advance(400)
+        assert s.pause() == []
+        assert s.state is .Prepare
+        assert s.paused
+        ss_test_advance(20_000)
+        assert s.tick(ss_test_now()) == []
+        assert s.remaining_ms(ss_test_now()) == 600
+        assert s.elapsed_ms(ss_test_now()) == 400
+        assert s.resume() == []
+        ss_test_advance(600)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Time { duration_ms: 4000 } }
+                planned_ms: 4000
+            },
+        ]
+        assert s.state is .WorkTime
+
+        ss_test_advance(1500)
+        assert s.pause() == [StrengthEvent.CountdownTick { seconds_left: 3 }]
+        assert s.state is .WorkTime
+        ss_test_advance(30_000)
+        assert s.tick(ss_test_now()) == []
+        assert s.remaining_ms(ss_test_now()) == 2500
+        assert s.resume() == []
+        ss_test_advance(2500)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.CountdownTick { seconds_left: 1 },
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Rest { duration_ms: 4000 }
+                planned_ms: 4000
+            },
+        ]
+        assert s.state is .Rest
+
+        ss_test_advance(1000)
+        assert s.pause() == [StrengthEvent.CountdownTick { seconds_left: 3 }]
+        assert s.state is .Rest
+        ss_test_advance(30_000)
+        assert s.tick(ss_test_now()) == []
+        assert s.remaining_ms(ss_test_now()) == 3000
+        assert s.resume() == []
+
+        // Finish the rest, then the second (last) work set.
+        ss_test_advance(3000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.CountdownTick { seconds_left: 1 },
+            StrengthEvent.RestEnded { skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 1, spec: .Time { duration_ms: 4000 } }
+                planned_ms: 4000
+            },
+        ]
+        ss_test_advance(4000)
+        let end = s.tick(ss_test_now())
+        assert s.state is .Done
+        assert s.paused == false
+        // Pause on Done is a no-op and emits nothing.
+        assert s.pause() == []
+        assert s.resume() == []
+        assert s.tick(ss_test_now()) == []
+        assert end.len() == 3
+
+        // Manual reps freeze elapsed and wall time while paused.
+        let m = StrengthSession.new(move StrengthProgram {
+            items: [ss_reps_item(4, .None)]
+        })
+        m.lead_in_ms = 0
+        let _ = m.start()
+        assert m.state is .WorkReps
+        ss_test_advance(1500)
+        assert m.tick(ss_test_now()) == []
+        assert m.pause() == []
+        assert m.paused
+        ss_test_advance(10_000)
+        assert m.tick(ss_test_now()) == []
+        assert m.elapsed_ms(ss_test_now()) == 1500
+        assert m.resume() == []
+        ss_test_advance(500)
+        assert m.complete_set() == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 4, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 2000
+                    sets_completed: 1
+                    reps_total: 4
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+    }
+}
+
+test "strength_session: extend rest adds 15 s up to a 10 min cap and skip leaves the last rest" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [
+                Item { sets: 2, spec: .Time { duration_ms: 1000 }, rest_ms: 5000 },
+                Item { sets: 1, spec: .Time { duration_ms: 1000 } },
+            ]
+        })
+        s.lead_in_ms = 0
+        assert s.start() == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Rest { duration_ms: 5000 }
+                planned_ms: 5000
+            },
+        ]
+        assert s.state is .Rest
+        assert s.remaining_ms(ss_test_now()) == 5000
+
+        assert s.extend_rest() == []
+        assert s.remaining_ms(ss_test_now()) == 20_000
+        let i: u64 = 0
+        while i < 50 {
+            assert s.extend_rest() == []
+            i += 1
+        }
+        assert s.remaining_ms(ss_test_now()) == 600_000
+
+        // Skipping the (extended) last rest lands on the next work set, not Done.
+        assert s.skip() == [
+            StrengthEvent.RestEnded { skipped: true },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 1, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        assert s.state is .WorkTime
+        assert s.current_step() == .Work {
+            item_index: 0
+            set_index: 1
+            spec: .Time { duration_ms: 1000 }
+        }
+        assert s.summary.skipped_count == 0
+        // Extend outside a rest is ignored.
+        assert s.extend_rest() == []
+        assert s.remaining_ms(ss_test_now()) == 1000
+
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 1, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 1, set_index: 0, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 1, set_index: 0, reps: 0, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 3000
+                    sets_completed: 3
+                    reps_total: 0
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+    }
+}
+
+test "strength_session: skip on the last work set ends without an orphan rest" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [Item { sets: 2, spec: .Time { duration_ms: 1000 }, rest_ms: 5000 }]
+        })
+        s.lead_in_ms = 0
+        let _ = s.start()
+        assert s.skip() == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 0, skipped: true },
+            StrengthEvent.StepEntered {
+                step: .Rest { duration_ms: 5000 }
+                planned_ms: 5000
+            },
+        ]
+        assert s.state is .Rest
+        assert s.summary.skipped_count == 1
+        assert s.skip() == [
+            StrengthEvent.RestEnded { skipped: true },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 1, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        assert s.state is .WorkTime
+        // Last work set has no trailing rest in the expansion: skip finishes directly.
+        assert s.skip() == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 1, reps: 0, skipped: true },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 0
+                    sets_completed: 0
+                    reps_total: 0
+                    skipped_count: 2
+                    stopped: false
+                }
+            },
+        ]
+        assert s.state is .Done
+        assert s.current_step() is .Done
+        assert s.tick(ss_test_now() + 10_000) == []
+    }
+}
+
+test "strength_session: zero rests advance immediately" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [Item { sets: 3, spec: .Time { duration_ms: 1000 }, rest_ms: 0 }]
+        })
+        s.lead_in_ms = 0
+        assert s.start() == [
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 0, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 1, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        assert s.state is .WorkTime
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 1, reps: 0, skipped: false },
+            StrengthEvent.StepEntered {
+                step: .Work { item_index: 0, set_index: 2, spec: .Time { duration_ms: 1000 } }
+                planned_ms: 1000
+            },
+        ]
+        ss_test_advance(1000)
+        assert s.tick(ss_test_now()) == [
+            StrengthEvent.SetEnded { item_index: 0, set_index: 2, reps: 0, skipped: false },
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 3000
+                    sets_completed: 3
+                    reps_total: 0
+                    skipped_count: 0
+                    stopped: false
+                }
+            },
+        ]
+        assert s.state is .Done
+    }
+}
+
+test "strength_session: stop mid-set finishes stopped and later inputs stay quiet" {
+    provide { std.sys.Clock.Test } {
+        let s = StrengthSession.new(move StrengthProgram {
+            items: [Item { sets: 1, spec: .Time { duration_ms: 5000 } }]
+        })
+        s.lead_in_ms = 0
+        let _ = s.start()
+        ss_test_advance(1200)
+        assert s.stop() == [
+            StrengthEvent.SessionFinished {
+                summary: StrengthSummary {
+                    elapsed_ms: 1200
+                    sets_completed: 0
+                    reps_total: 0
+                    skipped_count: 0
+                    stopped: true
+                }
+            },
+        ]
+        assert s.state is .Done
+        assert !s.paused
+        assert s.elapsed_ms(ss_test_now()) == 1200
+        assert s.remaining_ms(ss_test_now()) == 0
+
+        ss_test_advance(10_000)
+        assert s.tick(ss_test_now()) == []
+        assert s.pause() == []
+        assert s.resume() == []
+        assert s.skip() == []
+        assert s.complete_set() == []
+        assert s.extend_rest() == []
+        assert s.stop() == []
+        assert s.state is .Done
+        assert s.elapsed_ms(ss_test_now()) == 1200
+    }
+}

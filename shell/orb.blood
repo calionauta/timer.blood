@@ -1,0 +1,109 @@
+/// Breathing orb: scale/opacity are a pure function of phase kind and progress, drawn by a
+/// `View.canvas` painter. Reduced motion draws a static progress ring with no scaling.
+namespace shell
+
+pub const ORB_MIN_SCALE: f32 = 0.62
+pub const ORB_MAX_SCALE: f32 = 1.0
+pub const ORB_MIN_OPACITY: f32 = 0.55
+pub const ORB_HOLD_FULL_OPACITY: f32 = 0.88
+pub const ORB_HOLD_EMPTY_OPACITY: f32 = 0.74
+pub const ORB_HOLD_FULL_PULSE: f32 = 0.08
+pub const ORB_HOLD_EMPTY_PULSE: f32 = 0.06
+pub const ORB_RESTING_SCALE: f32 = 1.0
+pub const ORB_RESTING_OPACITY: f32 = 0.85
+pub const ORB_RING_WIDTH: f32 = 6.0
+
+priv const PI: f32 = 3.14159265
+priv const TAU: f32 = 6.2831853
+priv const ORB_SEGMENTS: u64 = 48
+
+@derive(Eq, Show, Copy)
+pub enum PhaseKind { Inhale, HoldFull, Exhale, HoldEmpty }
+
+@derive(Eq, Show, Copy)
+pub struct OrbFrame {
+    pub scale: f32
+    pub opacity: f32
+}
+
+/// Smooth 0..1 ease (smoothstep); NaN clamps to 0.
+pub fn ease(t: f32) -> f32 {
+    let u = ui.clamp01(t)
+    u * u * (3.0 - 2.0 * u)
+}
+
+priv fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// Pure visual state for `kind` at `progress` in 0..1 (clamped).
+/// Inhale grows 0.62 -> 1.0; exhale shrinks 1.0 -> 0.62; holds keep their scale and pulse
+/// opacity subtly. Reduced motion is a constant resting frame for every phase/progress.
+pub fn orb_frame(kind: PhaseKind, progress: f32, reduced: bool) -> OrbFrame {
+    if reduced {
+        return OrbFrame { scale: ORB_RESTING_SCALE, opacity: ORB_RESTING_OPACITY }
+    }
+    let t = ui.clamp01(progress)
+    match kind {
+        PhaseKind.Inhale => {
+            let e = ease(t)
+            OrbFrame {
+                scale: lerp(ORB_MIN_SCALE, ORB_MAX_SCALE, e)
+                opacity: lerp(ORB_MIN_OPACITY, 1.0, e)
+            }
+        }
+        PhaseKind.Exhale => {
+            let e = ease(t)
+            OrbFrame {
+                scale: lerp(ORB_MAX_SCALE, ORB_MIN_SCALE, e)
+                opacity: lerp(1.0, ORB_MIN_OPACITY, e)
+            }
+        }
+        PhaseKind.HoldFull => OrbFrame {
+            scale: ORB_MAX_SCALE
+            opacity: ORB_HOLD_FULL_OPACITY + ORB_HOLD_FULL_PULSE * std.f32.sin(PI * t)
+        }
+        PhaseKind.HoldEmpty => OrbFrame {
+            scale: ORB_MIN_SCALE
+            opacity: ORB_HOLD_EMPTY_OPACITY + ORB_HOLD_EMPTY_PULSE * std.f32.sin(PI * t)
+        }
+    }
+}
+
+/// Paints the orb (or the reduced-motion static progress ring) into a canvas box.
+pub fn orb_paint(mut c: ui.canvas.Ctx, size: ui.Size, kind: PhaseKind, progress: f32, reduced: bool, p: Palette) {
+    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
+    let half = std.num.min<f32>(size.w, size.h) * 0.5
+    let r_area = std.num.max<f32>(4.0, half - 12.0)
+    if reduced {
+        let a0 = -PI * 0.5
+        let a1 = PI * 1.5
+        let track = ui.canvas.StrokeStyle { width: ORB_RING_WIDTH, ink: p.border, caps: ui.CAP_ROUND }
+        let lit = ui.canvas.StrokeStyle { width: ORB_RING_WIDTH, ink: p.accent, caps: ui.CAP_ROUND }
+        ui.canvas.Ctx.ring(mut c, center, r_area, a0, a1, 1.0, track)
+        ui.canvas.Ctx.ring(mut c, center, r_area, a0, a1, progress, lit)
+        return
+    }
+    let frame = orb_frame(kind, progress, false)
+    let r = r_area * frame.scale
+    let ink = p.accent.with_alpha(frame.opacity)
+    let prev = ui.canvas.Pt.new(center.x + r, center.y)
+    for i in 1..ORB_SEGMENTS + 1u64 {
+        let ang: f32 = TAU * i.to_f32() / ORB_SEGMENTS.to_f32()
+        let at = ui.canvas.Pt.new(center.x + r * std.f32.cos(ang), center.y + r * std.f32.sin(ang))
+        ui.canvas.Ctx.tri_solid(mut c, center, prev, at, ink, 0u32)
+        prev = at
+    }
+}
+
+/// A `View.canvas` orb box; callers pass their motion preference as `reduced`.
+pub fn orb<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    size: f32,
+    kind: PhaseKind,
+    progress: f32,
+    reduced: bool,
+    p: Palette,
+) {
+    let box = ui.Size { w: ui.nonneg_f32(size), h: ui.nonneg_f32(size) }
+    v.canvas(key, box, |mut c, _| { orb_paint(mut c, box, kind, progress, reduced, p) })
+}

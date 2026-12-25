@@ -1,0 +1,259 @@
+/// `shell_theme`: copy, palette contrast, typography, control hit sizes and orb animation.
+namespace shell
+
+test "shell_theme: pt-BR copy constants are complete and non-empty" {
+    assert APP_NAME == "timer.blood"
+    assert BREATHING == "Respiração"
+    assert STRENGTH == "Força"
+    assert START == "Iniciar"
+    assert PAUSE == "Pausar"
+    assert RESUME == "Retomar"
+    assert STOP == "Encerrar"
+    assert PREPARE == "Prepare-se"
+    assert INHALE == "Inspire"
+    assert HOLD_FULL == "Segure"
+    assert EXHALE == "Expire"
+    assert HOLD_EMPTY == "Segure vazio"
+    assert ROUNDS == "Voltas"
+    assert REPS == "Repetições"
+    assert REST == "Descanso"
+    assert STOP_CONFIRM == "Encerrar treino?"
+    assert REDUCE_MOTION == "Reduzir movimento"
+    let all: [str] = [
+        APP_NAME, BREATHING, STRENGTH, LIBRARY, SETTINGS, START, PAUSE, RESUME, STOP, SKIP,
+        SAVE, CANCEL, DELETE, DUPLICATE, NEW_PROGRAM, DISCARD, FINISH, PREPARE, INHALE, HOLD_FULL,
+        EXHALE, HOLD_EMPTY, ROUND, ROUNDS, SET, SETS, REPS, REST, ELAPSED, COMPLETE, STOP_CONFIRM,
+        RESUME_SESSION, SUMMARY, REDUCE_MOTION, SOUND, VOLUME, KEEP_SCREEN_ON, DECREASE, INCREASE,
+    ]
+    for i in 0..all.len() {
+        assert all[i].len > 0u64
+    }
+}
+
+test "shell_theme: dark palette meets WCAG AA 4.5:1 for every text/background pair" {
+    let p = palette()
+    assert p.bg == ui.Color.from_rgb(RGB_BG, 1.0)
+    assert p.text == ui.Color.from_rgb(RGB_TEXT, 1.0)
+    assert p.accent == ui.Color.from_rgb(RGB_ACCENT, 1.0)
+    let bgs: [u32] = [RGB_BG, RGB_SURFACE, RGB_SURFACE_ALT]
+    let inks: [u32] = [RGB_TEXT, RGB_MUTED, RGB_ACCENT, RGB_DANGER, RGB_FOCUS]
+    for i in 0..inks.len() {
+        for j in 0..bgs.len() {
+            assert ui.tokens.contrast_ratio(inks[i], bgs[j]) >= 4.5
+            assert ui.tokens.meets_aa(inks[i], bgs[j])
+        }
+    }
+    assert ui.tokens.contrast_ratio(RGB_ON_ACCENT, RGB_ACCENT) >= 4.5
+    assert ui.tokens.meets_aa(RGB_ON_ACCENT, RGB_ACCENT)
+    // The calm dark palette is actually dark and low-chroma at the surface level.
+    assert ui.tokens.relative_luminance(RGB_BG) < 0.05
+    assert ui.tokens.relative_luminance(RGB_SURFACE) < 0.08
+}
+
+priv fn type_draw(_s: u64, mut v: ui.View<u64>) {
+    let p = palette()
+    let timer_st = v.style(ui.Style { font: timer_display_font(), color: .Some(p.text) })
+    let body_st = v.style(ui.Style { font: body_font(), color: .Some(p.text) })
+    v.col("root", ui.Box { gap: 8.0 }) { mut v =>
+        v.text("timer", "04:59", timer_st)
+        v.text("body", INHALE, body_st)
+    }
+}
+
+test "shell_theme: timer typography renders big centered tabular numerals" {
+    assert TIMER_DISPLAY_PT > TIMER_LARGE_PT
+    assert TIMER_LARGE_PT > TIMER_MEDIUM_PT
+    assert TIMER_MEDIUM_PT > TIMER_SMALL_PT
+    assert TIMER_SMALL_PT > BODY_PT
+    let tf = timer_display_font()
+    assert tf.effective_pt() == TIMER_DISPLAY_PT
+    assert tf.face == ui.FACE_TABULAR_MONO
+    assert tf.tabular_digits
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<u64>(64, 360.0, 240.0)
+    let _ = w.step_with(0u64, mut sh, ui.OutlineText { advance: 8.5 }, type_draw)
+    assert sh.core.fb.runs.len() == 2u64
+    let tr = sh.core.fb.runs[0u64]
+    let br = sh.core.fb.runs[1u64]
+    assert tr.face == ui.FACE_TABULAR_MONO
+    assert tr.size_milli == 1408u16
+    assert (tr.align & 3u8) == 1u8
+    assert std.simd.f32x4.lane(tr.rect, 2) > std.simd.f32x4.lane(br.rect, 2) * 2.0
+}
+
+priv fn controls_draw(_s: u64, mut v: ui.View<u64>) {
+    let p = palette()
+    v.col("root", ui.Box { pad: ui.Insets.all(16.0), gap: 12.0, h: .Hug }) { mut v =>
+        primary_button(mut v, "primary", START, p, 1u64)
+        secondary_button(mut v, "secondary", PAUSE, p, 2u64)
+        stepper(mut v, "stepper", ROUNDS, "4", p, 3u64, 4u64)
+        toggle(mut v, "toggle", REDUCE_MOTION, true, p, 5u64)
+        segmented(mut v, "segmented", [BREATHING, STRENGTH], 0u64, p, |i| 10u64 + i)
+        card(mut v, "card", p, |mut v| {
+            let st = v.style(ui.Style { font: body_font(), color: .Some(p.text) })
+            v.text("caption", SUMMARY, st)
+        })
+    }
+}
+
+priv fn hit_ok(w: ui.Scene<u64>, id: ui.Id) -> bool {
+    let .Some(r) = w.rect_of(id) else { return false }
+    r.w >= TOUCH_MIN && r.h >= TOUCH_MIN
+}
+
+test "shell_theme: controls render and every hit target is at least 44 pt" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<u64>(256, 360.0, 640.0)
+    let kind = w.step_with(0u64, mut sh, ui.OutlineText { advance: 8.5 }, controls_draw)
+    assert !(kind is ui.engine.FrameKind.Idle)
+    let root = ui.key("root")
+    assert hit_ok(w, root.child("primary"))
+    assert hit_ok(w, root.child("secondary"))
+    assert hit_ok(w, root.child("stepper").child("row").child("dec"))
+    assert hit_ok(w, root.child("stepper").child("row").child("inc"))
+    assert hit_ok(w, root.child("toggle").child("action"))
+    assert hit_ok(w, root.child("segmented").index(0u64).child("option"))
+    assert hit_ok(w, root.child("segmented").index(1u64).child("option"))
+    let .Some(card_rect) = w.rect_of(root.child("card")) else { assert false; return }
+    assert card_rect.w >= TOUCH_MIN && card_rect.h >= TOUCH_MIN
+    assert sh.core.fb.runs.len() >= 9u64
+    // Toggle exposes switch semantics and stepper value text is present.
+    let .Some(value_rect) = w.rect_of(root.child("stepper").child("row").child("value")) else { assert false; return }
+    assert value_rect.w > 0.0 && value_rect.h > 0.0
+}
+
+test "shell_theme: orb animation endpoints, easing and per-phase monotonicity" {
+    let in0 = orb_frame(.Inhale, 0.0, false)
+    let in1 = orb_frame(.Inhale, 1.0, false)
+    assert (in0.scale - ORB_MIN_SCALE).abs() < 0.0001
+    assert (in1.scale - ORB_MAX_SCALE).abs() < 0.0001
+    assert (in0.opacity - ORB_MIN_OPACITY).abs() < 0.0001
+    assert (in1.opacity - 1.0).abs() < 0.0001
+    let mid = orb_frame(.Inhale, 0.5, false)
+    assert (mid.scale - (ORB_MIN_SCALE + ORB_MAX_SCALE) * 0.5).abs() < 0.0001
+    // Eased, not linear: the middle step is much larger than the first step.
+    let early = orb_frame(.Inhale, 0.1, false)
+    let mid_a = orb_frame(.Inhale, 0.45, false)
+    let mid_b = orb_frame(.Inhale, 0.55, false)
+    assert (early.scale - in0.scale) > 0.0
+    assert (mid_b.scale - mid_a.scale) > (early.scale - in0.scale) * 2.0
+
+    let prev_in = in0
+    for i in 1..33u64 {
+        let t = i.to_f32() / 32.0
+        let f = orb_frame(.Inhale, t, false)
+        assert f.scale > prev_in.scale && f.opacity > prev_in.opacity
+        prev_in = f
+    }
+
+    let ex0 = orb_frame(.Exhale, 0.0, false)
+    let ex1 = orb_frame(.Exhale, 1.0, false)
+    assert (ex0.scale - ORB_MAX_SCALE).abs() < 0.0001
+    assert (ex1.scale - ORB_MIN_SCALE).abs() < 0.0001
+    assert (ex0.opacity - 1.0).abs() < 0.0001
+    assert (ex1.opacity - ORB_MIN_OPACITY).abs() < 0.0001
+    let prev_ex = ex0
+    for i in 1..33u64 {
+        let t = i.to_f32() / 32.0
+        let f = orb_frame(.Exhale, t, false)
+        assert f.scale < prev_ex.scale && f.opacity < prev_ex.opacity
+        prev_ex = f
+    }
+
+    // Holds keep scale and pulse opacity subtly, symmetric endpoints.
+    let hf0 = orb_frame(.HoldFull, 0.0, false)
+    let hf1 = orb_frame(.HoldFull, 1.0, false)
+    let hfm = orb_frame(.HoldFull, 0.5, false)
+    assert (hf0.scale - ORB_MAX_SCALE).abs() < 0.000001
+    assert (hf1.scale - ORB_MAX_SCALE).abs() < 0.000001
+    assert (hfm.scale - ORB_MAX_SCALE).abs() < 0.000001
+    assert (hf0.opacity - ORB_HOLD_FULL_OPACITY).abs() < 0.001
+    assert (hf1.opacity - ORB_HOLD_FULL_OPACITY).abs() < 0.001
+    assert (hfm.opacity - hf0.opacity) > 0.05
+    assert (hfm.opacity - hf0.opacity) <= ORB_HOLD_FULL_PULSE + 0.001
+
+    let he0 = orb_frame(.HoldEmpty, 0.0, false)
+    let he1 = orb_frame(.HoldEmpty, 1.0, false)
+    let hem = orb_frame(.HoldEmpty, 0.5, false)
+    assert (he0.scale - ORB_MIN_SCALE).abs() < 0.000001
+    assert (he1.scale - ORB_MIN_SCALE).abs() < 0.000001
+    assert (hem.scale - ORB_MIN_SCALE).abs() < 0.000001
+    assert (he0.opacity - ORB_HOLD_EMPTY_OPACITY).abs() < 0.001
+    assert (he1.opacity - ORB_HOLD_EMPTY_OPACITY).abs() < 0.001
+    assert (hem.opacity - he0.opacity) > 0.04
+    assert (hem.opacity - he0.opacity) <= ORB_HOLD_EMPTY_PULSE + 0.001
+
+    // Out-of-range progress clamps to the endpoints.
+    let lo = orb_frame(.Inhale, -0.5, false)
+    let hi = orb_frame(.Inhale, 1.5, false)
+    assert (lo.scale - in0.scale).abs() < 0.000001
+    assert (hi.scale - in1.scale).abs() < 0.000001
+
+    // Reduced motion: zero scale change and constant opacity for every phase and progress.
+    let r = orb_frame(.Inhale, 0.0, true)
+    assert r.scale == ORB_RESTING_SCALE && r.opacity == ORB_RESTING_OPACITY
+    for i in 0..21u64 {
+        let t = i.to_f32() / 20.0
+        let a = orb_frame(.Inhale, t, true)
+        let b = orb_frame(.HoldFull, t, true)
+        let c = orb_frame(.Exhale, t, true)
+        let d = orb_frame(.HoldEmpty, t, true)
+        assert a.scale == r.scale && b.scale == r.scale && c.scale == r.scale && d.scale == r.scale
+        assert a.opacity == r.opacity && b.opacity == r.opacity && c.opacity == r.opacity && d.opacity == r.opacity
+    }
+}
+
+@derive(Copy)
+struct OrbState { kind: PhaseKind, progress: f32, reduced: bool }
+
+priv fn orb_draw(s: OrbState, mut v: ui.View<u64>) {
+    let p = palette()
+    v.stack("root", ui.Box { w: .Fixed { pt: 240.0 }, h: .Fixed { pt: 240.0 } }) { mut v =>
+        orb(mut v, "orb", 240.0, s.kind, s.progress, s.reduced, p)
+    }
+}
+
+test "shell_theme: orb canvas scales and reduced motion paints a static progress ring" {
+    let sh_a = ui.Window.headless(ui.tokens.Theme.Dark)
+    let wa = ui.Scene.open<u64>(32, 240.0, 240.0)
+    let _ = wa.step_with(OrbState { kind: .Inhale, progress: 0.0, reduced: false }, mut sh_a, ui.OutlineText { advance: 8.5 }, orb_draw)
+    let sh_b = ui.Window.headless(ui.tokens.Theme.Dark)
+    let wb = ui.Scene.open<u64>(32, 240.0, 240.0)
+    let _ = wb.step_with(OrbState { kind: .Inhale, progress: 1.0, reduced: false }, mut sh_b, ui.OutlineText { advance: 8.5 }, orb_draw)
+    assert sh_a.core.fb.tris.len() == ORB_SEGMENTS
+    assert sh_b.core.fb.tris.len() == ORB_SEGMENTS
+    let ca = std.simd.f32x2.to_array(sh_a.core.fb.tris[0u64].a)
+    let ba = std.simd.f32x2.to_array(sh_a.core.fb.tris[0u64].b)
+    let cb = std.simd.f32x2.to_array(sh_b.core.fb.tris[0u64].a)
+    let bb = std.simd.f32x2.to_array(sh_b.core.fb.tris[0u64].b)
+    let ra = ba[0u64] - ca[0u64]
+    let rb = bb[0u64] - cb[0u64]
+    assert rb > ra + 30.0
+    assert (ra / rb - ORB_MIN_SCALE).abs() < 0.01
+
+    let sh_lo = ui.Window.headless(ui.tokens.Theme.Dark)
+    let wlo = ui.Scene.open<u64>(32, 240.0, 240.0)
+    let _ = wlo.step_with(OrbState { kind: .Exhale, progress: 0.2, reduced: true }, mut sh_lo, ui.OutlineText { advance: 8.5 }, orb_draw)
+    let sh_hi = ui.Window.headless(ui.tokens.Theme.Dark)
+    let whi = ui.Scene.open<u64>(32, 240.0, 240.0)
+    let _ = whi.step_with(OrbState { kind: .Exhale, progress: 0.8, reduced: true }, mut sh_hi, ui.OutlineText { advance: 8.5 }, orb_draw)
+    assert sh_lo.core.fb.tris.len() == 0u64
+    assert sh_hi.core.fb.tris.len() == 0u64
+    assert sh_lo.core.fb.strokes.len() == 2u64
+    assert sh_hi.core.fb.strokes.len() == 2u64
+    let lo_ctrl = std.simd.f32x4.to_array(sh_lo.core.fb.strokes[0u64].ctrl)
+    let hi_ctrl = std.simd.f32x4.to_array(sh_hi.core.fb.strokes[0u64].ctrl)
+    let lo_end = std.simd.f32x4.to_array(sh_lo.core.fb.strokes[0u64].end_w)
+    let hi_end = std.simd.f32x4.to_array(sh_hi.core.fb.strokes[0u64].end_w)
+    // Static ring: same center and radius at both progresses — zero scale change.
+    assert lo_ctrl[0u64] == hi_ctrl[0u64] && lo_ctrl[1u64] == hi_ctrl[1u64]
+    assert lo_end[0u64] == hi_end[0u64]
+    let lo_arc = std.simd.f16x4.to_array(sh_lo.core.fb.strokes[1u64].arc)
+    let hi_arc = std.simd.f16x4.to_array(sh_hi.core.fb.strokes[1u64].arc)
+    assert (lo_arc[1u64].to_f32() - 0.2).abs() < 0.01
+    assert (hi_arc[1u64].to_f32() - 0.8).abs() < 0.01
+    // The progress ring radius never scales between the two reduced frames either.
+    let lo_ring = std.simd.f32x4.to_array(sh_lo.core.fb.strokes[1u64].end_w)
+    let hi_ring = std.simd.f32x4.to_array(sh_hi.core.fb.strokes[1u64].end_w)
+    assert lo_ring[0u64] == hi_ring[0u64]
+}

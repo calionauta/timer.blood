@@ -1,0 +1,506 @@
+/// Strength program editor: program name, ordered item list, per-item set type and rests,
+/// live total-duration estimate, inline core validation, save/cancel with unsaved confirm.
+/// State changes only through `StrengthEditorMsg`; the draft keeps both the set-time and the
+/// reps values so switching set type never loses what the user typed. No catalog, no weights.
+namespace shell
+
+@derive(Copy, Eq)
+pub enum StrengthSetKind {
+    Time
+    Reps
+}
+
+@derive(Eq)
+pub struct StrengthItemDraft {
+    pub name: str = ""
+    pub sets: u64 = 3u64
+    pub kind: StrengthSetKind = .Time
+    pub duration_ms: u64 = 30_000u64
+    pub target: u64 = 10u64
+    pub auto_pace: bool = false
+    pub pace_ms: u64 = 2000u64
+    pub rest_ms: u64 = 60_000u64
+    pub rest_after_item: bool = false
+    pub rest_after_item_ms: u64 = 60_000u64
+}
+
+@derive(Eq)
+pub enum StrengthEditorMsg {
+    SetName { value: str }
+    AddItem
+    DuplicateItem { index: u64 }
+    RemoveItem { index: u64 }
+    MoveUp { index: u64 }
+    MoveDown { index: u64 }
+    SetItemName { index: u64, value: str }
+    StepSets { index: u64, delta: i64 }
+    SetSets { index: u64, sets: u64 }
+    SetKind { index: u64, kind: StrengthSetKind }
+    StepDuration { index: u64, delta_ms: i64 }
+    SetDuration { index: u64, ms: u64 }
+    StepTarget { index: u64, delta: i64 }
+    SetTarget { index: u64, target: u64 }
+    ToggleAutoPace { index: u64 }
+    StepPace { index: u64, delta_ms: i64 }
+    SetPace { index: u64, ms: u64 }
+    StepRest { index: u64, delta_ms: i64 }
+    SetRest { index: u64, ms: u64 }
+    ToggleRestAfter { index: u64 }
+    StepRestAfter { index: u64, delta_ms: i64 }
+    SetRestAfter { index: u64, ms: u64 }
+    Save
+    Cancel
+    ConfirmDiscard
+    KeepEditing
+}
+
+pub struct StrengthEditorState {
+    pub id: str = ""
+    pub name: str = ""
+    pub items: Vec<StrengthItemDraft> = []
+    pub original: core.StrengthProgram = core.StrengthProgram {}
+    pub confirm_discard: bool = false
+    pub saved: Option<core.StrengthProgram> = .None
+    pub cancelled: bool = false
+}
+
+/// Bounds mirror `core.validate_strength`; step buttons clamp inside them.
+pub const SE_MIN_SETS: u64 = 1u64
+pub const SE_MAX_SETS: u64 = 99u64
+pub const SE_MIN_DURATION_MS: u64 = 1000u64
+pub const SE_MAX_DURATION_MS: u64 = 3_600_000u64
+pub const SE_MIN_TARGET: u64 = 1u64
+pub const SE_MAX_TARGET: u64 = 999u64
+pub const SE_MIN_PACE_MS: u64 = 500u64
+pub const SE_MAX_PACE_MS: u64 = 60_000u64
+pub const SE_MAX_REST_MS: u64 = 3_600_000u64
+pub const SE_TIME_STEP_MS: u64 = 5000u64
+pub const SE_PACE_STEP_MS: u64 = 500u64
+
+pub fn strength_editor_new() -> StrengthEditorState {
+    StrengthEditorState {}
+}
+
+pub fn strength_editor_open(move p: core.StrengthProgram) -> StrengthEditorState {
+    let name = match p.name {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    let items: Vec<StrengthItemDraft> = []
+    for i in 0..p.items.len() {
+        items.push(se_from_item(p.items[i]))
+    }
+    StrengthEditorState {
+        id: p.id.clone()
+        name: name
+        items: items
+        original: p
+    }
+}
+
+priv fn se_from_item(it: core.Item) -> StrengthItemDraft {
+    let d = StrengthItemDraft {}
+    d.name = match it.name {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    d.sets = it.sets
+    match it.spec {
+        .Time { duration_ms } => {
+            d.kind = .Time
+            d.duration_ms = duration_ms
+        },
+        .Reps { target, pace_ms } => {
+            d.kind = .Reps
+            d.target = target
+            match pace_ms {
+                .Some(pace) => {
+                    d.auto_pace = true
+                    d.pace_ms = pace
+                },
+                .None => { d.auto_pace = false },
+            }
+        },
+    }
+    d.rest_ms = it.rest_ms
+    match it.rest_after_item_ms {
+        .Some(rest) => {
+            d.rest_after_item = true
+            d.rest_after_item_ms = rest
+        },
+        .None => { d.rest_after_item = false },
+    }
+    d
+}
+
+pub fn strength_editor_item(it: StrengthItemDraft) -> core.Item {
+    core.Item {
+        name: if it.name.len() > 0u64 { .Some(it.name.clone()) } else { .None }
+        sets: it.sets
+        spec: match it.kind {
+            .Time => core.SetSpec.Time { duration_ms: it.duration_ms },
+            .Reps => core.SetSpec.Reps {
+                target: it.target
+                pace_ms: if it.auto_pace { .Some(it.pace_ms) } else { .None }
+            },
+        }
+        rest_ms: it.rest_ms
+        rest_after_item_ms: if it.rest_after_item { .Some(it.rest_after_item_ms) } else { .None }
+    }
+}
+
+pub fn strength_editor_program(s: StrengthEditorState) -> core.StrengthProgram {
+    let items: Vec<core.Item> = []
+    for i in 0..s.items.len() {
+        items.push(strength_editor_item(s.items[i]))
+    }
+    core.StrengthProgram {
+        id: s.id.clone()
+        name: if s.name.len() > 0u64 { .Some(s.name.clone()) } else { .None }
+        items: items
+    }
+}
+
+pub fn strength_editor_dirty(s: StrengthEditorState) -> bool {
+    let p = strength_editor_program(s)
+    !(p == s.original)
+}
+
+pub fn strength_validation(p: core.StrengthProgram) -> Option<core.StrengthError> {
+    match try core.validate_strength(p) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+pub fn strength_error_text(e: core.StrengthError) -> str {
+    match e {
+        .NoItems => ERROR_ITEMS,
+        .SetsOutOfRange => ERROR_SETS,
+        .DurationOutOfRange => ERROR_DURATION,
+        .TargetOutOfRange => ERROR_TARGET,
+        .PaceOutOfRange => ERROR_PACE,
+        .RestOutOfRange => ERROR_REST,
+    }
+}
+
+/// Total planned duration of the draft: time sets, paced reps and rests count;
+/// manual reps sets have no timer and contribute 0.
+pub fn strength_estimate_ms(s: StrengthEditorState) -> u64 {
+    let p = strength_editor_program(s)
+    let steps = core.expand(p)
+    let total: u64 = 0u64
+    for step in steps {
+        match step {
+            .Work { spec, .. } => {
+                match spec {
+                    .Time { duration_ms } => { total += duration_ms },
+                    .Reps { target, pace_ms } => {
+                        match pace_ms {
+                            .Some(pace) => { total += target * pace },
+                            .None => {},
+                        }
+                    },
+                }
+            },
+            .Rest { duration_ms } => { total += duration_ms },
+            .ItemRest { duration_ms } => { total += duration_ms },
+            _ => {},
+        }
+    }
+    total
+}
+
+pub fn strength_kind_from_index(index: u64) -> StrengthSetKind {
+    if index == 0u64 { .Time } else { .Reps }
+}
+
+/// First step on an out-of-range value snaps it to the nearest bound.
+priv fn se_step(cur: u64, delta: i64, lo: u64, hi: u64) -> u64 {
+    if cur < lo { return lo }
+    if cur > hi { return hi }
+    if delta < 0 {
+        let mag = (0i64 - delta).to_u64()
+        if mag >= cur - lo { lo } else { cur - mag }
+    } else if delta > 0 {
+        let add = delta.to_u64()
+        if add >= hi - cur { hi } else { cur + add }
+    } else {
+        cur
+    }
+}
+
+priv fn se_apply_at(mut s: StrengthEditorState, index: u64, f: (mut StrengthItemDraft) -> ()) {
+    if index >= s.items.len() { return }
+    let it = s.items[index].clone()
+    f(mut it)
+    let _ = s.items.set(index, move it) ?? ()
+}
+
+pub fn strength_editor_update(mut s: StrengthEditorState, move msg: StrengthEditorMsg, move cmds: ui.Cmds<StrengthEditorMsg>) -> ui.Cmds<StrengthEditorMsg> {
+    s.saved = .None
+    match msg {
+        .SetName { value } => { s.name = value }
+        .AddItem => {
+            let it = StrengthItemDraft {}
+            s.items.push(move it)
+        }
+        .DuplicateItem { index } => {
+            if index < s.items.len() {
+                let copy = s.items[index].clone()
+                let _ = s.items.insert(index + 1, move copy) ?? ()
+            }
+        }
+        .RemoveItem { index } => {
+            if index < s.items.len() {
+                let _gone = s.items.remove(index) ?? StrengthItemDraft {}
+            }
+        }
+        .MoveUp { index } => {
+            if index > 0u64 && index < s.items.len() {
+                s.items.swap(index, index - 1u64)
+            }
+        }
+        .MoveDown { index } => {
+            if index + 1u64 < s.items.len() {
+                s.items.swap(index, index + 1u64)
+            }
+        }
+        .SetItemName { index, value } => { se_apply_at(mut s, index, |mut it| { it.name = value.clone() }) }
+        // Raw setters keep the value as given so core validation stays the single judge.
+        .SetSets { index, sets } => { se_apply_at(mut s, index, |mut it| { it.sets = sets }) }
+        .SetKind { index, kind } => { se_apply_at(mut s, index, |mut it| { it.kind = kind }) }
+        .SetDuration { index, ms } => { se_apply_at(mut s, index, |mut it| { it.duration_ms = ms }) }
+        .SetTarget { index, target } => { se_apply_at(mut s, index, |mut it| { it.target = target }) }
+        .SetPace { index, ms } => { se_apply_at(mut s, index, |mut it| { it.pace_ms = ms }) }
+        .SetRest { index, ms } => { se_apply_at(mut s, index, |mut it| { it.rest_ms = ms }) }
+        .SetRestAfter { index, ms } => { se_apply_at(mut s, index, |mut it| { it.rest_after_item_ms = ms }) }
+        .StepSets { index, delta } => {
+            se_apply_at(mut s, index, |mut it| { it.sets = se_step(it.sets, delta, SE_MIN_SETS, SE_MAX_SETS) })
+        }
+        .StepDuration { index, delta_ms } => {
+            se_apply_at(mut s, index, |mut it| { it.duration_ms = se_step(it.duration_ms, delta_ms, SE_MIN_DURATION_MS, SE_MAX_DURATION_MS) })
+        }
+        .StepTarget { index, delta } => {
+            se_apply_at(mut s, index, |mut it| { it.target = se_step(it.target, delta, SE_MIN_TARGET, SE_MAX_TARGET) })
+        }
+        .StepPace { index, delta_ms } => {
+            se_apply_at(mut s, index, |mut it| { it.pace_ms = se_step(it.pace_ms, delta_ms, SE_MIN_PACE_MS, SE_MAX_PACE_MS) })
+        }
+        .StepRest { index, delta_ms } => {
+            se_apply_at(mut s, index, |mut it| { it.rest_ms = se_step(it.rest_ms, delta_ms, 0u64, SE_MAX_REST_MS) })
+        }
+        .StepRestAfter { index, delta_ms } => {
+            se_apply_at(mut s, index, |mut it| { it.rest_after_item_ms = se_step(it.rest_after_item_ms, delta_ms, 0u64, SE_MAX_REST_MS) })
+        }
+        .ToggleAutoPace { index } => { se_apply_at(mut s, index, |mut it| { it.auto_pace = !it.auto_pace }) }
+        .ToggleRestAfter { index } => { se_apply_at(mut s, index, |mut it| { it.rest_after_item = !it.rest_after_item }) }
+        .Save => {
+            let p = strength_editor_program(s)
+            if strength_validation(p) is .None {
+                s.original = p.clone()
+                s.saved = .Some(p)
+                s.confirm_discard = false
+                s.cancelled = false
+            }
+        }
+        .Cancel => {
+            if strength_editor_dirty(s) {
+                s.confirm_discard = true
+            } else {
+                s.confirm_discard = false
+                s.cancelled = true
+            }
+        }
+        .ConfirmDiscard => {
+            let back = strength_editor_open(s.original.clone())
+            s.id = back.id
+            s.name = back.name
+            s.items = back.items
+            s.confirm_discard = false
+            s.cancelled = true
+        }
+        .KeepEditing => { s.confirm_discard = false }
+    }
+    cmds
+}
+
+priv fn se_text_style<Msg>(mut v: ui.View<Msg>, font: ui.Font, color: ui.Color) -> ui.StyleId {
+    v.style(ui.Style { font, color: .Some(color) })
+}
+
+priv fn se_panel_style<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(p.surface)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: 16.0
+        pad: ui.Insets.all(16.0)
+    })
+}
+
+priv fn se_seconds_text(ms: u64) -> str {
+    let out: str = ""
+    out.push(fmt_ms(ms))
+    out.push(" s")
+    out
+}
+
+priv fn se_small_button<Msg>(mut v: ui.View<Msg>, p: Palette, key: str, label: str, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(14.0, ui.FACE_MEDIUM, .Center)
+        bg: .Some(p.surface)
+        hover_bg: .Some(p.surface_alt)
+        pressed_bg: .Some(ui.Color.mix_srgb(p.surface_alt, p.text, 0.10))
+        color: .Some(p.text)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: 10.0
+        pad: ui.Insets.xy(8.0, 8.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: TOUCH_MIN }, st, move msg)
+}
+
+priv fn se_name_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState) {
+    card(mut v, "name_section", p, |mut v| {
+        let label_st = se_text_style(mut v, label_font(), p.muted)
+        v.text("label", NAME_FIELD, label_st)
+        let field_st = v.style(ui.Style {
+            font: body_font()
+            color: .Some(p.text)
+            bg: .Some(p.surface_alt)
+            hover_bg: .Some(p.surface_alt)
+            pressed_bg: .Some(p.surface_alt)
+            border_w: 1.0
+            border: .Some(p.border)
+            radius: CONTROL_RADIUS
+            pad: ui.Insets.xy(12.0, 10.0)
+            caret_ink: .Some(p.accent)
+        })
+        v.field("name", NAME_FIELD, s.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetName { value: text })
+    })
+}
+
+priv fn se_item_card(mut v: ui.View<StrengthEditorMsg>, p: Palette, it: StrengthItemDraft, index: u64) {
+    let panel_st = v.style(ui.Style {
+        bg: .Some(p.surface_alt)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: 12.0
+        pad: ui.Insets.all(12.0)
+    })
+    v.col_at("item", index, ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
+        let title_st = se_text_style(mut v, label_font(), p.text)
+        v.text("title", "${ITEM} ${index + 1u64}", title_st)
+        let field_st = v.style(ui.Style {
+            font: body_font()
+            color: .Some(p.text)
+            bg: .Some(p.surface)
+            hover_bg: .Some(p.surface)
+            pressed_bg: .Some(p.surface)
+            border_w: 1.0
+            border: .Some(p.border)
+            radius: CONTROL_RADIUS
+            pad: ui.Insets.xy(12.0, 10.0)
+            caret_ink: .Some(p.accent)
+        })
+        v.field("name", ITEM_NAME, it.name.clone(), ui.FieldSpec { w: .Fill, h: .Fixed { pt: CONTROL_H }, style: field_st }, |move text| StrengthEditorMsg.SetItemName { index, value: text })
+        v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            se_small_button(mut v, p, "up", MOVE_UP, StrengthEditorMsg.MoveUp { index })
+            se_small_button(mut v, p, "down", MOVE_DOWN, StrengthEditorMsg.MoveDown { index })
+            se_small_button(mut v, p, "duplicate", DUPLICATE, StrengthEditorMsg.DuplicateItem { index })
+            se_small_button(mut v, p, "remove", REMOVE_ITEM, StrengthEditorMsg.RemoveItem { index })
+        }
+        stepper(mut v, "sets", SETS, "${it.sets}", p, StrengthEditorMsg.StepSets { index, delta: -1 }, StrengthEditorMsg.StepSets { index, delta: 1 })
+        let seg_label_st = se_text_style(mut v, label_font(), p.muted)
+        v.text("kind_label", SET_TYPE, seg_label_st)
+        let selected = if it.kind is .Time { 0u64 } else { 1u64 }
+        segmented(mut v, "kind", [SET_TYPE_TIME, REPS], selected, p, |i| StrengthEditorMsg.SetKind { index, kind: strength_kind_from_index(i) })
+        match it.kind {
+            .Time => {
+                stepper(mut v, "duration", DURATION_FIELD, se_seconds_text(it.duration_ms), p, StrengthEditorMsg.StepDuration { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepDuration { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
+            },
+            .Reps => {
+                stepper(mut v, "target", TARGET_FIELD, "${it.target}", p, StrengthEditorMsg.StepTarget { index, delta: -1 }, StrengthEditorMsg.StepTarget { index, delta: 1 })
+                toggle(mut v, "auto_pace", AUTO_PACE, it.auto_pace, p, StrengthEditorMsg.ToggleAutoPace { index })
+                if it.auto_pace {
+                    stepper(mut v, "pace", SECONDS_PER_REP, se_seconds_text(it.pace_ms), p, StrengthEditorMsg.StepPace { index, delta_ms: 0i64 - SE_PACE_STEP_MS.to_i64() }, StrengthEditorMsg.StepPace { index, delta_ms: SE_PACE_STEP_MS.to_i64() })
+                }
+            },
+        }
+        stepper(mut v, "rest", REST_SETS, se_seconds_text(it.rest_ms), p, StrengthEditorMsg.StepRest { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepRest { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
+        toggle(mut v, "rest_after", REST_AFTER_ITEM, it.rest_after_item, p, StrengthEditorMsg.ToggleRestAfter { index })
+        if it.rest_after_item {
+            stepper(mut v, "rest_after_ms", REST_AFTER_ITEM_FIELD, se_seconds_text(it.rest_after_item_ms), p, StrengthEditorMsg.StepRestAfter { index, delta_ms: 0i64 - SE_TIME_STEP_MS.to_i64() }, StrengthEditorMsg.StepRestAfter { index, delta_ms: SE_TIME_STEP_MS.to_i64() })
+        }
+    }
+}
+
+priv fn se_items_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState, err: Option<core.StrengthError>) {
+    card(mut v, "items", p, |mut v| {
+        let title_st = se_text_style(mut v, label_font(), p.muted)
+        v.row("items_head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.text("title", ITEMS, title_st)
+            v.spacer("gap", .Fill, .Fill)
+            se_small_button(mut v, p, "add", ADD_ITEM, StrengthEditorMsg.AddItem)
+        }
+        for i in 0..s.items.len() {
+            se_item_card(mut v, p, s.items[i], i)
+        }
+        if err is .Some(e) {
+            let st = se_text_style(mut v, caption_font(), p.danger)
+            v.text("error", strength_error_text(e), st)
+        }
+    })
+}
+
+priv fn se_estimate_section(mut v: ui.View<StrengthEditorMsg>, p: Palette, s: StrengthEditorState) {
+    card(mut v, "estimate", p, |mut v| {
+        v.row("total_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            let label_st = se_text_style(mut v, caption_font(), p.muted)
+            let value_st = se_text_style(mut v, label_font(), p.text)
+            v.text("label", ESTIMATE, label_st)
+            v.spacer("gap", .Fill, .Fill)
+            v.text_box("value", se_seconds_text(strength_estimate_ms(s)), .Hug, .Hug, value_st)
+        }
+    })
+}
+
+/// Draws the strength editor from state; never performs IO.
+pub fn strength_editor_view(s: StrengthEditorState, mut v: ui.View<StrengthEditorMsg>) {
+    let p = palette()
+    let program = strength_editor_program(s)
+    let err = strength_validation(program)
+    let panel_st = se_panel_style(mut v, p)
+    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), gap: 16.0 }) { mut v =>
+        v.col("header", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            let title_st = se_text_style(mut v, title_font(), p.text)
+            v.text("title", STRENGTH_EDITOR_TITLE, title_st)
+            v.describe_heading()
+            v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.spacer("gap", .Fill, .Fill)
+                secondary_button(mut v, "cancel", CANCEL, p, StrengthEditorMsg.Cancel)
+                primary_button(mut v, "save", SAVE, p, StrengthEditorMsg.Save)
+            }
+        }
+        if s.confirm_discard {
+            v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
+                let question_st = se_text_style(mut v, label_font(), p.text)
+                v.text("question", UNSAVED_CONFIRM, question_st)
+                v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                    secondary_button(mut v, "keep_editing", KEEP_EDITING, p, StrengthEditorMsg.KeepEditing)
+                    secondary_button(mut v, "discard", DISCARD, p, StrengthEditorMsg.ConfirmDiscard)
+                }
+            }
+        }
+        v.scroll("content", ui.Box.fill()) { mut v =>
+            v.col("form", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+                se_name_section(mut v, p, s)
+                se_items_section(mut v, p, s, err)
+                se_estimate_section(mut v, p, s)
+            }
+        }
+    }
+}

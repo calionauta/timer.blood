@@ -1,5 +1,10 @@
-/// `platform`: storage and sound-sink adapter interfaces (pure Blood, no host access).
+/// `platform`: local store over `std.sys.Fs` and sound-sink interfaces.
 Package {
     name: "platform"
-    caps: []
+    caps: [.Fs]
+    test_caps: [.Env]
+    deps: [
+        Dep { name: "core" }
+        Dep { name: "sound", caps: [.Fs] }
+    ]
 }

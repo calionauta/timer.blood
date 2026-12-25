@@ -1,9 +1,48 @@
-/// `desktop`: macOS desktop entry point over `ui.app` (built on a Mac).
+/// `desktop`: macOS desktop entry over `ui.app` — full `shell` app, AVAudioPlayer sound
+/// sink through Objective-C runtime calls and IOKit keep-awake while a session runs.
+///
+/// `pkg/objc` is not listed as a dependency: Blood 0.0.23 refuses it as an external `.Blood`
+/// package (7 `std.Unsafe` helpers in `class_builder.blood`, the same limitation documented for
+/// `pkg/jni` in docs/dev-setup.md). The handful of Objective-C selectors the sound sink needs
+/// are declared locally in `objc_ffi.blood`, in the same style as `android/jni.blood`.
 Package {
     name: "desktop"
-    caps: []
+    entry: "desktop.main"
+    caps: [.Fs, .Scheduler, .Clock, .Env]
+    test_caps: [.Env]
     deps: [
+        Dep { name: "core", caps: [] }
+        Dep { name: "shell", caps: [.Fs] }
+        Dep { name: "platform", caps: [.Fs] }
+        Dep { name: "sound", caps: [.Fs] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
     ]
+    ffi: Ffi {
+        symbols: [
+            "timer_blood_macos_apply_min_size",
+            "CFStringCreateWithCString",
+            "CFRelease",
+            "IOPMAssertionCreateWithName",
+            "IOPMAssertionRelease",
+            "NSData",
+            "AVAudioPlayer",
+            "objc_*",
+            "alloc",
+            "initWithBytes:length:",
+            "initWithData:error:",
+            "setNumberOfLoops:",
+            "setVolume:",
+            "prepareToPlay",
+            "play",
+            "stop",
+            "isPlaying",
+            "release",
+        ]
+        macos: Link {
+            c_sources: ["host/macos_window.m"]
+            c_flags: ["-std=c23", "-fobjc-arc", "-Wall", "-Wextra"]
+            frameworks: ["AppKit", "AVFoundation", "Foundation", "CoreFoundation", "IOKit"]
+        }
+    }
 }

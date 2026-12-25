@@ -1,0 +1,145 @@
+namespace android
+
+/// `android.media.AudioTrack` constants used by the sink.
+pub const STREAM_MUSIC: i32 = 3          // AudioManager.STREAM_MUSIC
+pub const CHANNEL_OUT_MONO: i32 = 4      // AudioFormat.CHANNEL_OUT_MONO
+pub const ENCODING_PCM_16BIT: i32 = 2    // AudioFormat.ENCODING_PCM_16BIT
+pub const MODE_STREAM: i32 = 1           // AudioTrack.MODE_STREAM
+pub const STATE_INITIALIZED: i32 = 1     // AudioTrack.STATE_INITIALIZED
+
+pub const AUDIO_TRACK_CLASS: str = "android/media/AudioTrack"
+
+/// Small low-latency ring buffer: two 10 ms chunks (1920 bytes at 48 kHz mono PCM16);
+/// if `getMinBufferSize` asks for more, the larger size wins.
+pub const TARGET_BUFFER_BYTES: i32 = 1920
+
+/// An open `android.media.AudioTrack` (STREAM_MUSIC, 48 kHz mono PCM16, MODE_STREAM),
+/// resolved once on the app thread. Every field is plain bits so the value can move into the
+/// feeder thread, which only calls the precomputed vtable entries via `JniCall`.
+@derive(Copy, Eq)
+pub struct Track {
+    pub obj: u64          // global ref to the AudioTrack instance
+    pub cls: u64          // global ref to android/media/AudioTrack
+    pub mid_write: JMethodId
+    pub mid_play: JMethodId
+    pub mid_pause: JMethodId
+    pub mid_flush: JMethodId
+    pub mid_release: JMethodId
+    pub fps: FeederFps
+    pub buffer_bytes: i32
+}
+
+/// Opens the AudioTrack. Never traps: if JNI is missing, the class/method lookup fails, the
+/// constructor throws or the track is not initialized, returns `.None` so the sink can stay
+/// silent instead of crashing the app.
+pub fn open(env: JniEnv, vm_raw: u64) -> Option<Track> needs { std.Unsafe, JniCall } {
+    match (try open_checked(env, vm_raw)) {
+        .Ok(t) => .Some(t),
+        .Err(_) => {
+            // Clear any pending JNI exception left behind by the failed attempt.
+            let _ = try exception_clear(env)
+            .None
+        },
+    }
+}
+
+fn check_clear(env: JniEnv) needs { std.Unsafe, JniCall } fails { JniError } {
+    if exception_check(env)? {
+        exception_clear(env)?
+        fail JniError.PendingException
+    }
+}
+
+priv fn open_checked(env: JniEnv, vm_raw: u64) -> Track needs { std.Unsafe, JniCall } fails { JniError } {
+    if env.is_null() || vm_raw == 0u64 { fail JniError.NullEnv }
+    let cls = find_class(env, AUDIO_TRACK_CLASS)?
+    check_clear(env)?
+
+    let mid_min = get_static_method_id(env, cls, "getMinBufferSize", "(III)I")?
+    let min_args: [JValue] = [
+        JValue.from_i32(SAMPLE_RATE.to_i32()),
+        JValue.from_i32(CHANNEL_OUT_MONO),
+        JValue.from_i32(ENCODING_PCM_16BIT),
+    ]
+    let min_bytes = call_static_int_method_a(env, cls, mid_min, min_args)?
+    check_clear(env)?
+    if min_bytes <= 0i32 {
+        delete_local_ref(env, cls.raw)?
+        fail JniError.Failed { code: min_bytes }
+    }
+    let buffer_bytes = if min_bytes > TARGET_BUFFER_BYTES { min_bytes } else { TARGET_BUFFER_BYTES }
+
+    let mid_init = get_method_id(env, cls, "<init>", "(IIIIII)V")?
+    let ctor_args: [JValue] = [
+        JValue.from_i32(STREAM_MUSIC),
+        JValue.from_i32(SAMPLE_RATE.to_i32()),
+        JValue.from_i32(CHANNEL_OUT_MONO),
+        JValue.from_i32(ENCODING_PCM_16BIT),
+        JValue.from_i32(buffer_bytes),
+        JValue.from_i32(MODE_STREAM),
+    ]
+    let obj = new_object_a(env, cls, mid_init, ctor_args)?
+    check_clear(env)?
+
+    let mid_state = get_method_id(env, cls, "getState", "()I")?
+    let state = call_int_method_a(env, obj, mid_state, [])?
+    check_clear(env)?
+
+    let mid_write = get_method_id(env, cls, "write", "([BII)I")?
+    let mid_play = get_method_id(env, cls, "play", "()V")?
+    let mid_pause = get_method_id(env, cls, "pause", "()V")?
+    let mid_flush = get_method_id(env, cls, "flush", "()V")?
+    let mid_release = get_method_id(env, cls, "release", "()V")?
+    let fps = resolve_feeder_fps(env)?
+    check_clear(env)?
+
+    if state != STATE_INITIALIZED {
+        call_void_method_a(env, obj, mid_release, [])?
+        delete_local_ref(env, obj.raw)?
+        delete_local_ref(env, cls.raw)?
+        fail JniError.Failed { code: state }
+    }
+
+    let cls_g = new_global_ref(env, cls)?
+    let obj_g = new_global_ref(env, obj)?
+    delete_local_ref(env, obj.raw)?
+    delete_local_ref(env, cls.raw)?
+    Track {
+        obj: obj_g,
+        cls: cls_g,
+        mid_write,
+        mid_play,
+        mid_pause,
+        mid_flush,
+        mid_release,
+        fps,
+        buffer_bytes,
+    }
+}
+
+/// Releases the Java AudioTrack and both global refs. Safe to call once per open track.
+pub fn release(env: JniEnv, t: Track) needs { std.Unsafe, JniCall } {
+    if env.is_null() { return }
+    if t.obj != 0u64 {
+        let _ = try call_void_method_a(env, JObject.from_raw(t.obj), t.mid_release, [])
+        let _ = try delete_global_ref(env, t.obj)
+    }
+    if t.cls != 0u64 {
+        let _ = try delete_global_ref(env, t.cls)
+    }
+}
+
+/// Feeder-thread side: attach the current thread to the JVM, returning its `JNIEnv *`
+/// (0 when attach fails, in which case the feeder stays silent).
+pub fn attach_feeder(vm_raw: u64, fp_attach: u64) -> u64 needs { JniCall } {
+    attach_current_thread(vm_raw, fp_attach)
+}
+
+pub fn detach_feeder(vm_raw: u64, fp_detach: u64) needs { JniCall } {
+    detach_current_thread(vm_raw, fp_detach)
+}
+
+/// Feeder-thread side: stream one PCM16 chunk into the track.
+pub fn write_chunk(env_raw: u64, t: Track, bytes: [u8]) -> i32 needs { JniCall } {
+    write_byte_chunk(env_raw, t.obj, t.mid_write.raw, t.fps, bytes)
+}

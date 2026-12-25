@@ -1,0 +1,538 @@
+/// `shell_strength_editor`: strength editor item list, set type switch, estimate, validation,
+/// save/cancel flows.
+namespace shell
+
+struct SeProbe {
+    ed: StrengthEditorState = StrengthEditorState {}
+}
+
+priv fn se_probe_draw(p: SeProbe, mut v: ui.View<StrengthEditorMsg>) {
+    strength_editor_view(p.ed, mut v)
+}
+
+priv fn se_probe_on(mut p: SeProbe, move msg: StrengthEditorMsg, move cmds: ui.Cmds<StrengthEditorMsg>) -> ui.Cmds<StrengthEditorMsg> {
+    strength_editor_update(mut p.ed, move msg, move cmds)
+}
+
+priv fn se_pump(mut w: ui.Scene<StrengthEditorMsg>, mut p: SeProbe, mut sh: ui.Window) {
+    w.pending = w.pending.join(ui.engine.FrameKind.Rebuild { cause: ui.engine.Cause.Msg })
+    let _ = w.step_with(p, mut sh, ui.OutlineText { advance: 8.5 }, se_probe_draw)
+}
+
+priv fn se_send(mut p: SeProbe, move msg: StrengthEditorMsg) {
+    let cmds = ui.Cmds.new<StrengthEditorMsg>()
+    let _ = strength_editor_update(mut p.ed, move msg, move cmds)
+}
+
+priv fn se_tap(mut w: ui.Scene<StrengthEditorMsg>, mut p: SeProbe, mut sh: ui.Window, id: ui.Id) {
+    let .Some(r) = w.rect_of(id) else {
+        assert false
+        return
+    }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    w.input_with(mut p, .Move { x, y }, se_probe_draw, se_probe_on)
+    w.input_with(mut p, .Down { x, y }, se_probe_draw, se_probe_on)
+    w.input_with(mut p, .Up { x, y }, se_probe_draw, se_probe_on)
+    se_pump(mut w, mut p, mut sh)
+}
+
+priv fn se_rendered_text(w: ui.Scene<StrengthEditorMsg>) -> str {
+    std.text.from_utf8_slice(w.slab.v.decl.bytes.view_of()) ?? ""
+}
+
+priv fn se_node_text(w: ui.Scene<StrengthEditorMsg>, id: ui.Id) -> str {
+    let .Some(ix) = w.slab.v.decl.find(id) else { return "" }
+    let u = ix.to_u64()
+    if u >= w.slab.v.decl.text_at.len() { return "" }
+    let at = w.slab.v.decl.text_at[u].to_u64()
+    let len = w.slab.v.decl.text_len[u].to_u64()
+    let bytes = w.slab.v.decl.bytes.view_of()
+    std.text.from_utf8_slice(bytes[at..at + len]) ?? ""
+}
+
+priv fn se_node_present(w: ui.Scene<StrengthEditorMsg>, id: ui.Id) -> bool {
+    match w.rect_of(id) {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+priv fn se_form_id() -> ui.Id {
+    ui.key("root").child("content").child("form")
+}
+
+priv fn se_section_id(key: str) -> ui.Id {
+    se_form_id().child(key)
+}
+
+priv fn se_item_id(i: u64, key: str) -> ui.Id {
+    se_section_id("items").child("item").index(i).child(key)
+}
+
+priv fn se_item_value(i: u64, key: str) -> ui.Id {
+    se_item_id(i, key).child("row").child("value")
+}
+
+priv fn se_item_name_text(w: ui.Scene<StrengthEditorMsg>, i: u64) -> str {
+    se_node_text(w, se_item_id(i, "name"))
+}
+
+priv fn se_error_id() -> ui.Id {
+    se_section_id("items").child("error")
+}
+
+priv fn se_estimate_id() -> ui.Id {
+    se_section_id("estimate").child("total_row").child("value")
+}
+
+priv fn se_program() -> core.StrengthProgram {
+    core.StrengthProgram {
+        id: "st-1"
+        name: .Some("Força A")
+        items: [
+            core.Item {
+                name: .Some("Agachamento")
+                sets: 4u64
+                spec: core.SetSpec.Reps { target: 8u64, pace_ms: .Some(3000u64) }
+                rest_ms: 90_000u64
+                rest_after_item_ms: .Some(30_000u64)
+            },
+            core.Item {
+                sets: 2u64
+                spec: core.SetSpec.Time { duration_ms: 45_000u64 }
+                rest_ms: 0u64
+            },
+        ]
+    }
+}
+
+test "shell_strength_editor: renders empty editor, adds item via button and saves program" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe {}
+    se_pump(mut w, mut p, mut sh)
+    let text = se_rendered_text(w)
+    assert std.text.contains(text, STRENGTH_EDITOR_TITLE)
+    assert std.text.contains(text, NAME_FIELD)
+    assert std.text.contains(text, ITEMS)
+    assert std.text.contains(text, ADD_ITEM)
+    assert std.text.contains(text, ESTIMATE)
+    assert std.text.contains(text, SAVE)
+    assert std.text.contains(text, CANCEL)
+    assert se_node_text(w, se_error_id()) == ERROR_ITEMS
+    assert se_node_text(w, se_estimate_id()) == "0 s"
+    // No exercise catalog and no weights anywhere in the editor copy.
+    assert std.text.contains(text, "peso") == false
+    // An empty program fails core validation and cannot be saved.
+    se_send(mut p, StrengthEditorMsg.Save)
+    assert p.ed.saved is .None
+    assert p.ed.cancelled == false
+    // Tapping the add button appends a default item and clears the core error.
+    se_pump(mut w, mut p, mut sh)
+    se_tap(mut w, mut p, mut sh, se_section_id("items").child("items_head").child("add"))
+    assert p.ed.items.len() == 1u64
+    assert se_node_text(w, se_error_id()) == ""
+    assert se_item_name_text(w, 0u64) == ITEM_NAME
+    assert se_node_text(w, se_item_value(0u64, "sets")) == "3"
+    assert se_node_text(w, se_item_value(0u64, "duration")) == "30 s"
+    assert se_node_text(w, se_item_value(0u64, "rest")) == "60 s"
+    assert se_node_text(w, se_estimate_id()) == "210 s"
+    assert std.text.contains(se_rendered_text(w), SET_TYPE_TIME)
+    assert std.text.contains(se_rendered_text(w), REPS)
+    // Program name and item fields flow into the saved program.
+    se_send(mut p, StrengthEditorMsg.SetName { value: "Força A" })
+    se_send(mut p, StrengthEditorMsg.SetItemName { index: 0u64, value: "Agachamento" })
+    se_send(mut p, StrengthEditorMsg.Save)
+    let .Some(program) = p.ed.saved else { assert false; return }
+    assert program.name == .Some("Força A")
+    assert program.items.len() == 1u64
+    let item = program.items[0]
+    assert item.name == .Some("Agachamento")
+    assert item.sets == 3u64
+    assert item.rest_ms == 60_000u64
+    assert item.rest_after_item_ms is .None
+    match item.spec {
+        .Time { duration_ms } => assert duration_ms == 30_000u64,
+        .Reps { .. } => assert false,
+    }
+}
+
+test "shell_strength_editor: add, duplicate, move and remove items with boundary no-ops" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe {}
+    se_pump(mut w, mut p, mut sh)
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_send(mut p, StrengthEditorMsg.SetItemName { index: 0u64, value: "A" })
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_send(mut p, StrengthEditorMsg.SetItemName { index: 1u64, value: "B" })
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_send(mut p, StrengthEditorMsg.SetItemName { index: 2u64, value: "C" })
+    se_pump(mut w, mut p, mut sh)
+    assert p.ed.items.len() == 3u64
+    assert se_item_name_text(w, 0u64) == "A"
+    assert se_item_name_text(w, 1u64) == "B"
+    assert se_item_name_text(w, 2u64) == "C"
+    // Move up on the first item and move down on the last item are no-ops.
+    se_send(mut p, StrengthEditorMsg.MoveUp { index: 0u64 })
+    se_send(mut p, StrengthEditorMsg.MoveDown { index: 2u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_item_name_text(w, 0u64) == "A"
+    assert se_item_name_text(w, 1u64) == "B"
+    assert se_item_name_text(w, 2u64) == "C"
+    // Moving up from the bottom and down from the top reorders the list.
+    se_send(mut p, StrengthEditorMsg.MoveUp { index: 2u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_item_name_text(w, 0u64) == "A"
+    assert se_item_name_text(w, 1u64) == "C"
+    assert se_item_name_text(w, 2u64) == "B"
+    se_send(mut p, StrengthEditorMsg.MoveDown { index: 0u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_item_name_text(w, 0u64) == "C"
+    assert se_item_name_text(w, 1u64) == "A"
+    assert se_item_name_text(w, 2u64) == "B"
+    // Duplicate copies the item with its values right after the source.
+    se_send(mut p, StrengthEditorMsg.SetDuration { index: 0u64, ms: 45_000u64 })
+    se_send(mut p, StrengthEditorMsg.DuplicateItem { index: 0u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert p.ed.items.len() == 4u64
+    assert se_item_name_text(w, 0u64) == "C"
+    assert se_item_name_text(w, 1u64) == "C"
+    assert se_item_name_text(w, 2u64) == "A"
+    assert se_item_name_text(w, 3u64) == "B"
+    assert se_node_text(w, se_item_value(1u64, "duration")) == "45 s"
+    // Remove drops the chosen item and closes the gap.
+    se_send(mut p, StrengthEditorMsg.RemoveItem { index: 1u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert p.ed.items.len() == 3u64
+    assert se_item_name_text(w, 0u64) == "C"
+    assert se_item_name_text(w, 1u64) == "A"
+    assert se_item_name_text(w, 2u64) == "B"
+    // Out-of-range indexes are ignored.
+    se_send(mut p, StrengthEditorMsg.DuplicateItem { index: 99u64 })
+    se_send(mut p, StrengthEditorMsg.RemoveItem { index: 99u64 })
+    se_send(mut p, StrengthEditorMsg.MoveUp { index: 99u64 })
+    se_send(mut p, StrengthEditorMsg.MoveDown { index: 99u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert p.ed.items.len() == 3u64
+    // Removing every item brings the empty-list core error back and blocks save.
+    se_send(mut p, StrengthEditorMsg.RemoveItem { index: 0u64 })
+    se_send(mut p, StrengthEditorMsg.RemoveItem { index: 0u64 })
+    se_send(mut p, StrengthEditorMsg.RemoveItem { index: 0u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert p.ed.items.len() == 0u64
+    assert se_node_text(w, se_error_id()) == ERROR_ITEMS
+    se_send(mut p, StrengthEditorMsg.Save)
+    assert p.ed.saved is .None
+}
+
+test "shell_strength_editor: switching set type shows the right field and preserves prior value" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe {}
+    se_pump(mut w, mut p, mut sh)
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_send(mut p, StrengthEditorMsg.SetDuration { index: 0u64, ms: 45_000u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_item_value(0u64, "duration")) == "45 s"
+    assert se_node_present(w, se_item_id(0u64, "target")) == false
+    assert std.text.contains(se_rendered_text(w), AUTO_PACE) == false
+    // Tempo -> Repetições: duration is replaced by the rep target and pacing controls.
+    se_send(mut p, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_present(w, se_item_id(0u64, "duration")) == false
+    assert se_node_text(w, se_item_value(0u64, "duration")) == ""
+    assert se_node_text(w, se_item_value(0u64, "target")) == "10"
+    assert std.text.contains(se_rendered_text(w), AUTO_PACE)
+    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP) == false
+    se_send(mut p, StrengthEditorMsg.SetTarget { index: 0u64, target: 12u64 })
+    se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP)
+    assert se_node_text(w, se_item_value(0u64, "pace")) == "2 s"
+    se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP) == false
+    se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
+    se_send(mut p, StrengthEditorMsg.SetPace { index: 0u64, ms: 1500u64 })
+    // Back to Tempo: the prior duration returns and reps-only controls disappear.
+    se_send(mut p, StrengthEditorMsg.SetKind { index: 0u64, kind: .Time })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_item_value(0u64, "duration")) == "45 s"
+    assert se_node_present(w, se_item_id(0u64, "target")) == false
+    assert std.text.contains(se_rendered_text(w), AUTO_PACE) == false
+    assert std.text.contains(se_rendered_text(w), SECONDS_PER_REP) == false
+    // And back to Repetições: target, auto-pace and pace value were preserved.
+    se_send(mut p, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_item_value(0u64, "target")) == "12"
+    assert se_node_text(w, se_item_value(0u64, "pace")) == "1.5 s"
+    se_send(mut p, StrengthEditorMsg.Save)
+    let .Some(program) = p.ed.saved else { assert false; return }
+    match program.items[0].spec {
+        .Reps { target, pace_ms } => {
+            assert target == 12u64
+            assert pace_ms == .Some(1500u64)
+        },
+        .Time { .. } => assert false,
+    }
+}
+
+test "shell_strength_editor: invalid drafts show inline core errors and block save" {
+    // Empty item list.
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe {}
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_error_id()) == ERROR_ITEMS
+    assert std.text.contains(se_rendered_text(w), ERROR_ITEMS)
+    se_send(mut p, StrengthEditorMsg.Save)
+    assert p.ed.saved is .None
+
+    // Sets below 1, opened from core data and from a raw setter.
+    let sh2 = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w2 = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p2 = SeProbe { ed: strength_editor_open(core.StrengthProgram { items: [core.Item { sets: 0u64, spec: core.SetSpec.Time { duration_ms: 10_000u64 } }] }) }
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_SETS
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    // Stepping with + clamps into range and clears the error.
+    se_send(mut p2, StrengthEditorMsg.StepSets { index: 0u64, delta: 1i64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert p2.ed.items[0].sets == 1u64
+    assert se_node_text(w2, se_error_id()) == ""
+    se_send(mut p2, StrengthEditorMsg.SetSets { index: 0u64, sets: 0u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_SETS
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    se_send(mut p2, StrengthEditorMsg.SetSets { index: 0u64, sets: 3u64 })
+
+    // Duration under 1 s.
+    se_send(mut p2, StrengthEditorMsg.SetDuration { index: 0u64, ms: 500u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_DURATION
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    se_send(mut p2, StrengthEditorMsg.SetDuration { index: 0u64, ms: 10_000u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ""
+
+    // Rep target below 1.
+    se_send(mut p2, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
+    se_send(mut p2, StrengthEditorMsg.SetTarget { index: 0u64, target: 0u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_TARGET
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    se_send(mut p2, StrengthEditorMsg.SetTarget { index: 0u64, target: 10u64 })
+
+    // Auto-pace seconds per rep out of range.
+    se_send(mut p2, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
+    se_send(mut p2, StrengthEditorMsg.SetPace { index: 0u64, ms: 100u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_PACE
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    se_send(mut p2, StrengthEditorMsg.SetPace { index: 0u64, ms: 2000u64 })
+
+    // Rest between sets and optional rest between items above the ceiling.
+    se_send(mut p2, StrengthEditorMsg.SetRest { index: 0u64, ms: 3_600_001u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_REST
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    se_send(mut p2, StrengthEditorMsg.SetRest { index: 0u64, ms: 60_000u64 })
+    se_send(mut p2, StrengthEditorMsg.ToggleRestAfter { index: 0u64 })
+    se_send(mut p2, StrengthEditorMsg.SetRestAfter { index: 0u64, ms: 3_600_001u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ERROR_REST
+    se_send(mut p2, StrengthEditorMsg.Save)
+    assert p2.ed.saved is .None
+    se_send(mut p2, StrengthEditorMsg.SetRestAfter { index: 0u64, ms: 30_000u64 })
+    se_pump(mut w2, mut p2, mut sh2)
+    assert se_node_text(w2, se_error_id()) == ""
+    se_send(mut p2, StrengthEditorMsg.Save)
+    let .Some(program) = p2.ed.saved else { assert false; return }
+    let item = program.items[0]
+    assert item.sets == 3u64
+    assert item.rest_ms == 60_000u64
+    assert item.rest_after_item_ms == .Some(30_000u64)
+    match item.spec {
+        .Reps { target, pace_ms } => {
+            assert target == 10u64
+            assert pace_ms == .Some(2000u64)
+        },
+        .Time { .. } => assert false,
+    }
+}
+
+test "shell_strength_editor: duration estimate updates with changes" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe {}
+    se_pump(mut w, mut p, mut sh)
+    // 3 x 30 s work + 2 x 60 s rest between sets.
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "210 s"
+    // Two sets: 2 x 30 s + 1 x 60 s.
+    se_send(mut p, StrengthEditorMsg.SetSets { index: 0u64, sets: 2u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "120 s"
+    // Longer sets: 2 x 45 s + 60 s.
+    se_send(mut p, StrengthEditorMsg.SetDuration { index: 0u64, ms: 45_000u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "150 s"
+    // Shorter rest: 2 x 45 s + 30 s.
+    se_send(mut p, StrengthEditorMsg.SetRest { index: 0u64, ms: 30_000u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "120 s"
+    // Inter-item rest only counts between items, never after the last one.
+    se_send(mut p, StrengthEditorMsg.ToggleRestAfter { index: 0u64 })
+    se_send(mut p, StrengthEditorMsg.SetRestAfter { index: 0u64, ms: 20_000u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "120 s"
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "350 s"
+    // Paced reps count target x pace: 2 x (12 x 2 s) + 30 s rest + 20 s + 210 s.
+    se_send(mut p, StrengthEditorMsg.SetKind { index: 0u64, kind: .Reps })
+    se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
+    se_send(mut p, StrengthEditorMsg.SetTarget { index: 0u64, target: 12u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "308 s"
+    // Manual reps are untimed and contribute only the rest between sets.
+    se_send(mut p, StrengthEditorMsg.ToggleAutoPace { index: 0u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "260 s"
+    // Removing the second item drops its work and the inter-item rest.
+    se_send(mut p, StrengthEditorMsg.RemoveItem { index: 1u64 })
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_estimate_id()) == "30 s"
+}
+
+test "shell_strength_editor: opens an existing program and cancel confirms only when dirty" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe { ed: strength_editor_open(se_program()) }
+    se_pump(mut w, mut p, mut sh)
+    assert se_node_text(w, se_section_id("name_section").child("name")) == "Força A"
+    assert se_item_name_text(w, 0u64) == "Agachamento"
+    assert se_node_text(w, se_item_value(0u64, "sets")) == "4"
+    assert se_node_text(w, se_item_value(0u64, "target")) == "8"
+    assert se_node_text(w, se_item_value(0u64, "pace")) == "3 s"
+    assert se_node_text(w, se_item_value(0u64, "rest")) == "90 s"
+    assert se_node_text(w, se_item_value(0u64, "rest_after_ms")) == "30 s"
+    assert se_node_text(w, se_item_value(1u64, "duration")) == "45 s"
+    // 4 x (8 x 3 s) + 3 x 90 s + 30 s + 2 x 45 s = 486 s.
+    assert se_node_text(w, se_estimate_id()) == "486 s"
+    assert strength_editor_dirty(p.ed) == false
+    // Saving an unchanged opened program emits the identical program.
+    se_send(mut p, StrengthEditorMsg.Save)
+    let .Some(saved) = p.ed.saved else { assert false; return }
+    assert saved == se_program()
+
+    // Clean opened draft: cancel exits without a confirm.
+    let p2 = SeProbe { ed: strength_editor_open(se_program()) }
+    se_pump(mut w, mut p2, mut sh)
+    se_send(mut p2, StrengthEditorMsg.Cancel)
+    assert p2.ed.cancelled
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.saved is .None
+
+    // Dirty draft: cancel asks first, keep editing preserves the edits.
+    let p3 = SeProbe { ed: strength_editor_open(se_program()) }
+    se_pump(mut w, mut p3, mut sh)
+    se_send(mut p3, StrengthEditorMsg.SetName { value: "Alterado" })
+    se_send(mut p3, StrengthEditorMsg.RemoveItem { index: 1u64 })
+    assert strength_editor_dirty(p3.ed)
+    se_send(mut p3, StrengthEditorMsg.Cancel)
+    assert p3.ed.confirm_discard
+    assert p3.ed.cancelled == false
+    se_pump(mut w, mut p3, mut sh)
+    let confirm_text = se_rendered_text(w)
+    assert std.text.contains(confirm_text, UNSAVED_CONFIRM)
+    assert std.text.contains(confirm_text, KEEP_EDITING)
+    assert std.text.contains(confirm_text, DISCARD)
+    assert p3.ed.name == "Alterado"
+    assert p3.ed.items.len() == 1u64
+    se_send(mut p3, StrengthEditorMsg.KeepEditing)
+    assert p3.ed.confirm_discard == false
+    assert p3.ed.cancelled == false
+    assert p3.ed.items.len() == 1u64
+    se_pump(mut w, mut p3, mut sh)
+    assert std.text.contains(se_rendered_text(w), UNSAVED_CONFIRM) == false
+
+    // Confirming discards edits back to the original program and emits no save.
+    se_send(mut p3, StrengthEditorMsg.Cancel)
+    assert p3.ed.confirm_discard
+    se_send(mut p3, StrengthEditorMsg.ConfirmDiscard)
+    assert p3.ed.cancelled
+    assert p3.ed.confirm_discard == false
+    assert p3.ed.saved is .None
+    assert p3.ed.name == "Força A"
+    assert p3.ed.items.len() == 2u64
+    assert strength_editor_dirty(p3.ed) == false
+    se_pump(mut w, mut p3, mut sh)
+    assert std.text.contains(se_rendered_text(w), UNSAVED_CONFIRM) == false
+}
+
+test "shell_strength_editor: header save and cancel buttons are wired with unsaved confirm" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<StrengthEditorMsg>(512, 420.0, 1600.0)
+    let p = SeProbe {}
+    se_pump(mut w, mut p, mut sh)
+    se_tap(mut w, mut p, mut sh, se_section_id("items").child("items_head").child("add"))
+    se_send(mut p, StrengthEditorMsg.SetName { value: "Força A" })
+    se_send(mut p, StrengthEditorMsg.SetItemName { index: 0u64, value: "Prancha" })
+    se_send(mut p, StrengthEditorMsg.AddItem)
+    se_pump(mut w, mut p, mut sh)
+    se_tap(mut w, mut p, mut sh, ui.key("root").child("header").child("actions").child("save"))
+    let saved = p.ed.saved ?? core.StrengthProgram {}
+    assert saved.items.len() == 2u64
+    assert saved.name == .Some("Força A")
+    assert saved.items[0].name == .Some("Prancha")
+    assert saved.items[1].name is .None
+    // Item action buttons are wired: down/up reorder, duplicate copies, remove drops.
+    se_tap(mut w, mut p, mut sh, se_item_id(0u64, "actions").child("down"))
+    assert p.ed.items[0].name == ""
+    assert p.ed.items[1].name == "Prancha"
+    se_tap(mut w, mut p, mut sh, se_item_id(1u64, "actions").child("up"))
+    assert p.ed.items[0].name == "Prancha"
+    assert p.ed.items[1].name == ""
+    se_tap(mut w, mut p, mut sh, se_item_id(0u64, "actions").child("duplicate"))
+    assert p.ed.items.len() == 3u64
+    assert p.ed.items[0].name == "Prancha"
+    assert p.ed.items[1].name == "Prancha"
+    assert p.ed.items[2].name == ""
+    se_tap(mut w, mut p, mut sh, se_item_id(1u64, "actions").child("remove"))
+    assert p.ed.items.len() == 2u64
+    assert p.ed.items[0].name == "Prancha"
+    assert p.ed.items[1].name == ""
+
+    // Dirty draft: header cancel shows the confirm, keep editing keeps the draft.
+    let p2 = SeProbe {}
+    se_pump(mut w, mut p2, mut sh)
+    se_send(mut p2, StrengthEditorMsg.AddItem)
+    se_send(mut p2, StrengthEditorMsg.SetItemName { index: 0u64, value: "Remada" })
+    se_pump(mut w, mut p2, mut sh)
+    se_tap(mut w, mut p2, mut sh, ui.key("root").child("header").child("actions").child("cancel"))
+    assert p2.ed.confirm_discard
+    assert p2.ed.cancelled == false
+    assert std.text.contains(se_rendered_text(w), UNSAVED_CONFIRM)
+    se_tap(mut w, mut p2, mut sh, ui.key("root").child("confirm").child("buttons").child("keep_editing"))
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.cancelled == false
+    assert p2.ed.items.len() == 1u64
+    assert p2.ed.items[0].name == "Remada"
+    se_tap(mut w, mut p2, mut sh, ui.key("root").child("header").child("actions").child("cancel"))
+    assert p2.ed.confirm_discard
+    se_tap(mut w, mut p2, mut sh, ui.key("root").child("confirm").child("buttons").child("discard"))
+    assert p2.ed.cancelled
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.items.len() == 0u64
+    assert p2.ed.saved is .None
+}

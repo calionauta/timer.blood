@@ -1,0 +1,144 @@
+namespace sound
+
+priv fn all_kinds() -> Vec<CueKind> {
+    [
+        CueKind.Tick,
+        CueKind.SetEnd,
+        CueKind.RestEnd,
+        CueKind.Complete,
+        CueKind.BreathInhale,
+        CueKind.BreathHoldFull,
+        CueKind.BreathExhale,
+        CueKind.BreathHoldEmpty,
+    ]
+}
+
+priv fn same_samples(a: Buffer, b: Buffer) -> bool {
+    if a.samples.len() != b.samples.len() {
+        return false
+    }
+    let i: u64 = 0
+    while i < a.samples.len() {
+        if a.samples[i] != b.samples[i] {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+priv fn window_peak(b: Buffer, start: u64, len: u64) -> f32 {
+    let pk: f32 = 0.0
+    let i: u64 = 0
+    while i < len {
+        let v = b.samples[start + i].abs()
+        if v > pk { pk = v }
+        i += 1u64
+    }
+    pk
+}
+
+test "synth: non-silence" {
+    for kind in all_kinds() {
+        let b = render(kind)
+        assert b.samples.len() > 0u64
+        assert peak_abs(b) > 0.05
+    }
+    let ambient = ambient_loop()
+    assert ambient.samples.len() > 0u64
+    assert peak_abs(ambient) > 0.05
+}
+
+test "synth: peak ceiling" {
+    let ceiling = audio.db_to_lin(-6.0)
+    for kind in all_kinds() {
+        let b = render(kind)
+        assert peak_abs(b) <= ceiling
+        assert peak_abs(b) <= 0.5012
+    }
+    assert peak_abs(ambient_loop()) <= ceiling
+}
+
+test "synth: near-zero edges" {
+    for kind in all_kinds() {
+        let b = render(kind)
+        let n = b.samples.len()
+        assert b.samples[0].abs() < 1.0e-6
+        assert b.samples[n - 1u64].abs() < 1.0e-6
+        // First and last millisecond stay quiet relative to the peak: no click.
+        let pk = peak_abs(b)
+        assert window_peak(b, 0, 48) < pk * 0.1
+        assert window_peak(b, n - 48u64, 48) < pk * 0.1
+    }
+}
+
+test "synth: DC near zero" {
+    for kind in all_kinds() {
+        let b = render(kind)
+        assert mean_of(b).abs() < 1.0e-3
+    }
+    assert mean_of(ambient_loop()).abs() < 1.0e-3
+}
+
+test "synth: loop seam continuity" {
+    let a = ambient_loop()
+    let n = a.samples.len()
+    assert n == 384000u64
+    let seam = (a.samples[0] - a.samples[n - 1u64]).abs()
+    let max_step: f32 = 0.0
+    let i: u64 = 1
+    while i < n {
+        let step = (a.samples[i] - a.samples[i - 1u64]).abs()
+        if step > max_step { max_step = step }
+        i += 1u64
+    }
+    // The wrap step is no worse than an ordinary sample-to-sample step inside the loop.
+    assert seam <= max_step + 1.0e-4
+    assert seam < 0.01
+}
+
+test "synth: expected durations" {
+    assert render(CueKind.Tick).duration_ms() == 120
+    assert render(CueKind.SetEnd).duration_ms() == 360
+    assert render(CueKind.RestEnd).duration_ms() == 420
+    assert render(CueKind.Complete).duration_ms() == 1200
+    assert render(CueKind.BreathInhale).duration_ms() == 220
+    assert render(CueKind.BreathHoldFull).duration_ms() == 220
+    assert render(CueKind.BreathExhale).duration_ms() == 220
+    assert render(CueKind.BreathHoldEmpty).duration_ms() == 220
+    for kind in all_kinds() {
+        let b = render(kind)
+        assert b.sample_rate == 48000u32
+        assert b.samples.len() == cue_duration_ms(kind) * 48u64
+    }
+    let ambient = ambient_loop()
+    assert ambient.sample_rate == 48000u32
+    assert ambient.duration_ms() == 8000
+    assert ambient.samples.len() == 384000u64
+}
+
+test "synth: determinism across two calls" {
+    for kind in all_kinds() {
+        assert same_samples(render(kind), render(kind))
+    }
+    assert same_samples(ambient_loop(), ambient_loop())
+}
+
+test "synth: every cue kind distinct" {
+    let kinds = all_kinds()
+    assert kinds.len() == 8u64
+    let rendered: Vec<Buffer> = []
+    for kind in kinds {
+        rendered.push(render(kind))
+    }
+    assert rendered.len() == 8u64
+    let i: u64 = 0
+    while i < rendered.len() {
+        let j = i + 1u64
+        while j < rendered.len() {
+            assert !same_samples(rendered[i], rendered[j])
+            j += 1u64
+        }
+        i += 1u64
+    }
+}

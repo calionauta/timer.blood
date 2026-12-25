@@ -1,0 +1,477 @@
+/// `shell_breath_editor`: breathing editor controls, preview, validation, save/cancel flows.
+namespace shell
+
+struct BeProbe {
+    ed: BreathEditorState = BreathEditorState {}
+}
+
+priv fn be_probe_draw(p: BeProbe, mut v: ui.View<BreathEditorMsg>) {
+    breath_editor_view(p.ed, mut v)
+}
+
+priv fn be_probe_on(mut p: BeProbe, move msg: BreathEditorMsg, move cmds: ui.Cmds<BreathEditorMsg>) -> ui.Cmds<BreathEditorMsg> {
+    breath_editor_update(mut p.ed, move msg, move cmds)
+}
+
+priv fn be_pump(mut w: ui.Scene<BreathEditorMsg>, mut p: BeProbe, mut sh: ui.Window) {
+    w.pending = w.pending.join(ui.engine.FrameKind.Rebuild { cause: ui.engine.Cause.Msg })
+    let _ = w.step_with(p, mut sh, ui.OutlineText { advance: 8.5 }, be_probe_draw)
+}
+
+priv fn be_send(mut p: BeProbe, move msg: BreathEditorMsg) {
+    let cmds = ui.Cmds.new<BreathEditorMsg>()
+    let _ = breath_editor_update(mut p.ed, move msg, move cmds)
+}
+
+priv fn be_tap(mut w: ui.Scene<BreathEditorMsg>, mut p: BeProbe, mut sh: ui.Window, id: ui.Id) {
+    let .Some(r) = w.rect_of(id) else {
+        assert false
+        return
+    }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    w.input_with(mut p, .Move { x, y }, be_probe_draw, be_probe_on)
+    w.input_with(mut p, .Down { x, y }, be_probe_draw, be_probe_on)
+    w.input_with(mut p, .Up { x, y }, be_probe_draw, be_probe_on)
+    be_pump(mut w, mut p, mut sh)
+}
+
+priv fn be_rendered_text(w: ui.Scene<BreathEditorMsg>) -> str {
+    std.text.from_utf8_slice(w.slab.v.decl.bytes.view_of()) ?? ""
+}
+
+priv fn be_node_text(w: ui.Scene<BreathEditorMsg>, id: ui.Id) -> str {
+    let .Some(ix) = w.slab.v.decl.find(id) else { return "" }
+    let u = ix.to_u64()
+    if u >= w.slab.v.decl.text_at.len() { return "" }
+    let at = w.slab.v.decl.text_at[u].to_u64()
+    let len = w.slab.v.decl.text_len[u].to_u64()
+    let bytes = w.slab.v.decl.bytes.view_of()
+    std.text.from_utf8_slice(bytes[at..at + len]) ?? ""
+}
+
+priv fn be_form_id() -> ui.Id {
+    ui.key("root").child("content").child("form")
+}
+
+priv fn be_section_id(key: str) -> ui.Id {
+    be_form_id().child(key)
+}
+
+priv fn be_stepper_value(section: str, key: str) -> ui.Id {
+    be_section_id(section).child(key).child("row").child("value")
+}
+
+priv fn be_preview_plan_id(i: u64) -> ui.Id {
+    be_section_id("preview").child("phases").child("phase").index(i).child("plan")
+}
+
+priv fn be_preview_total_id() -> ui.Id {
+    be_section_id("preview").child("total_row").child("value")
+}
+
+priv fn be_preview_program() -> core.BreathingProgram {
+    core.BreathingProgram {
+        inhale_ms: 4000u64
+        hold_full_ms: 2000u64
+        exhale_ms: 6000u64
+        hold_empty_ms: 1000u64
+        rounds: 8u64
+        variation: core.Variation { enabled: true, amplitude_pct: 20u64 }
+    }
+}
+
+test "shell_breath_editor: renders controls, round 1 preview and inline core error" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p = BeProbe {}
+    be_pump(mut w, mut p, mut sh)
+    let text = be_rendered_text(w)
+    assert std.text.contains(text, EDITOR_TITLE)
+    assert std.text.contains(text, NAME_FIELD)
+    assert std.text.contains(text, PHASES)
+    assert std.text.contains(text, PREPARE_FIELD)
+    assert std.text.contains(text, ROUNDS)
+    assert std.text.contains(text, VARIATION)
+    assert std.text.contains(text, VARIATION_PHASES)
+    assert std.text.contains(text, AMPLITUDE)
+    assert std.text.contains(text, PREVIEW)
+    assert std.text.contains(text, ROUND_TOTAL)
+    assert std.text.contains(text, SAVE)
+    assert std.text.contains(text, CANCEL)
+    for i in 0..4u64 {
+        assert std.text.contains(text, breath_phase_label(breath_phase_slot(i)))
+        assert be_node_text(w, be_preview_plan_id(i)) == "0 s"
+    }
+    assert be_node_text(w, be_stepper_value("phases", "inhale")) == "0 s"
+    assert be_node_text(w, be_stepper_value("rounds_section", "rounds")) == "1"
+    assert be_node_text(w, be_stepper_value("prepare_section", "prepare")) == "0 s"
+    assert be_node_text(w, be_section_id("phases").child("error")) == ERROR_ALL_PHASES_ZERO
+    assert std.text.contains(text, ERROR_ALL_PHASES_ZERO)
+    assert be_node_text(w, be_preview_total_id()) == "0 s"
+    // Validating a fresh empty draft blocks save.
+    be_send(mut p, BreathEditorMsg.Save)
+    assert p.ed.saved is .None
+    assert p.ed.cancelled == false
+    // Filling the draft updates the live round-1 preview and clears the core error.
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Inhale, ms: 4000u64 })
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .HoldFull, ms: 2000u64 })
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Exhale, ms: 6000u64 })
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .HoldEmpty, ms: 1000u64 })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_section_id("phases").child("error")) == ""
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s"
+    assert be_node_text(w, be_preview_total_id()) == "13 s"
+}
+
+test "shell_breath_editor: adjusts each control through messages and keeps ms precision" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p = BeProbe {}
+    be_pump(mut w, mut p, mut sh)
+
+    be_send(mut p, BreathEditorMsg.SetName { value: "Caixa" })
+    be_pump(mut w, mut p, mut sh)
+    assert p.ed.draft.name == "Caixa"
+    assert be_node_text(w, be_section_id("name_section").child("name")) == "Caixa"
+
+    // Inhale floor is 500 ms and steps are 500 ms.
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500i64 })
+    assert p.ed.draft.inhale_ms == 500u64
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: -500i64 })
+    assert p.ed.draft.inhale_ms == 500u64
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500i64 })
+    assert p.ed.draft.inhale_ms == 1000u64
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Inhale, ms: 4250u64 })
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500i64 })
+    assert p.ed.draft.inhale_ms == 4750u64
+
+    // Holds may reach 0.
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: 500i64 })
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: 500i64 })
+    assert p.ed.draft.hold_full_ms == 1000u64
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: -500i64 })
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: -500i64 })
+    assert p.ed.draft.hold_full_ms == 0u64
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: -500i64 })
+    assert p.ed.draft.hold_full_ms == 0u64
+
+    // Exhale floor is 500 ms.
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Exhale, ms: 2000u64 })
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .Exhale, delta_ms: -500i64 })
+    assert p.ed.draft.exhale_ms == 1500u64
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Exhale, ms: 100u64 })
+    assert p.ed.draft.exhale_ms == 500u64
+
+    // Sub-step precision survives stepping.
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .HoldEmpty, ms: 750u64 })
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .HoldEmpty, delta_ms: 500i64 })
+    assert p.ed.draft.hold_empty_ms == 1250u64
+
+    // Rounds 1..999.
+    assert p.ed.draft.rounds == 1u64
+    be_send(mut p, BreathEditorMsg.StepRounds { delta: 1i64 })
+    assert p.ed.draft.rounds == 2u64
+    be_send(mut p, BreathEditorMsg.StepRounds { delta: -1i64 })
+    be_send(mut p, BreathEditorMsg.StepRounds { delta: -1i64 })
+    assert p.ed.draft.rounds == 1u64
+    be_send(mut p, BreathEditorMsg.SetRounds { rounds: 12u64 })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_stepper_value("rounds_section", "rounds")) == "12"
+    be_send(mut p, BreathEditorMsg.SetRounds { rounds: 999u64 })
+    be_send(mut p, BreathEditorMsg.StepRounds { delta: 1i64 })
+    assert p.ed.draft.rounds == 999u64
+    be_send(mut p, BreathEditorMsg.SetRounds { rounds: 1000u64 })
+    assert p.ed.draft.rounds == 999u64
+    be_send(mut p, BreathEditorMsg.SetRounds { rounds: 0u64 })
+    assert p.ed.draft.rounds == 1u64
+
+    // Prepare countdown 0..60 s.
+    be_send(mut p, BreathEditorMsg.StepPrepare { delta_seconds: 1i64 })
+    assert p.ed.draft.prepare_ms == 1000u64
+    be_send(mut p, BreathEditorMsg.SetPrepare { seconds: 60u64 })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_stepper_value("prepare_section", "prepare")) == "60 s"
+    be_send(mut p, BreathEditorMsg.StepPrepare { delta_seconds: 1i64 })
+    assert p.ed.draft.prepare_ms == 60000u64
+    be_send(mut p, BreathEditorMsg.SetPrepare { seconds: 61u64 })
+    assert p.ed.draft.prepare_ms == 60000u64
+    be_send(mut p, BreathEditorMsg.StepPrepare { delta_seconds: -1i64 })
+    assert p.ed.draft.prepare_ms == 59000u64
+    be_send(mut p, BreathEditorMsg.SetPrepare { seconds: 0u64 })
+    be_send(mut p, BreathEditorMsg.StepPrepare { delta_seconds: -1i64 })
+    assert p.ed.draft.prepare_ms == 0u64
+
+    // Variation master toggle, per-phase chips and amplitude 0..50 %.
+    assert p.ed.draft.variation.enabled == false
+    be_send(mut p, BreathEditorMsg.ToggleVariation)
+    assert p.ed.draft.variation.enabled
+    assert p.ed.draft.variation.inhale
+    assert p.ed.draft.variation.hold_full
+    assert p.ed.draft.variation.exhale
+    assert p.ed.draft.variation.hold_empty
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .Inhale })
+    assert p.ed.draft.variation.inhale == false
+    assert p.ed.draft.variation.hold_full
+    assert p.ed.draft.variation.exhale
+    assert p.ed.draft.variation.hold_empty
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .HoldFull })
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .Exhale })
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .HoldEmpty })
+    assert p.ed.draft.variation.hold_full == false
+    assert p.ed.draft.variation.exhale == false
+    assert p.ed.draft.variation.hold_empty == false
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .Inhale })
+    assert p.ed.draft.variation.inhale
+    be_send(mut p, BreathEditorMsg.SetAmplitude { pct: 20u64 })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_section_id("variation").child("amplitude").child("head").child("value")) == "20%"
+    be_send(mut p, BreathEditorMsg.SetAmplitude { pct: 51u64 })
+    assert p.ed.draft.variation.amplitude_pct == 50u64
+    be_send(mut p, BreathEditorMsg.SetAmplitude { pct: 100u64 })
+    assert p.ed.draft.variation.amplitude_pct == 50u64
+    be_send(mut p, BreathEditorMsg.SetAmplitude { pct: 25u64 })
+
+    be_send(mut p, BreathEditorMsg.SetRounds { rounds: 12u64 })
+    be_send(mut p, BreathEditorMsg.SetPrepare { seconds: 5u64 })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_stepper_value("phases", "inhale")) == "4.8 s"
+    assert be_node_text(w, be_stepper_value("phases", "hold_empty")) == "1.3 s"
+    assert be_node_text(w, be_section_id("variation").child("amplitude").child("head").child("value")) == "25%"
+
+    // Save emits the draft with millisecond precision intact.
+    be_send(mut p, BreathEditorMsg.Save)
+    let saved = p.ed.saved ?? core.BreathingProgram {}
+    assert saved.name == "Caixa"
+    assert saved.inhale_ms == 4750u64
+    assert saved.hold_full_ms == 0u64
+    assert saved.exhale_ms == 500u64
+    assert saved.hold_empty_ms == 1250u64
+    assert saved.rounds == 12u64
+    assert saved.prepare_ms == 5000u64
+    assert saved.variation.enabled
+    assert saved.variation.inhale
+    assert saved.variation.hold_full == false
+    assert saved.variation.exhale == false
+    assert saved.variation.hold_empty == false
+    assert saved.variation.amplitude_pct == 25u64
+    assert breath_editor_dirty(p.ed) == false
+}
+
+test "shell_breath_editor: per-phase variation toggles only affect their phase in the preview" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p = BeProbe { ed: breath_editor_open(be_preview_program()) }
+    be_pump(mut w, mut p, mut sh)
+    let entries = breath_preview(p.ed.draft)
+    for i in 0..4u64 {
+        assert entries[i].varies
+    }
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s ±20%"
+    assert be_node_text(w, be_preview_total_id()) == "13 s"
+
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .Inhale })
+    be_pump(mut w, mut p, mut sh)
+    let after_inhale = breath_preview(p.ed.draft)
+    assert after_inhale[0].varies == false
+    assert after_inhale[1].varies
+    assert after_inhale[2].varies
+    assert after_inhale[3].varies
+    assert after_inhale[0].ms == 4000u64
+    assert after_inhale[1].ms == 2000u64
+    assert after_inhale[2].ms == 6000u64
+    assert after_inhale[3].ms == 1000u64
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s ±20%"
+
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .Exhale })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s ±20%"
+
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .HoldEmpty })
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s ±20%"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s"
+
+    be_send(mut p, BreathEditorMsg.TogglePhase { phase: .HoldFull })
+    be_pump(mut w, mut p, mut sh)
+    let none_left = breath_preview(p.ed.draft)
+    for i in 0..4u64 {
+        assert none_left[i].varies == false
+    }
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s"
+
+    // The master toggle switches every phase mark without touching round-1 durations.
+    let p2 = BeProbe { ed: breath_editor_open(be_preview_program()) }
+    be_pump(mut w, mut p2, mut sh)
+    be_send(mut p2, BreathEditorMsg.ToggleVariation)
+    be_pump(mut w, mut p2, mut sh)
+    let master_off = breath_preview(p2.ed.draft)
+    for i in 0..4u64 {
+        assert master_off[i].varies == false
+    }
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s"
+    be_send(mut p2, BreathEditorMsg.ToggleVariation)
+    be_send(mut p2, BreathEditorMsg.SetAmplitude { pct: 30u64 })
+    be_pump(mut w, mut p2, mut sh)
+    assert be_node_text(w, be_preview_plan_id(0u64)) == "4 s ±30%"
+    assert be_node_text(w, be_preview_plan_id(1u64)) == "2 s ±30%"
+    assert be_node_text(w, be_preview_plan_id(2u64)) == "6 s ±30%"
+    assert be_node_text(w, be_preview_plan_id(3u64)) == "1 s ±30%"
+    assert be_node_text(w, be_preview_total_id()) == "13 s"
+}
+
+test "shell_breath_editor: invalid drafts show inline core errors and block save" {
+    // Inhale under 500 ms.
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 200u64, exhale_ms: 1000u64, rounds: 5u64, variation: core.Variation {} }) }
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_section_id("phases").child("error")) == ERROR_INHALE
+    assert std.text.contains(be_rendered_text(w), ERROR_INHALE)
+    be_send(mut p, BreathEditorMsg.Save)
+    assert p.ed.saved is .None
+    be_send(mut p, BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500i64 })
+    assert p.ed.draft.inhale_ms == 700u64
+    be_pump(mut w, mut p, mut sh)
+    assert be_node_text(w, be_section_id("phases").child("error")) == ""
+    be_send(mut p, BreathEditorMsg.Save)
+    assert p.ed.saved is .Some(_)
+
+    // Exhale under 500 ms.
+    let sh2 = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w2 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p2 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 300u64, rounds: 5u64, variation: core.Variation {} }) }
+    be_pump(mut w2, mut p2, mut sh2)
+    assert be_node_text(w2, be_section_id("phases").child("error")) == ERROR_EXHALE
+    be_send(mut p2, BreathEditorMsg.Save)
+    assert p2.ed.saved is .None
+
+    // Rounds below 1.
+    let sh3 = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w3 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p3 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 1000u64, rounds: 0u64, variation: core.Variation {} }) }
+    be_pump(mut w3, mut p3, mut sh3)
+    assert be_node_text(w3, be_section_id("rounds_section").child("error")) == ERROR_ROUNDS
+    be_send(mut p3, BreathEditorMsg.Save)
+    assert p3.ed.saved is .None
+
+    // Amplitude above 50 %.
+    let sh4 = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w4 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p4 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 1000u64, rounds: 5u64, variation: core.Variation { amplitude_pct: 51u64 } }) }
+    be_pump(mut w4, mut p4, mut sh4)
+    assert be_node_text(w4, be_section_id("variation").child("error")) == ERROR_AMPLITUDE
+    be_send(mut p4, BreathEditorMsg.Save)
+    assert p4.ed.saved is .None
+
+    // All phases zero.
+    let sh5 = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w5 = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p5 = BeProbe { ed: breath_editor_open(core.BreathingProgram { rounds: 5u64, variation: core.Variation {} }) }
+    be_pump(mut w5, mut p5, mut sh5)
+    assert be_node_text(w5, be_section_id("phases").child("error")) == ERROR_ALL_PHASES_ZERO
+    be_send(mut p5, BreathEditorMsg.Save)
+    assert p5.ed.saved is .None
+}
+
+test "shell_breath_editor: cancel confirms only when dirty and discards edits" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p = BeProbe {}
+    be_pump(mut w, mut p, mut sh)
+    // Clean draft: cancel exits without a confirm.
+    be_send(mut p, BreathEditorMsg.Cancel)
+    assert p.ed.cancelled
+    assert p.ed.confirm_discard == false
+    assert p.ed.saved is .None
+
+    // Dirty draft: cancel asks first, keep editing preserves the draft.
+    let p2 = BeProbe { ed: breath_editor_open(core.BreathingProgram { inhale_ms: 1000u64, exhale_ms: 1000u64, rounds: 5u64, variation: core.Variation {} }) }
+    be_pump(mut w, mut p2, mut sh)
+    be_send(mut p2, BreathEditorMsg.SetName { value: "Alterado" })
+    be_send(mut p2, BreathEditorMsg.SetPhase { phase: .Inhale, ms: 2500u64 })
+    assert breath_editor_dirty(p2.ed)
+    be_send(mut p2, BreathEditorMsg.Cancel)
+    assert p2.ed.confirm_discard
+    assert p2.ed.cancelled == false
+    be_pump(mut w, mut p2, mut sh)
+    let confirm_text = be_rendered_text(w)
+    assert std.text.contains(confirm_text, UNSAVED_CONFIRM)
+    assert std.text.contains(confirm_text, KEEP_EDITING)
+    assert std.text.contains(confirm_text, DISCARD)
+    assert p2.ed.draft.name == "Alterado"
+    assert p2.ed.draft.inhale_ms == 2500u64
+
+    be_send(mut p2, BreathEditorMsg.KeepEditing)
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.cancelled == false
+    assert p2.ed.draft.inhale_ms == 2500u64
+    be_pump(mut w, mut p2, mut sh)
+    assert std.text.contains(be_rendered_text(w), UNSAVED_CONFIRM) == false
+
+    // Confirming discards edits back to the original program and emits no save.
+    be_send(mut p2, BreathEditorMsg.Cancel)
+    assert p2.ed.confirm_discard
+    be_send(mut p2, BreathEditorMsg.ConfirmDiscard)
+    assert p2.ed.cancelled
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.saved is .None
+    assert p2.ed.draft.name == "Respiração"
+    assert p2.ed.draft.inhale_ms == 1000u64
+    assert breath_editor_dirty(p2.ed) == false
+    be_pump(mut w, mut p2, mut sh)
+    assert std.text.contains(be_rendered_text(w), UNSAVED_CONFIRM) == false
+}
+
+test "shell_breath_editor: header save and cancel buttons are wired with unsaved confirm" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<BreathEditorMsg>(512, 420.0, 900.0)
+    let p = BeProbe {}
+    be_pump(mut w, mut p, mut sh)
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Inhale, ms: 1000u64 })
+    be_send(mut p, BreathEditorMsg.SetPhase { phase: .Exhale, ms: 1000u64 })
+    be_pump(mut w, mut p, mut sh)
+    be_tap(mut w, mut p, mut sh, ui.key("root").child("header").child("actions").child("save"))
+    let saved = p.ed.saved ?? core.BreathingProgram {}
+    assert saved.inhale_ms == 1000u64
+    assert saved.exhale_ms == 1000u64
+
+    let p2 = BeProbe {}
+    be_pump(mut w, mut p2, mut sh)
+    be_send(mut p2, BreathEditorMsg.SetPhase { phase: .Inhale, ms: 1000u64 })
+    be_pump(mut w, mut p2, mut sh)
+    be_tap(mut w, mut p2, mut sh, ui.key("root").child("header").child("actions").child("cancel"))
+    assert p2.ed.confirm_discard
+    assert p2.ed.cancelled == false
+    assert std.text.contains(be_rendered_text(w), UNSAVED_CONFIRM)
+    be_tap(mut w, mut p2, mut sh, ui.key("root").child("confirm").child("buttons").child("keep_editing"))
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.cancelled == false
+    assert p2.ed.draft.inhale_ms == 1000u64
+    be_tap(mut w, mut p2, mut sh, ui.key("root").child("header").child("actions").child("cancel"))
+    assert p2.ed.confirm_discard
+    be_tap(mut w, mut p2, mut sh, ui.key("root").child("confirm").child("buttons").child("discard"))
+    assert p2.ed.cancelled
+    assert p2.ed.confirm_discard == false
+    assert p2.ed.draft.inhale_ms == 0u64
+    assert p2.ed.saved is .None
+}
+

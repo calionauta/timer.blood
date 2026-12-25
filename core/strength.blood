@@ -1,0 +1,133 @@
+namespace core
+
+/// Why a strength program was rejected before a session can start.
+@derive(Copy, Eq)
+pub enum StrengthError {
+    NoItems
+    SetsOutOfRange
+    DurationOutOfRange
+    TargetOutOfRange
+    PaceOutOfRange
+    RestOutOfRange
+}
+
+/// How one set is performed: a countdown or a target rep count with optional auto-pace.
+@derive(Copy, Eq, std.Json)
+pub enum SetSpec {
+    Time { duration_ms: u64 }
+    Reps { target: u64, pace_ms: Option<u64> }
+}
+
+/// One exercise entry in a strength program. No catalog, no weights.
+@derive(Eq, std.Json)
+pub struct Item {
+    pub name: Option<str> = .None
+    pub sets: u64 = 1
+    pub spec: SetSpec
+    pub rest_ms: u64 = 0
+    pub rest_after_item_ms: Option<u64> = .None
+}
+
+/// An ordered strength program: a list of items, expanded into session steps.
+@derive(Eq, std.Json)
+pub struct StrengthProgram {
+    pub id: str = ""
+    pub name: Option<str> = .None
+    pub items: Vec<Item> = []
+}
+
+/// One step of an expanded strength session, in play order.
+@derive(Copy, Eq)
+pub enum SessionStep {
+    Prepare
+    Work { item_index: u64, set_index: u64, spec: SetSpec }
+    Rest { duration_ms: u64 }
+    ItemRest { duration_ms: u64 }
+    Done
+}
+
+/// Rejects a program whose values fall outside the allowed ranges.
+pub fn validate_strength(p: StrengthProgram) fails { StrengthError } {
+    if p.items.is_empty() {
+        fail StrengthError.NoItems
+    }
+    for item in p.items {
+        if item.sets < 1 || item.sets > 99 {
+            fail StrengthError.SetsOutOfRange
+        }
+        match item.spec {
+            .Time { duration_ms } => {
+                if duration_ms < 1000 || duration_ms > 3_600_000 {
+                    fail StrengthError.DurationOutOfRange
+                }
+            },
+            .Reps { target, pace_ms } => {
+                if target < 1 || target > 999 {
+                    fail StrengthError.TargetOutOfRange
+                }
+                match pace_ms {
+                    .Some(pace) => {
+                        if pace < 500 || pace > 60_000 {
+                            fail StrengthError.PaceOutOfRange
+                        }
+                    },
+                    .None => {},
+                }
+            },
+        }
+        if item.rest_ms > 3_600_000 {
+            fail StrengthError.RestOutOfRange
+        }
+        match item.rest_after_item_ms {
+            .Some(rest) => {
+                if rest > 3_600_000 {
+                    fail StrengthError.RestOutOfRange
+                }
+            },
+            .None => {},
+        }
+    }
+}
+
+/// Label for an item: its name when set, otherwise a 1-based positional fallback.
+pub fn item_label(p: StrengthProgram, index: u64) -> str {
+    let item = p.items[index]
+    match item.name {
+        .Some(n) => {
+            if n.len() > 0 { n.clone() } else { "Item ${index + 1}" }
+        },
+        .None => "Item ${index + 1}",
+    }
+}
+
+/// Expands a validated program into ordered session steps.
+/// Zero rests are omitted, inter-item rests appear only between items, and
+/// nothing trails the last work step before Done.
+pub fn expand(p: StrengthProgram) -> Vec<SessionStep> {
+    let out: Vec<SessionStep> = []
+    out.push(.Prepare)
+    let count = p.items.len()
+    for i in 0..count {
+        let item = p.items[i]
+        let s: u64 = 0
+        while s < item.sets {
+            out.push(.Work { item_index: i, set_index: s, spec: item.spec })
+            if s + 1 < item.sets && item.rest_ms > 0 {
+                out.push(.Rest { duration_ms: item.rest_ms })
+            }
+            s += 1
+        }
+        if i + 1 < count {
+            match item.rest_after_item_ms {
+                .Some(rest) => {
+                    if rest > 0 {
+                        out.push(.ItemRest { duration_ms: rest })
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+    out.push(.Done)
+    out
+}

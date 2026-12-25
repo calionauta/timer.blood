@@ -1,0 +1,238 @@
+namespace core
+
+priv fn settings_error(text: str) -> Option<PersistError> {
+    match try decode_settings(text) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+priv fn snapshot_error(text: str) -> Option<PersistError> {
+    match try decode_snapshot(text) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+priv fn library_error(text: str) -> Option<PersistError> {
+    match try decode_library(text) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+
+priv fn must_settings(text: str) -> Settings {
+    match try decode_settings(text) {
+        .Ok(s) => s,
+        .Err(_) => {
+            assert false
+            Settings {}
+        },
+    }
+}
+
+priv fn must_snapshot(text: str) -> SessionSnapshot {
+    match try decode_snapshot(text) {
+        .Ok(s) => s,
+        .Err(_) => {
+            assert false
+            SessionSnapshot {}
+        },
+    }
+}
+
+priv fn must_library(text: str) -> LibraryLoad {
+    match try decode_library(text) {
+        .Ok(l) => l,
+        .Err(_) => {
+            assert false
+            LibraryLoad {}
+        },
+    }
+}
+
+priv fn codec_breath(id: str) -> BreathingProgram {
+    BreathingProgram {
+        id: id.clone()
+        name: "Calma"
+        inhale_ms: 4000
+        hold_full_ms: 2000
+        exhale_ms: 6000
+        hold_empty_ms: 1000
+        rounds: 8
+        prepare_ms: 3000
+        variation: Variation {
+            enabled: true
+            inhale: true
+            hold_full: false
+            exhale: true
+            hold_empty: false
+            amplitude_pct: 20
+        }
+        seed: 42
+    }
+}
+
+priv fn codec_strength(id: str) -> StrengthProgram {
+    StrengthProgram {
+        id: id.clone()
+        name: .Some("Força")
+        items: [
+            Item {
+                name: .Some("Prancha")
+                sets: 2
+                spec: .Time { duration_ms: 30_000 }
+                rest_ms: 15_000
+                rest_after_item_ms: .None
+            },
+            Item {
+                sets: 3
+                spec: .Reps { target: 10, pace_ms: .Some(2000) }
+                rest_ms: 0
+                rest_after_item_ms: .Some(30_000)
+            },
+        ]
+    }
+}
+
+test "persist_codec: round-trips library, settings and snapshot" {
+    let lib = Library {
+        breathing: [codec_breath("b1"), codec_breath("b2")],
+        strength: [codec_strength("s1")],
+    }
+    let loaded = must_library(encode_library(lib))
+    assert loaded.errors == []
+    assert loaded.library == lib
+
+    let settings = Settings {
+        sounds: SoundToggles {
+            phase: false
+            set: true
+            rest: false
+            countdown: true
+            complete: false
+            ambient: false
+        }
+        volume: 35
+        reduce_motion: true
+        prepare_ms: 1500
+        keep_awake: false
+        resume_prompt: false
+    }
+    assert must_settings(encode_settings(settings)) == settings
+
+    let snapshot = SessionSnapshot {
+        kind: .Strength
+        program_id: "s1"
+        step: 4
+        progress_ms: 250
+        saved_at_ms: 1_700_000_000_000
+    }
+    let encoded_snapshot = encode_snapshot(snapshot)
+    assert encoded_snapshot.contains("\"kind\":\"strength\"")
+    assert must_snapshot(encoded_snapshot) == snapshot
+    let breathing_snapshot = SessionSnapshot { kind: .Breathing }
+    assert encode_snapshot(breathing_snapshot).contains("\"kind\":\"breathing\"")
+}
+
+test "persist_codec: empty library encodes and decodes back equal" {
+    let empty = Library {}
+    let encoded = encode_library(empty)
+    assert encoded == "{\"schema_version\":1,\"breathing\":[],\"strength\":[]}"
+    let loaded = must_library(encoded)
+    assert loaded.errors == []
+    assert loaded.library == empty
+    assert loaded.library.breathing.len() == 0
+    assert loaded.library.strength.len() == 0
+}
+
+test "persist_codec: tolerant decode ignores unknown fields and defaults missing ones" {
+    let settings_text = r#"{"schema_version":1,"volume":40,"extra":[1,2],"sounds":{"set":false,"nope":true}}"#
+    let settings = must_settings(settings_text)
+    assert settings.volume == 40
+    assert settings.reduce_motion == false
+    assert settings.prepare_ms == 3000
+    assert settings.keep_awake == true
+    assert settings.resume_prompt == true
+    assert settings.sounds.phase == true
+    assert settings.sounds.set == false
+    assert settings.sounds.ambient == true
+
+    let snapshot_text = r#"{"schema_version":1,"program_id":"b1","unknown":"x"}"#
+    let snapshot = must_snapshot(snapshot_text)
+    assert snapshot.kind is .Breathing
+    assert snapshot.program_id == "b1"
+    assert snapshot.step == 0
+    assert snapshot.progress_ms == 0
+    assert snapshot.saved_at_ms == 0
+    let strength_snapshot = must_snapshot(r#"{"schema_version":1,"kind":"strength","step":2}"#)
+    assert strength_snapshot.kind is .Strength
+    assert strength_snapshot.step == 2
+
+    let library_text = r#"{"schema_version":1,"extra":true,"breathing":[{"inhale_ms":1000,"exhale_ms":1000,"unknown":"x"}],"strength":[]}"#
+    let loaded = must_library(library_text)
+    assert loaded.errors == []
+    assert loaded.library.breathing.len() == 1
+    assert loaded.library.breathing[0].name == "Respiração"
+    assert loaded.library.breathing[0].rounds == 1
+    assert loaded.library.breathing[0].inhale_ms == 1000
+    assert loaded.library.strength == []
+}
+
+test "persist_codec: malformed, empty, missing-version and future-version inputs return typed errors" {
+    assert settings_error("") is .Some(.Malformed)
+    assert settings_error("{") is .Some(.Malformed)
+    assert settings_error("not json") is .Some(.Malformed)
+    assert settings_error("[]") is .Some(.Malformed)
+    assert settings_error("{\"schema_version\":1,\"volume\":\"loud\"}") is .Some(.Malformed)
+    assert settings_error("{}") is .Some(.MissingVersion)
+    assert settings_error("{\"volume\":40}") is .Some(.MissingVersion)
+    assert settings_error("{\"schema_version\":2,\"volume\":40}") is .Some(.UnsupportedVersion)
+    assert settings_error("{\"schema_version\":0}") is .Some(.UnsupportedVersion)
+    assert settings_error("{\"schema_version\":\"1\"}") is .Some(.Malformed)
+
+    assert snapshot_error("") is .Some(.Malformed)
+    assert snapshot_error("{\"schema_version\":1,\"step\":\"x\"}") is .Some(.Malformed)
+    assert snapshot_error("{}") is .Some(.MissingVersion)
+    assert snapshot_error("{\"schema_version\":2,\"kind\":\"breathing\"}") is .Some(.UnsupportedVersion)
+
+    assert library_error("") is .Some(.Malformed)
+    assert library_error("{\"schema_version\":1,\"breathing\":{}}") is .Some(.Malformed)
+    assert library_error("{\"schema_version\":1,\"breathing\":[]") is .Some(.Malformed)
+    assert library_error("{}") is .Some(.MissingVersion)
+    assert library_error("{\"schema_version\":2,\"breathing\":[],\"strength\":[]}") is .Some(.UnsupportedVersion)
+    let partial = must_library(r#"{"schema_version":1,"breathing":[]}"#)
+    assert partial.errors == []
+    assert partial.library == Library {}
+}
+
+test "persist_codec: skips invalid programs and reports them while keeping valid ones" {
+    let valid_breath = std.json.encode(codec_breath("b1"))
+    let invalid_breath = std.json.encode(BreathingProgram {
+        id: "bad"
+        inhale_ms: 1000
+        exhale_ms: 1000
+        rounds: 0
+        variation: Variation {}
+    })
+    let unreadable_breath = r#"{"rounds":"many"}"#
+    let partial_breath = r#"{"inhale_ms":1000,"exhale_ms":1000}"#
+    let breath_open = r#"{"schema_version":1,"breathing":["#
+    let breath_text = "${breath_open}${valid_breath},${partial_breath},${invalid_breath},${unreadable_breath}]}"
+    let breath_load = must_library(breath_text)
+    assert breath_load.library.breathing.len() == 2
+    assert breath_load.library.breathing[0] == codec_breath("b1")
+    assert breath_load.library.breathing[1].name == "Respiração"
+    assert breath_load.errors == ["breathing[2]: invalid", "breathing[3]: unreadable"]
+
+    let valid_strength = std.json.encode(codec_strength("s1"))
+    let invalid_strength = std.json.encode(StrengthProgram { id: "bad", items: [] })
+    let unreadable_strength = r#"{"items":[{"sets":"two"}]}"#
+    let strength_open = r#"{"schema_version":1,"strength":["#
+    let strength_text = "${strength_open}${valid_strength},${invalid_strength},${unreadable_strength}]}"
+    let strength_load = must_library(strength_text)
+    assert strength_load.library.strength.len() == 1
+    assert strength_load.library.strength[0] == codec_strength("s1")
+    assert strength_load.errors == ["strength[1]: invalid", "strength[2]: unreadable"]
+}

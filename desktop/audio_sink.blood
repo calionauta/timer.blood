@@ -1,0 +1,294 @@
+/// macOS `platform.SoundSink` over AVAudioPlayer.
+///
+/// `platform.SoundSink` is pure, so the sink itself only enqueues coalesced `platform.SinkOp`s
+/// on a channel; a dedicated audio thread owns the AVAudioPlayer objects and builds the PCM16
+/// WAV buffers (`sound.render` / `sound.ambient_loop`). The `+1` Objective-C players live in
+/// hot-box slots on that thread. Every failure — missing class, failed `init`, failed thread
+/// spawn — degrades to a silent no-op: the app never crashes and simply plays nothing.
+namespace desktop
+
+/// Plain payload handed to the audio thread: the blocking command channel.
+struct FeederJob {
+    ch: std.sync.Channel<platform.SinkOp>
+}
+
+/// The `-1` player loop value for the ambient bed.
+const LOOPS_FOREVER: i64 = -1i64
+const LOOPS_ONCE: i64 = 0i64
+
+/// Audio thread entry: blocks on `job.ch`, applies each coalesced op to the players.
+fn audio_main(move job: FeederJob) -> u64 needs { Objc } {
+    let FeederJob { ch } = job
+    let ready = Objc.player_cls().raw != 0u64
+    let enabled = true
+    let cue_slot = 0u64
+    let ambient_slot = 0u64
+    let ambient_volume = 0u64
+    let running = true
+    while running {
+        match (try ch.recv()) {
+            .Ok(op) => {
+                let pool = Objc.autorelease_push()
+                match op {
+                    .SetEnabled { enabled: on } => {
+                        enabled = on
+                        if !on {
+                            MacAudio.slot_clear(mut cue_slot)
+                            MacAudio.slot_clear(mut ambient_slot)
+                            ambient_volume = 0u64
+                        }
+                    },
+                    .StopAmbient => {
+                        MacAudio.slot_clear(mut ambient_slot)
+                        ambient_volume = 0u64
+                    },
+                    .StartAmbient { volume } => {
+                        if ready && enabled && volume > 0u64 {
+                            if ambient_slot == 0u64 {
+                                let buffer = sound.ambient_loop()
+                                match MacAudio.make_player(buffer.samples.view_of(), volume, true) {
+                                    .Some(player) => { ambient_slot = MacAudio.slot_put(ambient_slot, move player) },
+                                    .None => {},
+                                }
+                            } else if ambient_volume != volume {
+                                let _ = std.hot.try_with_box_mut<ObjcRef, ()>(ambient_slot, |mut p: ObjcRef| {
+                                    Objc.player_set_volume(p, gain_f32(volume))
+                                })
+                            }
+                            ambient_volume = volume
+                            if ambient_slot != 0u64 {
+                                let _ = std.hot.try_with_box_mut<ObjcRef, ()>(ambient_slot, |mut p: ObjcRef| {
+                                    let _ = Objc.player_play(p)
+                                })
+                            }
+                        }
+                    },
+                    .PlayCue { kind, volume } => {
+                        if ready && enabled && volume > 0u64 {
+                            let buffer = sound.render(kind)
+                            match MacAudio.make_player(buffer.samples.view_of(), volume, false) {
+                                .Some(player) => { cue_slot = MacAudio.slot_put(cue_slot, move player) },
+                                .None => {},
+                            }
+                        }
+                    },
+                }
+                Objc.autorelease_pop(pool)
+            },
+            .Err(_) => { running = false },
+        }
+    }
+    MacAudio.slot_clear(mut cue_slot)
+    MacAudio.slot_clear(mut ambient_slot)
+    std.sync.Channel.release(move ch)
+    0u64
+}
+
+/// Boxed sink state: blocking command channel + audio thread handle + pure coalescing queue.
+struct MacSinkState {
+    ready: bool = false
+    volume: u64 = 100u64
+    tx: Option<std.sync.Sink<platform.SinkOp>> = .None
+    feeder: Option<std.sys.Thread<u64>> = .None
+    queue: platform.SoundFeeder
+}
+
+/// Copy handle to the boxed `MacSinkState`. `handle == 0` means audio is unavailable
+/// (silent no-op).
+@derive(Copy, Eq)
+pub struct MacSink {
+    pub handle: u64 = 0u64
+}
+
+/// Opens the sink and starts its audio thread. On non-macOS hosts, or when the thread or box
+/// cannot be created, the sink is the silent `.handle == 0` form.
+pub fn MacSink.open() -> MacSink needs { Objc, std.sys.Threads } {
+    if std.os.target_os() != 1u8 {
+        return MacSink {}
+    }
+    let ch = std.sync.Channel.new<platform.SinkOp>(0u64)
+    let tx = ch.sink()
+    let job = FeederJob { ch }
+    let spawned = provide { std.sys.Threads.Live } {
+        std.sys.Thread.spawn<FeederJob, u64>(job, std.sys.Thread.Options { name: .Some("timer-blood-audio") }, audio_main)
+    }
+    match spawned {
+        .Ok(thread) => {
+            let state = MacSinkState { ready: true, tx: .Some(tx), feeder: .Some(thread), queue: platform.SoundFeeder.new() }
+            match std.hot.try_box_new<MacSinkState>(move state) {
+                .Ok(handle) => MacSink { handle },
+                .Err(bad) => {
+                    MacSinkState.close(move bad)
+                    MacSink {}
+                },
+            }
+        },
+        .Err(e) => {
+            let failed_job = e.arg
+            std.sync.Channel.close(failed_job.ch)
+            std.sync.Channel.release(move failed_job.ch)
+            tx.close()
+            tx.release()
+            MacSink {}
+        },
+    }
+}
+
+/// Signals the audio thread to stop and joins it. Safe on the `.handle == 0` no-op sink.
+pub fn MacSink.close(move s: MacSink) {
+    if s.handle == 0u64 {
+        return
+    }
+    match std.hot.try_box_into_inner<MacSinkState>(s.handle) {
+        .Some(state) => MacSinkState.close(move state),
+        .None => {},
+    }
+}
+
+fn MacSinkState.close(move s: MacSinkState) {
+    let MacSinkState { ready, volume, tx, feeder, queue } = s
+    let _ = ready
+    let _ = volume
+    let _ = queue
+    match tx {
+        .Some(handle) => {
+            handle.close()
+            handle.release()
+        },
+        .None => {},
+    }
+    match feeder {
+        .Some(thread) => { let _ = std.sys.Thread.join(move thread) },
+        .None => {},
+    }
+}
+
+fn MacSinkState.flush_ops(mut st: MacSinkState) {
+    match st.tx {
+        .Some(tx) => {
+            let ops = st.queue.take_ops()
+            for op in ops {
+                match tx.try_send(op) {
+                    .Ok(_) => {},
+                    .Err(_) => {},
+                }
+            }
+        },
+        .None => {},
+    }
+}
+
+fn MacSinkState.play_cue(mut st: MacSinkState, kind: sound.CueKind, volume: u64) {
+    if !st.ready { return }
+    st.volume = clamp_volume(volume)
+    st.queue.submit_cue(kind, volume)
+    MacSinkState.flush_ops(mut st)
+}
+
+fn MacSinkState.start_ambient(mut st: MacSinkState, volume: u64) {
+    if !st.ready { return }
+    st.volume = clamp_volume(volume)
+    st.queue.start_ambient(volume)
+    MacSinkState.flush_ops(mut st)
+}
+
+fn MacSinkState.stop_ambient(mut st: MacSinkState) {
+    if !st.ready { return }
+    st.queue.stop_ambient()
+    MacSinkState.flush_ops(mut st)
+}
+
+fn MacSinkState.set_enabled(mut st: MacSinkState, enabled: bool) {
+    if !st.ready { return }
+    st.queue.set_enabled(enabled)
+    MacSinkState.flush_ops(mut st)
+}
+
+impl platform.SoundSink for MacSink {
+    fn play_cue(mut s: MacSink, kind: sound.CueKind, volume: u64) {
+        if s.handle == 0u64 { return }
+        let _ = std.hot.try_with_box_mut<MacSinkState, ()>(s.handle, |mut st: MacSinkState| {
+            MacSinkState.play_cue(mut st, kind, volume)
+        })
+    }
+    fn start_ambient(mut s: MacSink, volume: u64) {
+        if s.handle == 0u64 { return }
+        let _ = std.hot.try_with_box_mut<MacSinkState, ()>(s.handle, |mut st: MacSinkState| {
+            MacSinkState.start_ambient(mut st, volume)
+        })
+    }
+    fn stop_ambient(mut s: MacSink) {
+        if s.handle == 0u64 { return }
+        let _ = std.hot.try_with_box_mut<MacSinkState, ()>(s.handle, |mut st: MacSinkState| {
+            MacSinkState.stop_ambient(mut st)
+        })
+    }
+    fn set_enabled(mut s: MacSink, enabled: bool) {
+        if s.handle == 0u64 { return }
+        let _ = std.hot.try_with_box_mut<MacSinkState, ()>(s.handle, |mut st: MacSinkState| {
+            MacSinkState.set_enabled(mut st, enabled)
+        })
+    }
+}
+
+/// Builds a prepared, playing `AVAudioPlayer`; `.None` on any Objective-C failure.
+fn MacAudio.make_player(samples: [f32], volume: u64, looping: bool) -> Option<ObjcRef> needs { Objc } {
+    let wav = wav_pcm16(samples, volume)
+    if wav.len() == 0u64 { return .None }
+    let data_cls = Objc.nsdata_cls()
+    if data_cls.raw == 0u64 { return .None }
+    let data_alloc = Objc.nsdata_alloc(data_cls)
+    let bytes = wav.view_of()
+    let data = Objc.nsdata_init_bytes(data_alloc, bytes, wav.len())
+    ObjcRef.drop(move data_alloc)
+    if data.is_null() {
+        ObjcRef.drop(move data)
+        return .None
+    }
+    let player_cls = Objc.player_cls()
+    if player_cls.raw == 0u64 {
+        ObjcRef.release(move data)
+        return .None
+    }
+    let player_alloc = Objc.player_alloc(player_cls)
+    let err: Option<std.ffi.Ptr<u8>> = .None
+    let player = Objc.player_init_data(player_alloc, data, err)
+    ObjcRef.drop(move player_alloc)
+    ObjcRef.release(move data)
+    if player.is_null() {
+        ObjcRef.drop(move player)
+        return .None
+    }
+    Objc.player_set_loops(player, if looping { LOOPS_FOREVER } else { LOOPS_ONCE })
+    Objc.player_set_volume(player, gain_f32(volume))
+    let _ = Objc.player_prepare(player)
+    let _ = Objc.player_play(player)
+    .Some(player)
+}
+
+/// Objective-C player slot helpers: each slot is a hot-box handle of a linear `ObjcRef`, or `0`.
+fn MacAudio.slot_put(slot: u64, move player: ObjcRef) -> u64 needs { Objc } {
+    let old = slot
+    MacAudio.slot_clear(mut old)
+    match std.hot.try_box_new<ObjcRef>(move player) {
+        .Ok(handle) => handle,
+        .Err(bad) => {
+            ObjcRef.release(move bad)
+            0u64
+        },
+    }
+}
+
+/// Stops and releases the player in `slot` (if any); zeroes the caller's slot variable.
+fn MacAudio.slot_clear(mut slot: u64) needs { Objc } {
+    if slot != 0u64 {
+        match std.hot.try_box_into_inner<ObjcRef>(slot) {
+            .Some(player) => {
+                Objc.player_stop(player)
+                ObjcRef.release(move player)
+            },
+            .None => {},
+        }
+        slot = 0u64
+    }
+}

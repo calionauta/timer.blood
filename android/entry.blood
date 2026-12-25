@@ -1,0 +1,224 @@
+/// Android NativeActivity entry implementing the AndroidApp.h ABI over the full shell app.
+namespace android
+
+extern service AppJni {
+    fn env() -> u64 = "timer_blood_android_env";
+    fn vm() -> u64 = "timer_blood_android_vm";
+}
+
+priv const ANDROID_DATA_DIR: str = "/data/data/app.calionauta.timerblood/files"
+
+/// Discard proxy to the linear AudioTrack sink stored in its own hot box.
+@derive(Copy, Eq)
+struct SinkHandle {
+    handle: u64
+}
+
+impl platform.SoundSink for SinkHandle {
+    fn play_cue(mut s: SinkHandle, kind: sound.CueKind, volume: u64) {
+        let _ = std.hot.try_with_box_mut<AndroidSink, ()>(s.handle, |mut real: AndroidSink| {
+            AndroidSink.play_cue(mut real, kind, volume)
+        })
+    }
+    fn start_ambient(mut s: SinkHandle, volume: u64) {
+        let _ = std.hot.try_with_box_mut<AndroidSink, ()>(s.handle, |mut real: AndroidSink| {
+            AndroidSink.start_ambient(mut real, volume)
+        })
+    }
+    fn stop_ambient(mut s: SinkHandle) {
+        let _ = std.hot.try_with_box_mut<AndroidSink, ()>(s.handle, |mut real: AndroidSink| {
+            AndroidSink.stop_ambient(mut real)
+        })
+    }
+    fn set_enabled(mut s: SinkHandle, enabled: bool) {
+        let _ = std.hot.try_with_box_mut<AndroidSink, ()>(s.handle, |mut real: AndroidSink| {
+            AndroidSink.set_enabled(mut real, enabled)
+        })
+    }
+}
+
+struct TimerApp {
+    app: shell.AppState
+    sink: SinkHandle
+    edges: ui.android.Insets = ui.android.Insets.zero()
+}
+
+struct AndroidRuntime {
+    surface: ui.android.Surface<shell.AppMsg>
+    model: TimerApp
+}
+
+priv fn android_on(
+    mut s: TimerApp,
+    move msg: shell.AppMsg,
+    move cmds: ui.Cmds<shell.AppMsg>,
+) -> ui.Cmds<shell.AppMsg> needs { std.sys.Fs, std.sys.Clock } {
+    shell.app_update(mut s.app, mut s.sink, move msg, move cmds)
+}
+
+priv fn android_draw(s: TimerApp, mut v: ui.View<shell.AppMsg>) {
+    let can_close = !(s.app.route is shell.AppRoute.Home)
+    let pad: ui.Insets = if s.edges == ui.android.Insets.zero() {
+        ui.Insets.unset()
+    } else {
+        ui.Insets { left: s.edges.left, top: s.edges.top, right: s.edges.right, bottom: s.edges.bottom }
+    }
+    v.col("android_safe", ui.Box { w: .Fill, h: .Fill, pad }, |mut v| {
+        if can_close {
+            v.key(.Escape, ui.Mods {}, shell.AppMsg.Back)
+        }
+        shell.app_view(s.app, mut v)
+    })
+}
+
+priv fn apply_saved(mut model: TimerApp, saved: [u8]) needs { std.sys.Fs, std.sys.Clock } {
+    if saved.len == 0u64 { return }
+    let text = std.text.from_utf8_slice(saved) ?? ""
+    match try core.decode_snapshot(text) {
+        .Ok(snap) => {
+            model.app.resume_pending = snap
+            model.app.has_resume = true
+            let _ = android_on(mut model, shell.AppMsg.ResumeAccept, ui.Cmds.new<shell.AppMsg>())
+        },
+        .Err(_) => {},
+    }
+}
+
+priv fn event_into(
+    mut rt: AndroidRuntime,
+    handle: u64,
+    kind: u32,
+    mods: u32,
+    a: i32,
+    b: i32,
+    now_ns: u64,
+    reduce_motion: bool,
+    text: [u8],
+) -> u32 needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
+    let _ = reduce_motion
+    if kind == ui.android.EV_EDGES {
+        match ui.android.Edges.decode(text) {
+            .Some(edges) => {
+                let combined = edges.combined()
+                if combined != rt.model.edges {
+                    rt.model.edges = combined
+                    rt.surface.inner.window.invalidate()
+                }
+                let _ = rt.surface.set_insets(combined)
+            },
+            .None => {},
+        }
+        return ui.android.Surface.requests(rt.surface, 0u32, rt.model.app.has_saved_snapshot)
+    }
+    let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+    ui.android.route_with(mut rt.surface.inner.window, mut rt.model, ev, android_draw, android_on)
+    if kind == ui.engine.EV_BLUR {
+        ui.dispatch_with(mut rt.surface.inner.window, mut rt.model, shell.AppMsg.Suspend, android_draw, android_on)
+    } else if kind == ui.engine.EV_FOCUS {
+        ui.dispatch_with(mut rt.surface.inner.window, mut rt.model, shell.AppMsg.Wake, android_draw, android_on)
+    }
+    if kind == ui.engine.EV_TICK {
+        ui.android.Surface.frame_with(mut rt.surface, rt.model, handle, android_draw)
+    }
+    ui.android.Surface.requests(rt.surface, 0u32, rt.model.app.has_saved_snapshot)
+}
+
+@export("blood_android_open")
+pub fn android_open(saved: [u8]) -> u64 {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    let store = platform.Store.new(ANDROID_DATA_DIR)
+    let app = provide { std.sys.SystemFs, std.sys.Clock.Live } { shell.app_start(store) }
+    let env = provide { AppJni } { AppJni.env() }
+    let vm = provide { AppJni } { AppJni.vm() }
+    let sink = provide { std.Unsafe } {
+        provide { JniCall } {
+            provide { std.sys.Threads.Live } {
+                AndroidSink.open(env, vm)
+            }
+        }
+    }
+    let sink_handle = match std.hot.try_box_new<AndroidSink>(move sink) {
+        .Ok(h) => h,
+        .Err(bad) => {
+            provide { std.Unsafe } {
+                provide { JniCall } {
+                    AndroidSink.close(move bad)
+                }
+            }
+            return 0u64
+        },
+    }
+    let model = TimerApp { app, sink: SinkHandle { handle: sink_handle } }
+    apply_saved(mut model, saved)
+    let surface = ui.android.Surface.new<shell.AppMsg>(1024u64, ui.tokens.Theme.Dark)
+    let rt = AndroidRuntime { surface, model }
+    match std.hot.try_box_new<AndroidRuntime>(move rt) {
+        .Ok(handle) => handle,
+        .Err(_) => 0u64,
+    }
+    }
+}
+
+@export("blood_android_close")
+pub fn android_close(handle: u64) -> bool {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    match std.hot.try_box_into_inner<AndroidRuntime>(handle) {
+        .Some(rt) => {
+            let _ = android_on(mut rt.model, shell.AppMsg.Suspend, ui.Cmds.new<shell.AppMsg>())
+            match std.hot.try_box_into_inner<AndroidSink>(rt.model.sink.handle) {
+                .Some(sink) => {
+                    provide { std.Unsafe } {
+                        provide { JniCall } {
+                            AndroidSink.close(move sink)
+                        }
+                    }
+                },
+                .None => {},
+            }
+            true
+        },
+        .None => false,
+    }
+    }
+}
+
+@export("blood_android_event")
+pub fn android_event(
+    handle: u64,
+    kind: u32,
+    mods: u32,
+    a: i32,
+    b: i32,
+    now_ns: u64,
+    reduce_motion: bool,
+    text: [u8],
+) -> u32 {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { ui.WindowHost } {
+        match std.hot.try_with_box_mut<AndroidRuntime, u32>(handle, |mut rt: AndroidRuntime| -> u32 {
+            event_into(mut rt, handle, kind, mods, a, b, now_ns, reduce_motion, text)
+        }) {
+            .Some(v) => v,
+            .None => 0u32,
+        }
+    }
+    }
+}
+
+@export("blood_android_snapshot")
+pub fn android_snapshot(handle: u64, mut out: [u8]) -> u64 {
+    let text = match std.hot.try_with_box_mut<AndroidRuntime, str>(handle, |mut rt: AndroidRuntime| -> str {
+        if rt.model.app.has_saved_snapshot { core.encode_snapshot(rt.model.app.saved_snapshot) } else { "" }
+    }) {
+        .Some(v) => v,
+        .None => return 0u64,
+    }
+    let bytes: [u8] = text
+    let n = bytes.len()
+    if n > 0u64 && n <= out.len {
+        for i in 0..n {
+            out[i] = bytes[i]
+        }
+    }
+    n
+}

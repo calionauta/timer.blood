@@ -1,0 +1,44 @@
+/// Calm dark palette. Every text/background pair is tested >= 4.5:1 in `shell_theme` tests.
+namespace shell
+
+pub const RGB_BG: u32 = 0x0d1215u32
+pub const RGB_SURFACE: u32 = 0x141c20u32
+pub const RGB_SURFACE_ALT: u32 = 0x1b2529u32
+pub const RGB_BORDER: u32 = 0x2b3a40u32
+pub const RGB_TRACK_OFF: u32 = 0x33454cu32
+pub const RGB_TEXT: u32 = 0xe8f0f2u32
+pub const RGB_MUTED: u32 = 0xa9bec4u32
+pub const RGB_ACCENT: u32 = 0x7fd1c1u32
+pub const RGB_ON_ACCENT: u32 = 0x06211cu32
+pub const RGB_DANGER: u32 = 0xf2a6a0u32
+pub const RGB_FOCUS: u32 = 0x9be3d4u32
+
+pub struct Palette {
+    pub bg: ui.Color
+    pub surface: ui.Color
+    pub surface_alt: ui.Color
+    pub border: ui.Color
+    pub track_off: ui.Color
+    pub text: ui.Color
+    pub muted: ui.Color
+    pub accent: ui.Color
+    pub on_accent: ui.Color
+    pub danger: ui.Color
+    pub focus: ui.Color
+}
+
+pub fn palette() -> Palette {
+    Palette {
+        bg: ui.Color.from_rgb(RGB_BG, 1.0)
+        surface: ui.Color.from_rgb(RGB_SURFACE, 1.0)
+        surface_alt: ui.Color.from_rgb(RGB_SURFACE_ALT, 1.0)
+        border: ui.Color.from_rgb(RGB_BORDER, 1.0)
+        track_off: ui.Color.from_rgb(RGB_TRACK_OFF, 1.0)
+        text: ui.Color.from_rgb(RGB_TEXT, 1.0)
+        muted: ui.Color.from_rgb(RGB_MUTED, 1.0)
+        accent: ui.Color.from_rgb(RGB_ACCENT, 1.0)
+        on_accent: ui.Color.from_rgb(RGB_ON_ACCENT, 1.0)
+        danger: ui.Color.from_rgb(RGB_DANGER, 1.0)
+        focus: ui.Color.from_rgb(RGB_FOCUS, 1.0)
+    }
+}

@@ -1,0 +1,172 @@
+/// Reusable shell controls: every interactive target is at least 44 pt in both axes.
+namespace shell
+
+pub const TOUCH_MIN: f32 = 44.0
+pub const CONTROL_H: f32 = 48.0
+pub const CONTROL_RADIUS: f32 = 12.0
+pub const CONTROL_GAP: f32 = 8.0
+
+priv fn button_face(pt: f32) -> ui.Font {
+    ui.Font.aligned(pt, ui.FACE_SEMIBOLD, .Center)
+}
+
+/// Primary call to action: accent fill with dark ink.
+pub fn primary_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: Palette, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: button_face(BUTTON_PT)
+        bg: .Some(p.accent)
+        hover_bg: .Some(ui.Color.mix_srgb(p.accent, p.on_accent, 0.12))
+        pressed_bg: .Some(ui.Color.mix_srgb(p.accent, p.on_accent, 0.22))
+        color: .Some(p.on_accent)
+        radius: CONTROL_RADIUS
+        pad: ui.Insets.xy(24.0, 12.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: CONTROL_H }, st, move msg)
+}
+
+/// Secondary action: calm surface with border and text ink.
+pub fn secondary_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: Palette, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: button_face(BUTTON_PT)
+        bg: .Some(p.surface)
+        hover_bg: .Some(p.surface_alt)
+        pressed_bg: .Some(ui.Color.mix_srgb(p.surface_alt, p.text, 0.10))
+        color: .Some(p.text)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: CONTROL_RADIUS
+        pad: ui.Insets.xy(24.0, 12.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: CONTROL_H }, st, move msg)
+}
+
+priv fn step_button_box<Msg>(mut v: ui.View<Msg>, key: str, label: str, p: Palette, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(22.0, ui.FACE_MEDIUM, .Center)
+        bg: .Some(p.surface)
+        hover_bg: .Some(p.surface_alt)
+        pressed_bg: .Some(ui.Color.mix_srgb(p.surface_alt, p.text, 0.10))
+        color: .Some(p.text)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: CONTROL_RADIUS
+        pad: ui.Insets.all(0.0)
+        focus_for: id
+    })
+    v.button_box(key, label, .Fixed { pt: CONTROL_H }, .Fixed { pt: CONTROL_H }, st, move msg)
+}
+
+/// Labelled − value + control; both step buttons are 48x48 pt.
+pub fn stepper<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    value: str,
+    p: Palette,
+    move dec: Msg,
+    move inc: Msg,
+) {
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+        let label_st = v.style(ui.Style { font: label_font(), color: .Some(p.muted) })
+        v.text("label", label, label_st)
+        v.row("row", ui.Box { w: .Fill, h: .Fixed { pt: CONTROL_H }, gap: 12.0, align: .Center }) { mut v =>
+            step_button_box(mut v, "dec", "−", p, move dec)
+            let value_st = v.style(ui.Style { font: timer_font(TIMER_SMALL_PT), color: .Some(p.text) })
+            v.text_box("value", value, .Fill, .Hug, value_st)
+            step_button_box(mut v, "inc", "+", p, move inc)
+        }
+    }
+}
+
+/// Accessible on/off switch with a 48 pt row target.
+pub fn toggle<Msg>(mut v: ui.View<Msg>, key: str, label: str, checked: bool, p: Palette, move msg: Msg) {
+    let action_id = v.scope_id().child(key).child("action")
+    let action_st = v.style(ui.Style {
+        font: ui.Font.aligned(BODY_PT, ui.FACE_MEDIUM, .Left)
+        color: .Some(p.text)
+        bg: .Some(if checked { p.surface_alt } else { p.surface })
+        border_w: 1.0
+        border: .Some(if checked { p.accent.with_alpha(0.55) } else { p.border })
+        radius: CONTROL_RADIUS
+        pad: ui.Insets { left: 16.0, top: 12.0, right: 84.0, bottom: 12.0 }
+        focus_for: action_id
+    })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: CONTROL_H }, min_w: TOUCH_MIN }) { mut v =>
+        v.button_box("action", label, .Fill, .Fill, action_st, move msg)
+        v.describe_switch(checked)
+        let overlay_st = v.style(ui.Style { pad: ui.Insets { left: 0.0, top: 0.0, right: 16.0, bottom: 0.0 } })
+        v.row("overlay", ui.Box { h: .Fill, align: .Center, style: overlay_st }) { mut v =>
+            v.decorative()
+            v.spacer("lead", .Fill, .Fill)
+            let track_st = v.style(ui.Style {
+                corners: .Capsule
+                bg: .Some(if checked { p.accent } else { p.track_off })
+                pad: ui.Insets {
+                    left: if checked { 28.0 } else { 2.0 }
+                    top: 3.0
+                    right: if checked { 2.0 } else { 28.0 }
+                    bottom: 3.0
+                }
+            })
+            v.col("track", ui.Box { w: .Fixed { pt: 52.0 }, h: .Fixed { pt: 28.0 }, style: track_st }) { mut v =>
+                let thumb_st = v.style(ui.Style { corners: .Circle, bg: .Some(p.text) })
+                v.col("thumb", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, style: thumb_st }) { mut _v => () }
+            }
+        }
+    }
+}
+
+/// Segmented single-choice control; each option fills an equal slice of a >= 44 pt tall row.
+pub fn segmented<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    labels: [str],
+    selected: u64,
+    p: Palette,
+    pick: |u64| -> Msg,
+) {
+    let n = labels.len()
+    if n == 0 { return }
+    let min_w = TOUCH_MIN * n.to_f32()
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: CONTROL_H }, min_w, gap: 4.0, align: .Center }) { mut v =>
+        for i in 0..n {
+            v.row_ix(i, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                let on = i == selected
+                let id = v.scope_id().child("option")
+                let st = v.style(ui.Style {
+                    font: ui.Font.aligned(BODY_PT, ui.FACE_MEDIUM, .Center)
+                    bg: .Some(if on { p.accent } else { p.surface })
+                    hover_bg: .Some(if on { p.accent } else { p.surface_alt })
+                    pressed_bg: .Some(if on { ui.Color.mix_srgb(p.accent, p.on_accent, 0.12) } else { ui.Color.mix_srgb(p.surface_alt, p.text, 0.10) })
+                    color: .Some(if on { p.on_accent } else { p.text })
+                    border_w: if on { 0.0 } else { 1.0 }
+                    border: if on { .None } else { .Some(p.border) }
+                    radius: CONTROL_RADIUS
+                    pad: ui.Insets.xy(8.0, 12.0)
+                    focus_for: id
+                })
+                v.button_box("option", labels[i], .Fill, .Fill, st, pick(i))
+                v.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+            }
+        }
+    }
+}
+
+/// Raised surface card with a 44 pt minimum height.
+pub fn card<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, body: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style {
+        bg: .Some(p.surface)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: 16.0
+        pad: ui.Insets.all(16.0)
+    })
+    v.col(key, ui.Box { w: .Fill, h: .Hug, min_h: TOUCH_MIN, gap: 12.0, style: st }) { mut v =>
+        body(mut v)
+    }
+}

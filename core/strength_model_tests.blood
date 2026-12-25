@@ -1,0 +1,179 @@
+namespace core
+
+priv fn sm_err_of(p: StrengthProgram) -> Option<StrengthError> {
+    match try validate_strength(p) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+priv fn sm_time_item() -> Item {
+    Item { spec: .Time { duration_ms: 30_000 } }
+}
+
+priv fn sm_reps_item() -> Item {
+    Item { spec: .Reps { target: 10, pace_ms: .Some(2000) } }
+}
+
+test "strength_model: mixed expansion order and counts" {
+    let p = StrengthProgram {
+        items: [
+            Item {
+                name: .Some("Agachamento")
+                sets: 2
+                spec: .Time { duration_ms: 30_000 }
+                rest_ms: 15_000
+                rest_after_item_ms: .Some(30_000)
+            },
+            Item {
+                sets: 2
+                spec: .Reps { target: 10, pace_ms: .Some(2000) }
+                rest_ms: 0
+                rest_after_item_ms: .Some(10_000)
+            },
+            Item {
+                name: .Some("Prancha")
+                sets: 1
+                spec: .Time { duration_ms: 1000 }
+                rest_ms: 5000
+                rest_after_item_ms: .Some(9000)
+            },
+        ]
+    }
+    assert sm_err_of(p) is .None
+    let steps = expand(p)
+    let t = SetSpec.Time { duration_ms: 30_000 }
+    let reps = SetSpec.Reps { target: 10, pace_ms: .Some(2000) }
+    let t2 = SetSpec.Time { duration_ms: 1000 }
+    assert steps == [
+        SessionStep.Prepare,
+        SessionStep.Work { item_index: 0, set_index: 0, spec: t },
+        SessionStep.Rest { duration_ms: 15_000 },
+        SessionStep.Work { item_index: 0, set_index: 1, spec: t },
+        SessionStep.ItemRest { duration_ms: 30_000 },
+        SessionStep.Work { item_index: 1, set_index: 0, spec: reps },
+        SessionStep.Work { item_index: 1, set_index: 1, spec: reps },
+        SessionStep.ItemRest { duration_ms: 10_000 },
+        SessionStep.Work { item_index: 2, set_index: 0, spec: t2 },
+        SessionStep.Done,
+    ]
+    assert steps.len() == 10
+    assert steps[0] is .Prepare
+    assert steps[steps.len() - 1] is .Done
+}
+
+test "strength_model: zero rests are omitted and last item has no trailing rest" {
+    let p = StrengthProgram {
+        items: [
+            Item {
+                sets: 3
+                spec: .Time { duration_ms: 5000 }
+                rest_ms: 0
+                rest_after_item_ms: .Some(0)
+            },
+            Item {
+                sets: 2
+                spec: .Reps { target: 5, pace_ms: .None }
+                rest_ms: 0
+                rest_after_item_ms: .None
+            },
+        ]
+    }
+    let steps = expand(p)
+    for step in steps {
+        assert !(step is .Rest { .. })
+        assert !(step is .ItemRest { .. })
+    }
+    assert steps.len() == 1 + 3 + 2 + 1
+    assert steps[0] is .Prepare
+    assert steps[6] is .Done
+
+    let single = StrengthProgram {
+        items: [
+            Item {
+                sets: 2
+                spec: .Time { duration_ms: 5000 }
+                rest_ms: 5000
+                rest_after_item_ms: .Some(7000)
+            },
+        ]
+    }
+    let s = expand(single)
+    assert s == [
+        SessionStep.Prepare,
+        SessionStep.Work { item_index: 0, set_index: 0, spec: .Time { duration_ms: 5000 } },
+        SessionStep.Rest { duration_ms: 5000 },
+        SessionStep.Work { item_index: 0, set_index: 1, spec: .Time { duration_ms: 5000 } },
+        SessionStep.Done,
+    ]
+}
+
+test "strength_model: unnamed items get positional fallback labels" {
+    let p = StrengthProgram {
+        items: [
+            Item { name: .Some("Agachamento"), spec: .Time { duration_ms: 1000 } },
+            Item { name: .None, spec: .Time { duration_ms: 1000 } },
+            Item { name: .Some(""), spec: .Time { duration_ms: 1000 } },
+        ]
+    }
+    assert item_label(p, 0) == "Agachamento"
+    assert item_label(p, 1) == "Item 2"
+    assert item_label(p, 2) == "Item 3"
+}
+
+test "strength_model: validates every program and item rule" {
+    assert sm_err_of(StrengthProgram { items: [] }) is .Some(.NoItems)
+
+    let bad_sets_zero = StrengthProgram { items: [Item { sets: 0, spec: .Time { duration_ms: 1000 } }] }
+    assert sm_err_of(bad_sets_zero) is .Some(.SetsOutOfRange)
+    let bad_sets_high = StrengthProgram { items: [Item { sets: 100, spec: .Time { duration_ms: 1000 } }] }
+    assert sm_err_of(bad_sets_high) is .Some(.SetsOutOfRange)
+    assert sm_err_of(StrengthProgram { items: [Item { sets: 1, spec: .Time { duration_ms: 1000 } }] }) is .None
+    assert sm_err_of(StrengthProgram { items: [Item { sets: 99, spec: .Time { duration_ms: 1000 } }] }) is .None
+
+    let short = StrengthProgram { items: [Item { spec: .Time { duration_ms: 999 } }] }
+    assert sm_err_of(short) is .Some(.DurationOutOfRange)
+    let long = StrengthProgram { items: [Item { spec: .Time { duration_ms: 3_600_001 } }] }
+    assert sm_err_of(long) is .Some(.DurationOutOfRange)
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Time { duration_ms: 1000 } }] }) is .None
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Time { duration_ms: 3_600_000 } }] }) is .None
+
+    let target_zero = StrengthProgram { items: [Item { spec: .Reps { target: 0, pace_ms: .None } }] }
+    assert sm_err_of(target_zero) is .Some(.TargetOutOfRange)
+    let target_high = StrengthProgram { items: [Item { spec: .Reps { target: 1000, pace_ms: .None } }] }
+    assert sm_err_of(target_high) is .Some(.TargetOutOfRange)
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Reps { target: 1, pace_ms: .None } }] }) is .None
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Reps { target: 999, pace_ms: .None } }] }) is .None
+
+    let pace_fast = StrengthProgram { items: [Item { spec: .Reps { target: 5, pace_ms: .Some(499) } }] }
+    assert sm_err_of(pace_fast) is .Some(.PaceOutOfRange)
+    let pace_slow = StrengthProgram { items: [Item { spec: .Reps { target: 5, pace_ms: .Some(60_001) } }] }
+    assert sm_err_of(pace_slow) is .Some(.PaceOutOfRange)
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Reps { target: 5, pace_ms: .Some(500) } }] }) is .None
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Reps { target: 5, pace_ms: .Some(60_000) } }] }) is .None
+
+    let rest_high = StrengthProgram { items: [Item { spec: .Time { duration_ms: 1000 }, rest_ms: 3_600_001 }] }
+    assert sm_err_of(rest_high) is .Some(.RestOutOfRange)
+    let after_high = StrengthProgram {
+        items: [Item { spec: .Time { duration_ms: 1000 }, rest_after_item_ms: .Some(3_600_001) }]
+    }
+    assert sm_err_of(after_high) is .Some(.RestOutOfRange)
+    assert sm_err_of(StrengthProgram { items: [Item { spec: .Time { duration_ms: 1000 }, rest_ms: 3_600_000 }] }) is .None
+
+    let mixed_valid = StrengthProgram { items: [sm_time_item(), sm_reps_item()] }
+    assert sm_err_of(mixed_valid) is .None
+}
+
+test "strength_model: SetSpec equality" {
+    let t1 = SetSpec.Time { duration_ms: 5000 }
+    let t2 = SetSpec.Time { duration_ms: 5000 }
+    let t3 = SetSpec.Time { duration_ms: 6000 }
+    let r1 = SetSpec.Reps { target: 10, pace_ms: .Some(2000) }
+    let r2 = SetSpec.Reps { target: 10, pace_ms: .Some(2000) }
+    let r3 = SetSpec.Reps { target: 10, pace_ms: .None }
+    assert t1 == t2
+    assert t1 != t3
+    assert r1 == r2
+    assert r1 != r3
+    assert !(t1 == r1)
+}

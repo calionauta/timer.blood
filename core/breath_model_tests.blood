@@ -1,0 +1,123 @@
+namespace core
+
+priv fn err_of(p: BreathingProgram) -> Option<BreathError> {
+    match try validate(p) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+priv fn base_program() -> BreathingProgram {
+    BreathingProgram {
+        inhale_ms: 4000
+        hold_full_ms: 2000
+        exhale_ms: 6000
+        hold_empty_ms: 1000
+        rounds: 8
+        variation: Variation { enabled: false, amplitude_pct: 20 }
+    }
+}
+
+test "breath_model: validates rounds range" {
+    assert err_of(BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, rounds: 0, variation: Variation {} }) is .Some(.RoundsOutOfRange)
+    assert err_of(BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, rounds: 1000, variation: Variation {} }) is .Some(.RoundsOutOfRange)
+    assert err_of(BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, rounds: 1, variation: Variation {} }) is .None
+    assert err_of(BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, rounds: 999, variation: Variation {} }) is .None
+}
+
+test "breath_model: validates phase durations and all-zero program" {
+    assert err_of(BreathingProgram { variation: Variation {} }) is .Some(.AllPhasesZero)
+    assert err_of(BreathingProgram { inhale_ms: 499, exhale_ms: 1000, variation: Variation {} }) is .Some(.InhaleTooShort)
+    assert err_of(BreathingProgram { inhale_ms: 1000, exhale_ms: 499, variation: Variation {} }) is .Some(.ExhaleTooShort)
+    assert err_of(BreathingProgram { inhale_ms: 500, exhale_ms: 500, variation: Variation {} }) is .None
+    assert err_of(BreathingProgram { inhale_ms: 1000, hold_full_ms: 0, exhale_ms: 1000, hold_empty_ms: 0, variation: Variation {} }) is .None
+}
+
+test "breath_model: validates amplitude and defaults optional name" {
+    let bad = BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, variation: Variation { amplitude_pct: 51 } }
+    assert err_of(bad) is .Some(.AmplitudeOutOfRange)
+    let zero = BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, variation: Variation { amplitude_pct: 0 } }
+    let fifty = BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, variation: Variation { amplitude_pct: 50 } }
+    assert err_of(zero) is .None
+    assert err_of(fifty) is .None
+    assert zero.name == "Respiração"
+    let named = BreathingProgram { name: "Calma", inhale_ms: 1000, exhale_ms: 1000, variation: Variation {} }
+    assert named.name == "Calma"
+}
+
+test "breath_model: round 1 is base and disabled or zero-amplitude variation is untouched" {
+    let p = base_program()
+    assert round_plan(p, 0, 42) == [4000, 2000, 6000, 1000]
+    assert round_plan(p, 1, 42) == [4000, 2000, 6000, 1000]
+    assert round_plan(p, 5, 99) == [4000, 2000, 6000, 1000]
+    let zero_amp = BreathingProgram {
+        variation: Variation { enabled: true, amplitude_pct: 0 }
+        ..p
+    }
+    assert round_plan(zero_amp, 3, 7) == [4000, 2000, 6000, 1000]
+}
+
+test "breath_model: seeded variation is deterministic and differs across rounds and seeds" {
+    let p = BreathingProgram {
+        variation: Variation { enabled: true, amplitude_pct: 20 }
+        ..base_program()
+    }
+    let a = round_plan(p, 1, 12345)
+    let b = round_plan(p, 1, 12345)
+    assert a == b
+    let differs_round = false
+    let differs_seed = false
+    let i: u64 = 1
+    while i <= 40 {
+        let r = round_plan(p, i, 12345)
+        if r != a { differs_round = true }
+        if round_plan(p, i, 99999) != r { differs_seed = true }
+        i += 1
+    }
+    assert differs_round
+    assert differs_seed
+    assert a != [4000, 2000, 6000, 1000]
+}
+
+test "breath_model: variation only touches enabled phases" {
+    let p = BreathingProgram {
+        variation: Variation { enabled: true, inhale: true, hold_full: false, exhale: false, hold_empty: false, amplitude_pct: 50 }
+        ..base_program()
+    }
+    let inhale_changed = false
+    let i: u64 = 1
+    while i <= 60 {
+        let r = round_plan(p, i, 777)
+        assert r[1] == 2000
+        assert r[2] == 6000
+        assert r[3] == 1000
+        if r[0] != 4000 { inhale_changed = true }
+        i += 1
+    }
+    assert inhale_changed
+}
+
+test "breath_model: 0 holds stay 0 and inhale/exhale clamp at 500 ms at 50%" {
+    let p = BreathingProgram {
+        inhale_ms: 500
+        hold_full_ms: 0
+        exhale_ms: 500
+        hold_empty_ms: 0
+        rounds: 999
+        variation: Variation { enabled: true, amplitude_pct: 50 }
+    }
+    assert err_of(p) is .None
+    assert round_plan(p, 0, 5) == [500, 0, 500, 0]
+    let grew = false
+    let i: u64 = 1
+    while i <= 60 {
+        let r = round_plan(p, i, 5)
+        assert r[0] >= 500
+        assert r[2] >= 500
+        assert r[1] == 0
+        assert r[3] == 0
+        if r[0] > 500 || r[2] > 500 { grew = true }
+        i += 1
+    }
+    assert grew
+}

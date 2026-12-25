@@ -1,0 +1,66 @@
+/// PCM16/WAV encoding for the macOS AVAudioPlayer sink: the `sound` buffers are mono 48 kHz
+/// f32, wrapped in a RIFF/WAVE container so AVAudioPlayer can load them straight from memory.
+namespace desktop
+
+/// Mono 48 kHz PCM16 WAV header bytes (RIFF/WAVE).
+pub const WAV_HEADER_BYTES: u64 = 44u64
+pub const WAV_SAMPLE_RATE: u32 = 48000u32
+pub const WAV_FORMAT_PCM: u16 = 1u16
+pub const WAV_CHANNELS: u16 = 1u16
+pub const WAV_BITS_PER_SAMPLE: u16 = 16u16
+
+fn push_u16_le(mut out: Vec<u8>, v: u16) {
+    out.push((v & 0xFFu16).to_u8())
+    out.push(((v >> 8) & 0xFFu16).to_u8())
+}
+
+fn push_u32_le(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8) & 0xFFu32).to_u8())
+    out.push(((v >> 16) & 0xFFu32).to_u8())
+    out.push(((v >> 24) & 0xFFu32).to_u8())
+}
+
+/// Clamps a SoundSink volume (0..=100) to its valid range.
+pub fn clamp_volume(volume: u64) -> u64 {
+    if volume > 100u64 { 100u64 } else { volume }
+}
+
+/// Clamps a 0..=100 volume to a AVAudioPlayer gain in 0.0..=1.0.
+pub fn gain_f32(volume: u64) -> f32 {
+    clamp_volume(volume).to_f32() / 100.0
+}
+
+/// Converts one mono f32 sample (linear amplitude, [-1.0, 1.0]) to PCM16 at `volume` percent.
+/// NaN becomes silence and out-of-range values clamp to the i16 rails, so a garbage sample
+/// never wraps around into a loud click.
+pub fn pcm16_sample(x: f32, volume: u64) -> i16 {
+    if std.f32.is_nan(x) {
+        return 0i16
+    }
+    let scaled = std.f32.clamp(x * gain_f32(volume), -1.0, 1.0)
+    (scaled * 32767.0).round().to_i16()
+}
+
+/// Builds a complete little-endian PCM16 WAV (mono 48 kHz) from `samples` at `volume` percent.
+pub fn wav_pcm16(samples: [f32], volume: u64) -> Vec<u8> {
+    let data_len: u64 = samples.len() * 2u64
+    let out: Vec<u8> = Vec.with_capacity(WAV_HEADER_BYTES + data_len)
+    push_u32_le(mut out, 0x46464952u32) // "RIFF"
+    push_u32_le(mut out, (36u64 + data_len).to_u32())
+    push_u32_le(mut out, 0x45564157u32) // "WAVE"
+    push_u32_le(mut out, 0x20746D66u32) // "fmt "
+    push_u32_le(mut out, 16u32)
+    push_u16_le(mut out, WAV_FORMAT_PCM)
+    push_u16_le(mut out, WAV_CHANNELS)
+    push_u32_le(mut out, WAV_SAMPLE_RATE)
+    push_u32_le(mut out, WAV_SAMPLE_RATE * 2u32) // byte rate: mono PCM16 = rate * 2
+    push_u16_le(mut out, 2u16) // block align
+    push_u16_le(mut out, WAV_BITS_PER_SAMPLE)
+    push_u32_le(mut out, 0x61746164u32) // "data"
+    push_u32_le(mut out, data_len.to_u32())
+    for i in 0..samples.len() {
+        push_u16_le(mut out, pcm16_sample(samples[i], volume).to_u16())
+    }
+    out
+}

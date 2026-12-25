@@ -1,0 +1,172 @@
+namespace core
+
+/// Current on-disk schema version for every persisted document.
+pub const SCHEMA_VERSION: u32 = 1
+
+/// Failure of a persisted document as a whole. Invalid individual programs do
+/// not fail a library decode; they are skipped and reported in `LibraryLoad.errors`.
+@derive(Copy, Eq)
+pub enum PersistError {
+    /// The text is not valid JSON or does not have the expected field types.
+    Malformed
+    /// The document has no `schema_version` key.
+    MissingVersion
+    /// The document declares a schema version this build cannot read.
+    UnsupportedVersion
+}
+
+/// Per-category sound switches plus the ambient bed toggle.
+@derive(Copy, Eq, std.Json)
+pub struct SoundToggles {
+    pub phase: bool = true
+    pub set: bool = true
+    pub rest: bool = true
+    pub countdown: bool = true
+    pub complete: bool = true
+    pub ambient: bool = true
+}
+
+/// User settings persisted as one versioned document.
+@derive(Copy, Eq, std.Json)
+pub struct Settings {
+    pub schema_version: u32 = 1
+    pub sounds: SoundToggles = SoundToggles {}
+    pub volume: u64 = 80
+    pub reduce_motion: bool = false
+    pub prepare_ms: u64 = 3000
+    pub keep_awake: bool = true
+    pub resume_prompt: bool = true
+}
+
+/// Library of breathing and strength programs persisted as one versioned document.
+@derive(Eq, std.Json)
+pub struct Library {
+    pub schema_version: u32 = 1
+    pub breathing: Vec<BreathingProgram> = []
+    pub strength: Vec<StrengthProgram> = []
+}
+
+/// Result of decoding a library: valid programs kept, rejected entries reported.
+pub struct LibraryLoad {
+    pub library: Library = Library {}
+    pub errors: Vec<str> = []
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum SessionKind {
+    Breathing
+    Strength
+}
+
+/// In-progress session marker persisted for a resume prompt.
+@derive(Eq, std.Json)
+pub struct SessionSnapshot {
+    pub schema_version: u32 = 1
+    pub kind: SessionKind = .Breathing
+    pub program_id: str = ""
+    /// Zero-based step/phase index within the session.
+    pub step: u64 = 0
+    /// Elapsed milliseconds within the current step.
+    pub progress_ms: u64 = 0
+    pub saved_at_ms: u64 = 0
+}
+
+@derive(std.Json)
+priv struct LibraryRaw {
+    schema_version: u32 = 1
+    breathing: Vec<std.json.Value> = []
+    strength: Vec<std.json.Value> = []
+}
+
+// Verifies the document starts with an object and returns its supported version.
+priv fn checked_version(bytes: [u8]) -> u32 fails { PersistError } {
+    let cur = std.json.Cursor.new(bytes)
+    let found = match try cur.get_field("schema_version") {
+        .Err(_) => fail PersistError.Malformed,
+        .Ok(o) => o,
+    }
+    let field = match found {
+        .None => fail PersistError.MissingVersion,
+        .Some(c) => c,
+    }
+    let version = match try field.as_u64() {
+        .Err(_) => fail PersistError.Malformed,
+        .Ok(v) => v,
+    }
+    if version != 1 {
+        fail PersistError.UnsupportedVersion
+    }
+    SCHEMA_VERSION
+}
+
+pub fn encode_settings(s: Settings) -> str {
+    std.json.encode(s)
+}
+
+pub fn decode_settings(text: str) -> Settings fails { PersistError } {
+    let bytes = std.bytes.of_str(text)
+    let b = bytes.view_of()
+    checked_version(b)?
+    match try std.json.decode_bytes<Settings>(b) {
+        .Err(_) => fail PersistError.Malformed,
+        .Ok(s) => s,
+    }
+}
+
+pub fn encode_snapshot(s: SessionSnapshot) -> str {
+    std.json.encode(s)
+}
+
+pub fn decode_snapshot(text: str) -> SessionSnapshot fails { PersistError } {
+    let bytes = std.bytes.of_str(text)
+    let b = bytes.view_of()
+    checked_version(b)?
+    match try std.json.decode_bytes<SessionSnapshot>(b) {
+        .Err(_) => fail PersistError.Malformed,
+        .Ok(s) => s,
+    }
+}
+
+pub fn encode_library(lib: Library) -> str {
+    std.json.encode(lib)
+}
+
+/// Decodes a library tolerantly: unknown fields are ignored, missing fields take
+/// their defaults, and individual corrupt or invalid programs are skipped into
+/// `errors` while the remaining valid programs are kept.
+pub fn decode_library(text: str) -> LibraryLoad fails { PersistError } {
+    let bytes = std.bytes.of_str(text)
+    let b = bytes.view_of()
+    checked_version(b)?
+    let raw = match try std.json.decode_bytes<LibraryRaw>(b) {
+        .Err(_) => fail PersistError.Malformed,
+        .Ok(r) => r,
+    }
+    let load = LibraryLoad {}
+    let bi: u64 = 0
+    for value in raw.breathing {
+        let item_text = std.json.encode(value)
+        match try std.json.decode<BreathingProgram>(item_text) {
+            .Err(_) => load.errors.push("breathing[${bi}]: unreadable"),
+            .Ok(p) => match try validate(p) {
+                .Err(_) => load.errors.push("breathing[${bi}]: invalid"),
+                .Ok(_) => load.library.breathing.push(p),
+            },
+        }
+        bi += 1
+    }
+    let si: u64 = 0
+    for value in raw.strength {
+        let item_text = std.json.encode(value)
+        match try std.json.decode<StrengthProgram>(item_text) {
+            .Err(_) => load.errors.push("strength[${si}]: unreadable"),
+            .Ok(p) => match try validate_strength(p) {
+                .Err(_) => load.errors.push("strength[${si}]: invalid"),
+                .Ok(_) => load.library.strength.push(p),
+            },
+        }
+        si += 1
+    }
+    load
+}

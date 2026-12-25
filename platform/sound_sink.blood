@@ -1,0 +1,149 @@
+namespace platform
+
+/// Audio output adapter: real sinks are platform-specific, tests use `NullSink`.
+pub trait SoundSink {
+    fn play_cue(mut s: Self, kind: sound.CueKind, volume: u64)
+    fn start_ambient(mut s: Self, volume: u64)
+    fn stop_ambient(mut s: Self)
+    fn set_enabled(mut s: Self, enabled: bool)
+}
+
+@derive(Copy, Eq)
+pub struct NullSink {
+    pub enabled: bool = true
+}
+
+pub fn NullSink.new() -> NullSink {
+    NullSink {}
+}
+
+impl SoundSink for NullSink {
+    fn play_cue(mut s: NullSink, _kind: sound.CueKind, _volume: u64) {}
+    fn start_ambient(mut s: NullSink, _volume: u64) {}
+    fn stop_ambient(mut s: NullSink) {}
+    fn set_enabled(mut s: NullSink, enabled: bool) { s.enabled = enabled }
+}
+
+@derive(Copy, Eq)
+pub struct PendingCue {
+    pub kind: sound.CueKind
+    pub volume: u64
+}
+
+@derive(Copy, Eq)
+pub enum SinkOp {
+    PlayCue { kind: sound.CueKind, volume: u64 }
+    StartAmbient { volume: u64 }
+    StopAmbient
+    SetEnabled { enabled: bool }
+}
+
+/// Pure queue that coalesces sound requests before they reach a `SoundSink`:
+/// one pending cue (latest wins), one ambient state, and the enabled flag.
+pub struct SoundFeeder {
+    pub enabled: bool = true
+    pub pending_cue: Option<PendingCue> = .None
+    pub ambient_on: bool = false
+    pub ambient_volume: u64 = 0u64
+    priv ambient_dirty: bool = false
+    priv enabled_dirty: bool = false
+}
+
+pub fn SoundFeeder.new() -> SoundFeeder {
+    SoundFeeder {}
+}
+
+priv fn clamp_volume(volume: u64) -> u64 {
+    if volume > 100u64 { 100u64 } else { volume }
+}
+
+pub fn SoundFeeder.submit_cue(mut f: SoundFeeder, kind: sound.CueKind, volume: u64) {
+    if !f.enabled {
+        return
+    }
+    let v = clamp_volume(volume)
+    if v == 0u64 {
+        f.pending_cue = .None
+        return
+    }
+    f.pending_cue = .Some(PendingCue { kind, volume: v })
+}
+
+pub fn SoundFeeder.start_ambient(mut f: SoundFeeder, volume: u64) {
+    if !f.enabled {
+        return
+    }
+    let v = clamp_volume(volume)
+    if v == 0u64 {
+        SoundFeeder.stop_ambient(mut f)
+        return
+    }
+    f.ambient_on = true
+    f.ambient_volume = v
+    f.ambient_dirty = true
+}
+
+pub fn SoundFeeder.stop_ambient(mut f: SoundFeeder) {
+    if !f.ambient_on && !f.ambient_dirty {
+        return
+    }
+    f.ambient_on = false
+    f.ambient_volume = 0u64
+    f.ambient_dirty = true
+}
+
+pub fn SoundFeeder.set_enabled(mut f: SoundFeeder, enabled: bool) {
+    if f.enabled != enabled {
+        f.enabled = enabled
+        f.enabled_dirty = true
+    }
+    if !enabled {
+        f.pending_cue = .None
+        if f.ambient_on || f.ambient_dirty {
+            f.ambient_on = false
+            f.ambient_volume = 0u64
+            f.ambient_dirty = true
+        }
+    }
+}
+
+/// Drains the coalesced state into ordered sink operations.
+pub fn SoundFeeder.take_ops(mut f: SoundFeeder) -> Vec<SinkOp> {
+    let ops: Vec<SinkOp> = []
+    if f.enabled_dirty {
+        ops.push(SinkOp.SetEnabled { enabled: f.enabled })
+        f.enabled_dirty = false
+    }
+    if f.ambient_dirty {
+        if f.ambient_on {
+            ops.push(SinkOp.StartAmbient { volume: f.ambient_volume })
+        } else {
+            ops.push(SinkOp.StopAmbient)
+        }
+        f.ambient_dirty = false
+    }
+    match f.pending_cue {
+        .None => {}
+        .Some(cue) => {
+            ops.push(SinkOp.PlayCue { kind: cue.kind, volume: cue.volume })
+            f.pending_cue = .None
+        },
+    }
+    ops
+}
+
+pub fn apply_ops<S: SoundSink>(mut sink: S, ops: Vec<SinkOp>) {
+    for op in ops {
+        match op {
+            SinkOp.PlayCue { kind, volume } => sink.play_cue(kind, volume),
+            SinkOp.StartAmbient { volume } => sink.start_ambient(volume),
+            SinkOp.StopAmbient => sink.stop_ambient(),
+            SinkOp.SetEnabled { enabled } => sink.set_enabled(enabled),
+        }
+    }
+}
+
+pub fn SoundFeeder.flush<S: SoundSink>(mut f: SoundFeeder, mut sink: S) {
+    let ops = SoundFeeder.take_ops(mut f)
+    apply_ops(mut sink, ops)
+}

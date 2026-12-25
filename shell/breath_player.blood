@@ -1,0 +1,280 @@
+/// Breathing session player: prepare lead-in, pacer orb, phase countdown, controls and stop
+/// confirm. All session state comes from `core.BreathSession`; its emitted events feed the cue
+/// planner on every message.
+namespace shell
+
+@derive(Copy, Eq)
+pub enum BreathPlayerMsg {
+    Tick
+    TogglePause
+    Skip
+    AskStop
+    ConfirmStop
+    CancelStop
+}
+
+pub struct BreathPlayerState {
+    pub session: core.BreathSession
+    pub planner: core.CuePlanner
+    pub now_ms: u64 = 0u64
+    pub confirm_stop: bool = false
+    pub reduced_motion: bool = false
+    pub stopped: bool = false
+    /// Cues planned from the events emitted by the latest message.
+    pub cues: Vec<core.Cue> = []
+}
+
+const BP_ORB_SIZE: f32 = 260.0
+const BP_FRAME_MS: i64 = 16
+
+priv fn bp_clock_ms() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() / 1_000_000
+}
+
+pub fn breath_player_start(
+    move program: core.BreathingProgram,
+    seed: u64,
+    reduced_motion: bool,
+    cue_settings: core.CueSettings,
+) -> BreathPlayerState needs { std.sys.Clock } {
+    let session = core.BreathSession.new(move program, seed)
+    let planner = core.CuePlanner.new(cue_settings)
+    let s = BreathPlayerState { session, planner, reduced_motion }
+    s.now_ms = bp_clock_ms()
+    let events = s.session.start()
+    bp_plan(mut s, move events, .Running, s.now_ms)
+    s
+}
+
+priv fn bp_plan(mut s: BreathPlayerState, move events: Vec<core.BreathEvent>, gate: core.CueGate, now_ms: u64) {
+    s.cues.clear()
+    if events.len() == 0u64 { return }
+    let planned = core.plan_breath(mut s.planner, events, gate, now_ms)
+    for c in planned {
+        s.cues.push(c)
+    }
+}
+
+/// Handles one player message and advances the session clock snapshot.
+pub fn breath_player_update(
+    mut s: BreathPlayerState,
+    move msg: BreathPlayerMsg,
+    move cmds: ui.Cmds<BreathPlayerMsg>,
+) -> ui.Cmds<BreathPlayerMsg> needs { std.sys.Clock } {
+    let now = bp_clock_ms()
+    s.now_ms = now
+    match msg {
+        .Tick => {
+            if !(s.session.state is .Done) {
+                let events = s.session.tick(now)
+                bp_plan(mut s, move events, .Running, now)
+            }
+        },
+        .TogglePause => {
+            if !(s.session.state is .Done) {
+                let events = if s.session.paused { s.session.resume() } else { s.session.pause() }
+                bp_plan(mut s, move events, .Running, now)
+            }
+        },
+        .Skip => {
+            if !(s.session.state is .Done) {
+                let events = s.session.skip()
+                bp_plan(mut s, move events, .Running, now)
+            }
+        },
+        .AskStop => {
+            if !(s.session.state is .Done) {
+                s.confirm_stop = true
+            }
+        },
+        .ConfirmStop => {
+            s.confirm_stop = false
+            if !(s.session.state is .Done) {
+                let events = s.session.stop()
+                s.stopped = true
+                // A stopped session stays silent: no cue even for its SessionFinished event.
+                bp_plan(mut s, move events, .Stopped, now)
+            }
+        },
+        .CancelStop => {
+            s.confirm_stop = false
+        },
+    }
+    if !(s.session.state is .Done) && !s.session.paused {
+        cmds.after(std.time.millis(BP_FRAME_MS), .Tick)
+    }
+    cmds
+}
+
+/// pt-BR label for a session phase; `.Done` reads as completion.
+pub fn breath_player_label(state: core.BreathState) -> str {
+    match state {
+        .Prepare => PREPARE,
+        .Inhale => INHALE,
+        .HoldFull => HOLD_FULL,
+        .Exhale => EXHALE,
+        .HoldEmpty => HOLD_EMPTY,
+        .Done => COMPLETE,
+    }
+}
+
+/// Seconds left in the current phase, rounded up; at least 1 s while a phase runs so a phase is
+/// never shown as "0 s" even between the deadline and the next tick.
+pub fn breath_player_seconds(s: BreathPlayerState) -> u64 {
+    if s.session.state is .Done { return 0u64 }
+    let rem = s.session.remaining_ms(s.now_ms)
+    let secs = (rem + 999u64) / 1000u64
+    if secs == 0u64 { 1u64 } else { secs }
+}
+
+/// Smooth 0..1 progress through the planned duration of the current phase.
+pub fn breath_player_progress(s: BreathPlayerState) -> f32 {
+    if s.session.state is .Done { return 1.0 }
+    let planned = s.session.phase_ms
+    if planned == 0u64 { return 0.0 }
+    let rem = s.session.remaining_ms(s.now_ms)
+    if rem >= planned { return 0.0 }
+    1.0 - rem.to_f32() / planned.to_f32()
+}
+
+/// Next phase the plan will enter, skipping zero-duration phases and crossing rounds; `.None`
+/// when the current phase is the session's last.
+pub fn breath_player_next_state(s: BreathPlayerState) -> Option<core.BreathState> {
+    let st = s.session.state
+    if st is .Done { return .None }
+    let program = s.session.program
+    let round_ix = if s.session.round == 0u64 { 0u64 } else { s.session.round - 1u64 }
+    let slot: u64 = match st {
+        .Prepare => 0u64,
+        .Inhale => 1u64,
+        .HoldFull => 2u64,
+        .Exhale => 3u64,
+        .HoldEmpty => 4u64,
+        .Done => return .None,
+    }
+    let guard: u64 = 0u64
+    while guard < 10000u64 {
+        guard += 1u64
+        if slot >= 4u64 {
+            if round_ix + 1u64 >= program.rounds { return .None }
+            round_ix += 1u64
+            slot = 0u64
+        }
+        let plan = core.round_plan(program, round_ix, s.session.seed)
+        if plan[slot] > 0u64 {
+            return .Some(match slot {
+                0u64 => .Inhale,
+                1u64 => .HoldFull,
+                2u64 => .Exhale,
+                _ => .HoldEmpty,
+            })
+        }
+        slot += 1u64
+    }
+    .None
+}
+
+priv fn bp_kind(state: core.BreathState) -> PhaseKind {
+    match state {
+        .Prepare => .Inhale,
+        .Inhale => .Inhale,
+        .HoldFull => .HoldFull,
+        .Exhale => .Exhale,
+        .HoldEmpty => .HoldEmpty,
+        .Done => .Inhale,
+    }
+}
+
+pub fn breath_player_next_text(s: BreathPlayerState) -> str {
+    if s.session.state is .Done { return "" }
+    let label = match breath_player_next_state(s) {
+        .Some(st) => breath_player_label(st),
+        .None => COMPLETE,
+    }
+    "${NEXT_PHASE}: ${label}"
+}
+
+pub fn breath_player_round_text(s: BreathPlayerState) -> str {
+    let total = s.session.program.rounds
+    let cur = if s.session.round == 0u64 {
+        1u64
+    } else if s.session.round > total {
+        total
+    } else {
+        s.session.round
+    }
+    "${ROUND} ${cur} de ${total}"
+}
+
+pub fn breath_player_seconds_text(s: BreathPlayerState) -> str {
+    let out: str = ""
+    out.push_u64(breath_player_seconds(s))
+    out.push(" s")
+    out
+}
+
+priv fn bp_text_style<Msg>(mut v: ui.View<Msg>, font: ui.Font, color: ui.Color) -> ui.StyleId {
+    v.style(ui.Style { font, color: .Some(color) })
+}
+
+priv fn bp_panel_style<Msg>(mut v: ui.View<Msg>, p: Palette) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(p.surface)
+        border_w: 1.0
+        border: .Some(p.border)
+        radius: 16.0
+        pad: ui.Insets.all(16.0)
+    })
+}
+
+/// Draws the breathing player from state; never performs IO.
+pub fn breath_player_view(s: BreathPlayerState, mut v: ui.View<BreathPlayerMsg>) {
+    let p = palette()
+    let st = s.session.state
+    let done = st is .Done
+    let title_st = bp_text_style(mut v, title_font(), p.text)
+    let phase_st = bp_text_style(mut v, timer_medium_font(), p.text)
+    let seconds_st = bp_text_style(mut v, timer_large_font(), p.text)
+    let meta_st = bp_text_style(mut v, label_font(), p.muted)
+    let hint_st = bp_text_style(mut v, body_font(), p.muted)
+    let panel_st = bp_panel_style(mut v, p)
+    let progress = breath_player_progress(s)
+    let orb_progress = if st is .Prepare && !s.reduced_motion { 0.0 } else { progress }
+    let label = if done {
+        if s.stopped { STOPPED } else { COMPLETE }
+    } else {
+        breath_player_label(st)
+    }
+    v.col("root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), gap: 16.0, align: .Center }) { mut v =>
+        v.row("header", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.text("round", breath_player_round_text(s), meta_st)
+        }
+        v.col("body", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            orb(mut v, "orb", BP_ORB_SIZE, bp_kind(st), orb_progress, s.reduced_motion, p)
+            v.text("phase", label, if done { title_st } else { phase_st })
+            if done {
+                v.text("elapsed", "${ELAPSED}: ${fmt_ms(s.session.elapsed_ms(s.now_ms))} s", meta_st)
+            } else {
+                v.text("seconds", breath_player_seconds_text(s), seconds_st)
+                v.text("next", breath_player_next_text(s), hint_st)
+            }
+        }
+        if s.confirm_stop {
+            v.col("confirm", ui.Box { w: .Fill, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
+                let question_st = bp_text_style(mut v, label_font(), p.text)
+                v.text("question", STOP_CONFIRM, question_st)
+                v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                    secondary_button(mut v, "cancel", CANCEL, p, BreathPlayerMsg.CancelStop)
+                    secondary_button(mut v, "confirm_stop", STOP, p, BreathPlayerMsg.ConfirmStop)
+                }
+            }
+        }
+        if !done && !s.confirm_stop {
+            v.row("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+                secondary_button(mut v, "pause", if s.session.paused { RESUME } else { PAUSE }, p, BreathPlayerMsg.TogglePause)
+                secondary_button(mut v, "skip", SKIP, p, BreathPlayerMsg.Skip)
+                secondary_button(mut v, "stop", STOP, p, BreathPlayerMsg.AskStop)
+            }
+        }
+    }
+}

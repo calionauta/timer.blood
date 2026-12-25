@@ -1,0 +1,46 @@
+namespace android
+
+/// Output sample rate shared with `sound` (48 kHz mono).
+pub const SAMPLE_RATE: u32 = 48000u32
+
+/// Feeder write chunk: 10 ms at 48 kHz (480 frames, 960 bytes as PCM16).
+pub const CHUNK_FRAMES: u64 = 480u64
+
+/// Clamps a SoundSink volume (0..=100) to its valid range.
+pub fn clamp_volume(volume: u64) -> u64 {
+    if volume > 100u64 { 100u64 } else { volume }
+}
+
+/// Converts one mono f32 sample (linear amplitude, [-1.0, 1.0]) to PCM16 at `volume`
+/// percent. Out-of-range values clamp to the i16 rails and NaN becomes silence, so a
+/// garbage sample can never wrap around into a loud click.
+pub fn pcm16_sample(x: f32, volume: u64) -> i16 {
+    if std.f32.is_nan(x) {
+        return 0i16
+    }
+    let gain = clamp_volume(volume).to_f32() / 100.0
+    let scaled = std.f32.clamp(x * gain, -1.0, 1.0)
+    (scaled * 32767.0).round().to_i16()
+}
+
+/// Converts a whole f32 buffer to PCM16 samples at `volume` percent (test-only helper;
+/// the Android sink writes bytes through `pcm16_bytes`).
+priv fn pcm16_from_f32(samples: [f32], volume: u64) -> Vec<i16> {
+    let out: Vec<i16> = Vec.with_capacity(samples.len())
+    for i in 0..samples.len() {
+        out.push(pcm16_sample(samples[i], volume))
+    }
+    out
+}
+
+/// Converts a whole f32 buffer to little-endian PCM16 bytes at `volume` percent — the
+/// layout `AudioTrack.write(byte[], int, int)` expects for `ENCODING_PCM_16BIT`.
+pub fn pcm16_bytes(samples: [f32], volume: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(samples.len() * 2u64)
+    for i in 0..samples.len() {
+        let u = pcm16_sample(samples[i], volume).to_u16()
+        out.push((u & 0xFFu16).to_u8())
+        out.push((u >> 8).to_u8())
+    }
+    out
+}

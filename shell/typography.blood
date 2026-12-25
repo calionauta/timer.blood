@@ -1,0 +1,27 @@
+/// Typography scale: large tabular timer numerals plus shared title/body/label fonts.
+namespace shell
+
+pub const TIMER_DISPLAY_PT: f32 = 88.0
+pub const TIMER_LARGE_PT: f32 = 64.0
+pub const TIMER_MEDIUM_PT: f32 = 40.0
+pub const TIMER_SMALL_PT: f32 = 24.0
+pub const TITLE_PT: f32 = 22.0
+pub const BODY_PT: f32 = 15.0
+pub const CAPTION_PT: f32 = 12.0
+pub const BUTTON_PT: f32 = 15.0
+
+/// Tabular numerals so timer digits never jitter as the seconds tick.
+pub fn timer_font(pt: f32) -> ui.Font {
+    let f = ui.Font.aligned(pt, ui.FACE_TABULAR_MONO, .Center)
+    ui.Font { tabular_digits: true, ..f }
+}
+
+pub fn timer_display_font() -> ui.Font { timer_font(TIMER_DISPLAY_PT) }
+pub fn timer_large_font() -> ui.Font { timer_font(TIMER_LARGE_PT) }
+pub fn timer_medium_font() -> ui.Font { timer_font(TIMER_MEDIUM_PT) }
+pub fn timer_small_font() -> ui.Font { timer_font(TIMER_SMALL_PT) }
+
+pub fn title_font() -> ui.Font { ui.Font.sized(TITLE_PT, ui.FACE_SEMIBOLD) }
+pub fn body_font() -> ui.Font { ui.Font.sized(BODY_PT, ui.FACE_REGULAR) }
+pub fn label_font() -> ui.Font { ui.Font.aligned(BODY_PT, ui.FACE_MEDIUM, .Left) }
+pub fn caption_font() -> ui.Font { ui.Font.sized(CAPTION_PT, ui.FACE_REGULAR) }

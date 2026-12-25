@@ -1,1 +1,255 @@
 namespace sound
+
+/// Cue sounds the app can play. Every kind has its own short, soft synth voice.
+@derive(Copy, Eq)
+pub enum CueKind {
+    Tick
+    SetEnd
+    RestEnd
+    Complete
+    BreathInhale
+    BreathHoldFull
+    BreathExhale
+    BreathHoldEmpty
+}
+
+/// Mono 48 kHz f32 PCM buffer (samples are linear amplitude, [-1.0, 1.0]).
+pub struct Buffer {
+    pub sample_rate: u32
+    pub samples: Vec<f32>
+}
+
+pub const SAMPLE_RATE: u32 = 48000u32
+pub const AMBIENT_MS: u64 = 8000
+/// Peak ceiling for every rendered buffer (about -10.5 dBFS, below the -6 dBFS ceiling).
+pub const TARGET_PEAK: f32 = 0.30
+/// Shortest attack/release ramp used anywhere (card floor is 8 ms).
+pub const MIN_EDGE_MS: u64 = 12u64
+
+pub fn Buffer.frames(b: Buffer) -> u64 {
+    b.samples.len()
+}
+
+pub fn Buffer.duration_ms(b: Buffer) -> u64 {
+    b.samples.len() * 1000u64 / b.sample_rate.to_u64()
+}
+
+fn ms_to_frames(ms: u64) -> u64 {
+    ms * 48u64
+}
+
+/// Raised-cosine ramp: 0 at u=0, 1 at u=1, zero slope at both ends.
+/// `0.5 * (1 - cos(pi * u))` with cos(pi*u) = sin(2*pi*(0.25 + u/2)).
+priv fn raised_cos(u: f32) -> f32 {
+    if u <= 0.0 {
+        return 0.0
+    }
+    if u >= 1.0 {
+        return 1.0
+    }
+    0.5 * (1.0 - audio.fast_sin01(0.25 + 0.5 * u))
+}
+
+@derive(Copy)
+priv struct Tone {
+    freq_hz: f32
+    amp: f32
+    start_ms: u64
+    dur_ms: u64
+    attack_ms: u64
+    release_ms: u64
+}
+
+priv fn tone(freq_hz: f32, amp: f32, start_ms: u64, dur_ms: u64, attack_ms: u64, release_ms: u64) -> Tone {
+    Tone { freq_hz, amp, start_ms, dur_ms, attack_ms, release_ms }
+}
+
+priv fn add_tone(mut buf: Buffer, t: Tone) {
+    let start = ms_to_frames(t.start_ms)
+    let n = ms_to_frames(t.dur_ms)
+    let atk = ms_to_frames(t.attack_ms)
+    let rel = ms_to_frames(t.release_ms)
+    let i: u64 = 0
+    while i < n {
+        let a_u = if i < atk { i.to_f32() / atk.to_f32() } else { 1.0 }
+        let r_u = if i + rel >= n { (n - 1u64 - i).to_f32() / rel.to_f32() } else { 1.0 }
+        let env = raised_cos(a_u) * raised_cos(r_u)
+        if env > 0.0 {
+            let phase = (i.to_f64() * t.freq_hz.to_f64() / 48000.0).to_f32()
+            buf.samples[start + i] += audio.fast_sin01(phase) * env * t.amp
+        }
+        i += 1u64
+    }
+}
+
+/// Adds a bell-ish note (fundamental plus quieter upper partials) with the same smooth envelope.
+priv fn add_bell(mut buf: Buffer, freq_hz: f32, amp: f32, start_ms: u64, dur_ms: u64, attack_ms: u64, release_ms: u64) {
+    add_tone(mut buf, tone(freq_hz, amp, start_ms, dur_ms, attack_ms, release_ms))
+    add_tone(mut buf, tone(freq_hz * 2.0, amp * 0.12, start_ms, dur_ms, attack_ms, release_ms))
+    add_tone(mut buf, tone(freq_hz * 3.0, amp * 0.04, start_ms, dur_ms, attack_ms, release_ms))
+}
+
+priv fn mean_of(b: Buffer) -> f64 {
+    let sum: f64 = 0.0
+    let i: u64 = 0
+    while i < b.samples.len() {
+        sum += b.samples[i].to_f64()
+        i += 1u64
+    }
+    sum / b.samples.len().to_f64()
+}
+
+priv fn peak_abs(b: Buffer) -> f32 {
+    let pk: f32 = 0.0
+    let i: u64 = 0
+    while i < b.samples.len() {
+        let v = b.samples[i].abs()
+        if v > pk { pk = v }
+        i += 1u64
+    }
+    pk
+}
+
+/// Removes DC under an edge-zeroing window (edges stay exactly zero), then normalizes
+/// the peak so every cue sits at `target_peak`.
+priv fn finalize_cue(move buf: Buffer, target_peak: f32) -> Buffer {
+    let n = buf.frames()
+    let dc = mean_of(buf)
+    let edge = ms_to_frames(MIN_EDGE_MS)
+    let i: u64 = 0
+    while i < n {
+        let d = if i < edge { i } else if i + edge >= n { n - 1u64 - i } else { edge }
+        let w = raised_cos(d.to_f32() / edge.to_f32())
+        buf.samples[i] -= (dc * w.to_f64()).to_f32()
+        i += 1u64
+    }
+    let pk = peak_abs(buf)
+    if pk > 0.0 {
+        let g = target_peak / pk
+        let j: u64 = 0
+        while j < n {
+            buf.samples[j] *= g
+            j += 1u64
+        }
+    }
+    buf
+}
+
+/// Duration in ms of each cue kind.
+pub fn cue_duration_ms(kind: CueKind) -> u64 {
+    match kind {
+        .Tick => 120,
+        .SetEnd => 360,
+        .RestEnd => 420,
+        .Complete => 1200,
+        .BreathInhale => 220,
+        .BreathHoldFull => 220,
+        .BreathExhale => 220,
+        .BreathHoldEmpty => 220,
+    }
+}
+
+/// Synthesizes one cue as a 48 kHz mono f32 buffer. Deterministic, no IO.
+pub fn render(kind: CueKind) -> Buffer {
+    let total_ms = cue_duration_ms(kind)
+    let buf = Buffer {
+        sample_rate: SAMPLE_RATE
+        samples: Vec.filled(ms_to_frames(total_ms), 0.0)
+    }
+    match kind {
+        .Tick => {
+            // One soft high bell pulse for a countdown tick.
+            add_bell(mut buf, 880.0, 1.0, 0, 120, MIN_EDGE_MS, 60)
+        },
+        .SetEnd => {
+            // Soft double-tone: the same gentle pitch twice.
+            add_bell(mut buf, 523.25, 0.8, 0, 150, MIN_EDGE_MS, 70)
+            add_bell(mut buf, 523.25, 0.8, 180, 180, MIN_EDGE_MS, 90)
+        },
+        .RestEnd => {
+            // Rising pair: two notes stepping upward.
+            add_bell(mut buf, 523.25, 0.8, 0, 160, MIN_EDGE_MS, 70)
+            add_bell(mut buf, 783.99, 0.8, 200, 220, MIN_EDGE_MS, 100)
+        },
+        .Complete => {
+            // Soft triad, staggered like a slow arpeggio.
+            add_bell(mut buf, 523.25, 0.5, 0, 1200, 30, 600)
+            add_bell(mut buf, 659.25, 0.5, 60, 1140, 30, 600)
+            add_bell(mut buf, 783.99, 0.5, 120, 1080, 30, 600)
+        },
+        .BreathInhale => {
+            add_bell(mut buf, 392.0, 0.8, 0, 220, 25, 110)
+        },
+        .BreathHoldFull => {
+            add_bell(mut buf, 523.25, 0.8, 0, 220, 25, 110)
+        },
+        .BreathExhale => {
+            add_bell(mut buf, 329.63, 0.8, 0, 220, 25, 110)
+        },
+        .BreathHoldEmpty => {
+            add_bell(mut buf, 261.63, 0.8, 0, 220, 25, 110)
+        },
+    }
+    finalize_cue(move buf, TARGET_PEAK)
+}
+
+/// Seamless 8 s ambient breathing bed: a filtered pad plus soft noise-like partials
+/// with one slow swell. Every partial has an integer number of cycles over the loop,
+/// so the wrap is sample-continuous by construction. Deterministic, no IO.
+pub fn ambient_loop() -> Buffer {
+    let n = ms_to_frames(AMBIENT_MS)
+    let nf = n.to_f32()
+    let buf = Buffer {
+        sample_rate: SAMPLE_RATE
+        samples: Vec.filled(n, 0.0)
+    }
+    // Cycles per 8 s loop (freq_hz * 8): pad chord + dense low "filtered noise" partials.
+    let cycles: [u64; 16] = [
+        880, 1319, 1761, 2091, 2639, 3520,
+        1231, 1451, 1687, 1933, 2179, 2417, 2671, 2911, 3169, 3407,
+    ]
+    let amps: [f32; 16] = [
+        0.50, 0.34, 0.28, 0.20, 0.16, 0.10,
+        0.055, 0.050, 0.045, 0.040, 0.036, 0.032, 0.028, 0.024, 0.020, 0.018,
+    ]
+    let p: u64 = 0
+    while p < cycles.len() {
+        let k = cycles[p]
+        let amp = amps[p]
+        let phase0 = ((p * 37u64 + 11u64) % 97u64).to_f32() / 97.0
+        let q: u64 = 0
+        let i: u64 = 0
+        while i < n {
+            buf.samples[i] += audio.fast_sin01(q.to_f32() / nf + phase0) * amp
+            q += k
+            if q >= n { q -= n }
+            i += 1u64
+        }
+        p += 1u64
+    }
+    // Slow swell: 0.10 at the seam, peaking at 1.0 mid-loop; periodic over the loop.
+    let i: u64 = 0
+    while i < n {
+        let swell = 0.55 - 0.45 * audio.fast_sin01(i.to_f32() / nf + 0.25)
+        buf.samples[i] *= swell
+        i += 1u64
+    }
+    // Integer-cycle partials sum to zero DC; subtract any tiny residual with a constant
+    // (a constant is itself periodic, so the seam stays continuous), then normalize.
+    let dc = mean_of(buf)
+    let j: u64 = 0
+    while j < n {
+        buf.samples[j] -= dc.to_f32()
+        j += 1u64
+    }
+    let pk = peak_abs(buf)
+    if pk > 0.0 {
+        let g = TARGET_PEAK / pk
+        let m: u64 = 0
+        while m < n {
+            buf.samples[m] *= g
+            m += 1u64
+        }
+    }
+    buf
+}

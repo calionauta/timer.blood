@@ -1,1 +1,114 @@
+/// macOS desktop entry: the full `shell` app under `ui.app.run` (single standard, resizable
+/// window), the AVAudioPlayer sound sink, the `~/Library/Application Support/timer-blood` data
+/// dir, keep-awake while a session runs, and clean quit cleanup.
 namespace desktop
+
+const TITLE: str = "Timer Blood"
+const INITIAL_W: f32 = 460.0
+const INITIAL_H: f32 = 780.0
+/// Minimum content size enforced on the host's main window (see host/macos_window.m).
+const MIN_W: f64 = 380.0
+const MIN_H: f64 = 560.0
+
+/// Applies the content minimum to the main NSWindow once it exists. `ui.app.run` hard-codes
+/// `WindowSpec.standard` (no min size), so the minimum is applied to the AppKit window directly.
+@target(os: "macos")
+extern service MacWindowSys {
+    fn apply_min_size(w: f64, h: f64) = "timer_blood_macos_apply_min_size";
+}
+
+struct TimerApp {
+    app: shell.AppState
+    sink: MacSink
+    keep: KeepAwake
+}
+
+/// `~/Library/Application Support/timer-blood`, falling back to a relative dir when HOME is unset.
+priv fn app_data_dir() -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => std.path.join(std.path.join(home, "Library"), "Application Support/timer-blood"),
+        .None => "timer-blood",
+    }
+}
+
+/// True while a breathing or strength session is actually running (not paused, stopped or done).
+priv fn session_running(app: shell.AppState) -> bool {
+    match app.route {
+        .BreathPlayer => {
+            let p = app.breath_player
+            !p.stopped && !p.session.paused && !(p.session.state is .Done)
+        },
+        .StrengthPlayer => {
+            let p = app.strength_player
+            !p.stopped && !p.closed && !p.session.paused && !(p.session.state is .Done)
+        },
+        _ => false,
+    }
+}
+
+/// Holds or releases the keep-awake assertion to match the running-session state.
+priv fn sync_keep_awake(mut s: TimerApp) needs { PowerSys } {
+    s.keep.apply(s.app.settings.keep_awake && session_running(s.app))
+}
+
+priv fn desktop_draw(s: TimerApp, mut v: ui.View<shell.AppMsg>) needs { MacWindowSys } {
+    if std.os.target_os() == 1u8 {
+        MacWindowSys.apply_min_size(MIN_W, MIN_H)
+    }
+    let can_close = !(s.app.route is shell.AppRoute.Home)
+    v.col("desktop_root", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(12.0, 8.0) }, |mut v| {
+        if can_close {
+            v.key(.Escape, ui.Mods {}, shell.AppMsg.Back)
+        }
+        shell.app_view(s.app, mut v)
+    })
+}
+
+priv fn desktop_on(
+    mut s: TimerApp,
+    move msg: shell.AppMsg,
+    mut cmds: ui.Cmds<shell.AppMsg>,
+) needs { std.sys.Fs, std.sys.Clock, PowerSys } {
+    cmds = shell.app_update(mut s.app, mut s.sink, move msg, move cmds)
+    sync_keep_awake(mut s)
+}
+
+pub fn main() -> u8 {
+    // The desktop bundle is only built and run on macOS (scripts/build-macos.sh). Other hosts
+    // report "window could not be opened" so `blood check` stays green on the Linux dev host.
+    if std.os.target_os() != 1u8 {
+        return 2u8
+    }
+    provide {
+        std.sys.SystemFs,
+        std.sys.Clock.Live,
+        std.sys.SystemEnv,
+        ui.WindowHost,
+        std.sys.Threads.Live,
+        Objc,
+        PowerSys,
+        MacWindowSys,
+    } {
+        let store = platform.Store.new(app_data_dir())
+        let app = shell.app_start(store)
+        let sink = MacSink.open()
+        let keep = KeepAwake.open()
+        let sink_quit = sink
+        let keep_quit = keep
+        let model = TimerApp { app, sink, keep }
+        let code = ui.app.run(
+            TITLE,
+            INITIAL_W,
+            INITIAL_H,
+            move model,
+            |s: TimerApp, mut v: ui.View<shell.AppMsg>| { desktop_draw(s, mut v) },
+            |mut s: TimerApp, move msg: shell.AppMsg, mut cmds: ui.Cmds<shell.AppMsg>| {
+                desktop_on(mut s, move msg, mut cmds)
+            },
+        )
+        // Quit path: stop audio, release the keep-awake assertion, propagate the exit code.
+        sink_quit.close()
+        keep_quit.close()
+        code
+    }
+}

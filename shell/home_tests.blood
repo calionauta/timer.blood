@@ -1,0 +1,304 @@
+/// `shell_home`: Home screen sections, cards, messages, confirm flow, duplicate, truncation and copy.
+namespace shell
+
+struct Probe {
+    home: HomeState = HomeState {}
+    sent: Vec<HomeMsg> = []
+}
+
+priv fn bp(id: str, name: str) -> core.BreathingProgram {
+    core.BreathingProgram {
+        id: id.clone()
+        name: name.clone()
+        inhale_ms: 4000
+        hold_full_ms: 7000
+        exhale_ms: 8000
+        hold_empty_ms: 0
+        rounds: 8
+        prepare_ms: 3000
+        variation: core.Variation {}
+        seed: 0
+    }
+}
+
+priv fn si(name: str, sets: u64, reps: u64) -> core.Item {
+    core.Item {
+        name: .Some(name.clone())
+        sets
+        spec: .Reps { target: reps, pace_ms: .None }
+        rest_ms: 0
+        rest_after_item_ms: .None
+    }
+}
+
+priv fn state_with() -> HomeState {
+    let breathing = Vec.with_capacity<core.BreathingProgram>(1)
+    breathing.push(bp("b1", "Respiração 4-7-8"))
+    let items = Vec.with_capacity<core.Item>(3)
+    let i: u64 = 0
+    while i < 3u64 {
+        items.push(si("Exercício ${i + 1}", 4u64, 10u64))
+        i += 1u64
+    }
+    let strength = Vec.with_capacity<core.StrengthProgram>(1)
+    strength.push(core.StrengthProgram { id: "s1", name: .Some("Circuito"), items: move items })
+    HomeState { library: core.Library { breathing: move breathing, strength: move strength } }
+}
+
+priv fn probe_draw(p: Probe, mut v: ui.View<HomeMsg>) {
+    home_view(p.home, mut v)
+}
+
+priv fn probe_on(mut p: Probe, move msg: HomeMsg, move cmds: ui.Cmds<HomeMsg>) -> ui.Cmds<HomeMsg> {
+    p.sent.push(msg)
+    home_update(mut p.home, move msg, move cmds)
+}
+
+priv fn pump(mut w: ui.Scene<HomeMsg>, mut p: Probe, mut sh: ui.Window) {
+    let _ = w.step_with(p, mut sh, ui.OutlineText { advance: 8.5 }, probe_draw)
+}
+
+priv fn tap(mut w: ui.Scene<HomeMsg>, mut p: Probe, mut sh: ui.Window, id: ui.Id) {
+    let .Some(r) = w.rect_of(id) else {
+        assert false
+        return
+    }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    w.input_with(mut p, .Move { x, y }, probe_draw, probe_on)
+    w.input_with(mut p, .Down { x, y }, probe_draw, probe_on)
+    w.input_with(mut p, .Up { x, y }, probe_draw, probe_on)
+    pump(mut w, mut p, mut sh)
+}
+
+priv fn section_id(kind: HomeKind) -> ui.Id {
+    let sec = if kind == HomeKind.Breathing { "breathing" } else { "strength" }
+    ui.key("root").child("content").child("sections").child(sec)
+}
+
+priv fn card_id(kind: HomeKind, i: u64) -> ui.Id {
+    section_id(kind).child("cards").child("card").index(i)
+}
+
+priv fn card_button(kind: HomeKind, i: u64, group: str, key: str) -> ui.Id {
+    card_id(kind, i).child(group).child(key)
+}
+
+priv fn rendered_text(w: ui.Scene<HomeMsg>) -> str {
+    std.text.from_utf8_slice(w.slab.v.decl.bytes.view_of()) ?? ""
+}
+
+priv fn node_text(w: ui.Scene<HomeMsg>, id: ui.Id) -> str {
+    let .Some(ix) = w.slab.v.decl.find(id) else { return "" }
+    let u = ix.to_u64()
+    if u >= w.slab.v.decl.text_at.len() { return "" }
+    let at = w.slab.v.decl.text_at[u].to_u64()
+    let len = w.slab.v.decl.text_len[u].to_u64()
+    let bytes = w.slab.v.decl.bytes.view_of()
+    std.text.from_utf8_slice(bytes[at..at + len]) ?? ""
+}
+
+priv fn last_sent(p: Probe) -> HomeMsg {
+    assert p.sent.len() > 0u64
+    p.sent[p.sent.len() - 1u64]
+}
+
+test "shell_home: renders both sections with pt-BR labels and empty state hints" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe {}
+    pump(mut w, mut p, mut sh)
+    let text = rendered_text(w)
+    assert std.text.contains(text, LIBRARY)
+    assert std.text.contains(text, SETTINGS)
+    assert std.text.contains(text, BREATHING)
+    assert std.text.contains(text, STRENGTH)
+    assert std.text.contains(text, NEW_PROGRAM)
+    assert std.text.contains(text, EMPTY_BREATHING_HINT)
+    assert std.text.contains(text, EMPTY_STRENGTH_HINT)
+    assert node_text(w, section_id(.Breathing).child("header").child("title")) == BREATHING
+    assert node_text(w, section_id(.Strength).child("header").child("title")) == STRENGTH
+    assert node_text(w, section_id(.Breathing).child("hint")) == EMPTY_BREATHING_HINT
+    assert node_text(w, section_id(.Strength).child("hint")) == EMPTY_STRENGTH_HINT
+    assert w.rect_of(ui.key("root").child("header").child("settings")) is .Some(_)
+    assert w.rect_of(section_id(.Breathing).child("header").child("new")) is .Some(_)
+    assert w.rect_of(section_id(.Strength).child("header").child("new")) is .Some(_)
+}
+
+test "shell_home: program cards show name and summary lines" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe { home: state_with() }
+    pump(mut w, mut p, mut sh)
+    assert node_text(w, card_id(.Breathing, 0).child("head").child("info").child("name")) == "Respiração 4-7-8"
+    assert node_text(w, card_id(.Breathing, 0).child("head").child("info").child("summary")) == "4-7-8 · 8 voltas"
+    assert node_text(w, card_id(.Strength, 0).child("head").child("info").child("name")) == "Circuito"
+    assert node_text(w, card_id(.Strength, 0).child("head").child("info").child("summary")) == "3 exercícios · 12 séries"
+    let p1 = bp("one", "Una")
+    assert breath_summary(core.BreathingProgram { rounds: 1, ..p1 }) == "4-7-8 · 1 volta"
+    assert fmt_ms(7500) == "7.5"
+    assert fmt_ms(4000) == "4"
+    let single = core.StrengthProgram { id: "s", name: .None, items: [si("Agachamento", 1, 10)] }
+    assert strength_name(single) == STRENGTH
+    assert strength_summary(single) == "1 exercício · 1 série"
+}
+
+test "shell_home: taps emit expected messages" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe { home: state_with() }
+    pump(mut w, mut p, mut sh)
+
+    tap(mut w, mut p, mut sh, ui.key("root").child("header").child("settings"))
+    assert last_sent(p) == HomeMsg.Settings
+
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "actions", "start"))
+    assert last_sent(p) == HomeMsg.Start { kind: .Breathing, index: 0 }
+    assert p.home.started is .Some(StartRequest { kind: .Breathing, id: "b1" })
+    assert p.home.last_used is .Some(LastUsed { kind: .Breathing, id: "b1" })
+
+    tap(mut w, mut p, mut sh, section_id(.Breathing).child("header").child("new"))
+    assert last_sent(p) == HomeMsg.New { kind: .Breathing }
+    assert p.home.pending_new is .Some(.Breathing)
+
+    tap(mut w, mut p, mut sh, section_id(.Strength).child("header").child("new"))
+    assert last_sent(p) == HomeMsg.New { kind: .Strength }
+    assert p.home.pending_new is .Some(.Strength)
+
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "head", "overflow"))
+    assert last_sent(p) == HomeMsg.OpenMenu { kind: .Strength, index: 0 }
+    assert p.home.menu is .Some(CardRef { kind: .Strength, index: 0 })
+    let open_text = rendered_text(w)
+    assert std.text.contains(open_text, DUPLICATE)
+    assert std.text.contains(open_text, DELETE)
+    assert node_text(w, card_button(.Strength, 0, "menu", "duplicate")) == DUPLICATE
+    assert node_text(w, card_button(.Strength, 0, "menu", "delete")) == DELETE
+
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "head", "overflow"))
+    assert last_sent(p) == HomeMsg.CloseMenu
+    assert p.home.menu is .None
+    assert !std.text.contains(rendered_text(w), DELETE)
+
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "head", "overflow"))
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "menu", "delete"))
+    assert last_sent(p) == HomeMsg.AskDelete { kind: .Strength, index: 0 }
+    assert p.home.confirm is .Some(CardRef { kind: .Strength, index: 0 })
+    assert p.home.library.strength.len() == 1u64
+
+    tap(mut w, mut p, mut sh, ui.key("root").child("confirm").child("buttons").child("cancel"))
+    assert last_sent(p) == HomeMsg.CancelDelete
+    assert p.home.confirm is .None
+}
+
+test "shell_home: delete requires confirm and cancel keeps the program" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe { home: state_with() }
+    pump(mut w, mut p, mut sh)
+
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "actions", "start"))
+    assert p.home.last_used is .Some(LastUsed { kind: .Breathing, id: "b1" })
+
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "head", "overflow"))
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "menu", "delete"))
+    assert p.home.library.breathing.len() == 1u64
+    assert p.home.confirm is .Some(CardRef { kind: .Breathing, index: 0 })
+    assert std.text.contains(rendered_text(w), DELETE_CONFIRM)
+
+    tap(mut w, mut p, mut sh, ui.key("root").child("confirm").child("buttons").child("cancel"))
+    assert p.home.library.breathing.len() == 1u64
+    assert p.home.confirm is .None
+    assert !std.text.contains(rendered_text(w), DELETE_CONFIRM)
+    assert p.home.library.breathing[0].id == "b1"
+
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "head", "overflow"))
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "menu", "delete"))
+    tap(mut w, mut p, mut sh, ui.key("root").child("confirm").child("buttons").child("confirm_delete"))
+    assert last_sent(p) == HomeMsg.ConfirmDelete
+    assert p.home.library.breathing.len() == 0u64
+    assert p.home.confirm is .None
+    assert p.home.last_used is .None
+    assert std.text.contains(rendered_text(w), EMPTY_BREATHING_HINT)
+}
+
+test "shell_home: duplicate creates a copy with new id" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe { home: state_with() }
+    pump(mut w, mut p, mut sh)
+
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "head", "overflow"))
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "menu", "duplicate"))
+    assert last_sent(p) == HomeMsg.Duplicate { kind: .Breathing, index: 0 }
+    assert p.home.library.breathing.len() == 2u64
+    let first = p.home.library.breathing[0]
+    let copy = p.home.library.breathing[1]
+    assert copy.id != first.id
+    assert copy.name == first.name
+    assert copy.inhale_ms == first.inhale_ms && copy.hold_full_ms == first.hold_full_ms
+    assert copy.exhale_ms == first.exhale_ms && copy.rounds == first.rounds
+
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "head", "overflow"))
+    tap(mut w, mut p, mut sh, card_button(.Breathing, 0, "menu", "duplicate"))
+    assert p.home.library.breathing.len() == 3u64
+    assert p.home.library.breathing[2].id != p.home.library.breathing[0].id
+    assert p.home.library.breathing[2].id != p.home.library.breathing[1].id
+
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "head", "overflow"))
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "menu", "duplicate"))
+    assert p.home.library.strength.len() == 2u64
+    let s0 = p.home.library.strength[0]
+    let s1 = p.home.library.strength[1]
+    assert s1.id != s0.id
+    assert s1.items.len() == s0.items.len()
+    assert strength_summary(s1) == strength_summary(s0)
+}
+
+test "shell_home: long names truncate without panic" {
+    let long: str = ""
+    for _ in 0..20u64 {
+        long.push("Programação muito longa ")
+    }
+    let fitted = display_name(long)
+    assert fitted.len() < long.len()
+    assert fitted.ends_with("…")
+    assert fmt_ms(0) == "0"
+
+    let state = state_with()
+    state.library.breathing[0].name = long.clone()
+    state.library.strength[0].name = .Some(long.clone())
+
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe { home: state }
+    pump(mut w, mut p, mut sh)
+    let b_name = node_text(w, card_id(.Breathing, 0).child("head").child("info").child("name"))
+    let s_name = node_text(w, card_id(.Strength, 0).child("head").child("info").child("name"))
+    assert b_name == fitted
+    assert s_name == fitted
+    assert b_name.ends_with("…")
+}
+
+test "shell_home: start sets last used and quick start restarts it" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<HomeMsg>(256, 420.0, 900.0)
+    let p = Probe { home: state_with() }
+    pump(mut w, mut p, mut sh)
+    assert w.rect_of(ui.key("root").child("last_used")) is .None
+    assert !std.text.contains(rendered_text(w), LAST_USED)
+
+    tap(mut w, mut p, mut sh, card_button(.Strength, 0, "actions", "start"))
+    assert p.home.last_used is .Some(LastUsed { kind: .Strength, id: "s1" })
+    assert p.home.started is .Some(StartRequest { kind: .Strength, id: "s1" })
+    assert std.text.contains(rendered_text(w), LAST_USED)
+    assert std.text.contains(rendered_text(w), QUICK_START)
+    let quick = ui.key("root").child("last_used").child("actions").child("quick_start")
+    assert w.rect_of(quick) is .Some(_)
+    assert node_text(w, ui.key("root").child("last_used").child("name")) == "Circuito"
+
+    p.home.started = .None
+    tap(mut w, mut p, mut sh, quick)
+    assert last_sent(p) == HomeMsg.QuickStart
+    assert p.home.started is .Some(StartRequest { kind: .Strength, id: "s1" })
+    assert p.home.last_used is .Some(LastUsed { kind: .Strength, id: "s1" })
+}

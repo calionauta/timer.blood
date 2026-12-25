@@ -1,0 +1,176 @@
+namespace core
+
+/// Sound settings that gate cue planning. `volume` is 0..100.
+@derive(Copy, Eq)
+pub struct CueSettings {
+    pub breath_cues: bool = true
+    pub countdown_cues: bool = true
+    pub strength_cues: bool = true
+    pub ambient: bool = true
+    pub volume: u64 = 80
+}
+
+/// Session state at the moment events are planned; only `Running` emits cues.
+@derive(Copy, Eq)
+pub enum CueGate {
+    Running
+    Paused
+    Stopped
+    Finished
+}
+
+/// Sound family a cue belongs to; also its duplicate-suppression bucket.
+@derive(Copy, Eq)
+pub enum CueCategory {
+    Breath
+    Countdown
+    Strength
+    Complete
+}
+
+/// One sound the adapter should play.
+@derive(Copy, Eq)
+pub enum CueKind {
+    /// A breathing phase began; the phase kind selects the tone.
+    BreathPhase { phase: BreathState }
+    Countdown { seconds_left: u64 }
+    SetEnd
+    RestEnd
+    SessionComplete
+}
+
+/// A planned sound: what to play, its category and the settings volume.
+@derive(Copy, Eq)
+pub struct Cue {
+    pub kind: CueKind
+    pub category: CueCategory
+    pub volume: u64
+}
+
+/// Same-category cues closer than this are duplicates and dropped.
+const CUE_DUP_WINDOW_MS: u64 = 120
+
+priv fn cue_cat_index(c: CueCategory) -> u64 {
+    match c {
+        .Breath => 0,
+        .Countdown => 1,
+        .Strength => 2,
+        .Complete => 3,
+    }
+}
+
+priv fn cue_volume(s: CueSettings) -> u64 {
+    if s.volume > 100 { 100 } else { s.volume }
+}
+
+priv fn cue_enabled(s: CueSettings, category: CueCategory) -> bool {
+    if s.volume == 0 {
+        return false
+    }
+    match category {
+        .Breath => s.breath_cues,
+        .Countdown => s.countdown_cues,
+        .Strength => s.strength_cues,
+        .Complete => true,
+    }
+}
+
+/// True when the ambient bed should play: enabled and not muted.
+pub fn ambient_active(s: CueSettings) -> bool {
+    s.ambient && s.volume > 0
+}
+
+/// Maps session events to ordered cues. Remembers when each category last
+/// emitted so duplicates within `CUE_DUP_WINDOW_MS` are dropped.
+pub struct CuePlanner {
+    pub settings: CueSettings = CueSettings {}
+    priv seen: [bool; 4] = [false, false, false, false]
+    priv last_ms: [u64; 4] = [0, 0, 0, 0]
+}
+
+pub fn CuePlanner.new(settings: CueSettings) -> CuePlanner {
+    CuePlanner { settings }
+}
+
+priv fn CuePlanner.emit(mut p: CuePlanner, kind: CueKind, category: CueCategory, now_ms: u64, mut out: Vec<Cue>) {
+    if !cue_enabled(p.settings, category) {
+        return
+    }
+    let idx = cue_cat_index(category)
+    if p.seen[idx] && now_ms >= p.last_ms[idx] && now_ms - p.last_ms[idx] < CUE_DUP_WINDOW_MS {
+        return
+    }
+    p.seen[idx] = true
+    p.last_ms[idx] = now_ms
+    out.push(Cue { kind, category, volume: cue_volume(p.settings) })
+}
+
+/// Maps breathing session events to cues at `now_ms`.
+/// Silent unless the gate is `Running`.
+pub fn plan_breath(mut p: CuePlanner, events: Vec<BreathEvent>, gate: CueGate, now_ms: u64) -> Vec<Cue> {
+    let out: Vec<Cue> = []
+    if !(gate is .Running) {
+        return out
+    }
+    let i: u64 = 0
+    while i < events.len() {
+        match events[i] {
+            .PhaseEntered { phase, .. } => {
+                p.emit(.BreathPhase { phase }, .Breath, now_ms, mut out)
+            },
+            .RoundStarted { .. } => {},
+            .SessionFinished { .. } => {
+                p.emit(.SessionComplete, .Complete, now_ms, mut out)
+            },
+        }
+        i += 1
+    }
+    out
+}
+
+/// Maps strength session events to cues at `now_ms`.
+/// Countdown bursts keep only the final tick; a stopped finish stays silent.
+pub fn plan_strength(mut p: CuePlanner, events: Vec<StrengthEvent>, gate: CueGate, now_ms: u64) -> Vec<Cue> {
+    let out: Vec<Cue> = []
+    if !(gate is .Running) {
+        return out
+    }
+    // A tick that jumps several seconds coalesces to its final countdown value.
+    let last_cd: u64 = 0
+    let has_cd = false
+    let k: u64 = 0
+    while k < events.len() {
+        match events[k] {
+            .CountdownTick { seconds_left } => {
+                last_cd = seconds_left
+                has_cd = true
+            },
+            _ => {},
+        }
+        k += 1
+    }
+    let cd_done = false
+    let i: u64 = 0
+    while i < events.len() {
+        match events[i] {
+            .CountdownTick { .. } => {
+                if !cd_done {
+                    cd_done = true
+                    if has_cd && last_cd >= 1 && last_cd <= 3 {
+                        p.emit(.Countdown { seconds_left: last_cd }, .Countdown, now_ms, mut out)
+                    }
+                }
+            },
+            .SetEnded { .. } => { p.emit(.SetEnd, .Strength, now_ms, mut out) },
+            .RestEnded { .. } => { p.emit(.RestEnd, .Strength, now_ms, mut out) },
+            .SessionFinished { summary } => {
+                if !summary.stopped {
+                    p.emit(.SessionComplete, .Complete, now_ms, mut out)
+                }
+            },
+            _ => {},
+        }
+        i += 1
+    }
+    out
+}

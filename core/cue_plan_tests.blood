@@ -1,0 +1,190 @@
+namespace core
+
+priv fn cue_summary(stopped: bool) -> StrengthSummary {
+    StrengthSummary { stopped }
+}
+
+test "cue_plan: breath phase transitions map to one tone per phase kind and finish completes" {
+    let p = CuePlanner.new(CueSettings { volume: 60 })
+    let prep: Vec<BreathEvent> = [
+        BreathEvent.PhaseEntered { phase: .Prepare, planned_ms: 1000 },
+        BreathEvent.RoundStarted { round: 1 },
+    ]
+    assert plan_breath(mut p, prep, .Running, 1000) == [
+        Cue { kind: .BreathPhase { phase: .Prepare }, category: .Breath, volume: 60 },
+    ]
+    let inhale: Vec<BreathEvent> = [BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 4000 }]
+    assert plan_breath(mut p, inhale, .Running, 2000) == [
+        Cue { kind: .BreathPhase { phase: .Inhale }, category: .Breath, volume: 60 },
+    ]
+    let hold_full: Vec<BreathEvent> = [BreathEvent.PhaseEntered { phase: .HoldFull, planned_ms: 2000 }]
+    assert plan_breath(mut p, hold_full, .Running, 3000) == [
+        Cue { kind: .BreathPhase { phase: .HoldFull }, category: .Breath, volume: 60 },
+    ]
+    let exhale: Vec<BreathEvent> = [BreathEvent.PhaseEntered { phase: .Exhale, planned_ms: 6000 }]
+    assert plan_breath(mut p, exhale, .Running, 4000) == [
+        Cue { kind: .BreathPhase { phase: .Exhale }, category: .Breath, volume: 60 },
+    ]
+    let hold_empty: Vec<BreathEvent> = [BreathEvent.PhaseEntered { phase: .HoldEmpty, planned_ms: 1000 }]
+    assert plan_breath(mut p, hold_empty, .Running, 5000) == [
+        Cue { kind: .BreathPhase { phase: .HoldEmpty }, category: .Breath, volume: 60 },
+    ]
+    let done: Vec<BreathEvent> = [BreathEvent.SessionFinished { elapsed_ms: 16000 }]
+    assert plan_breath(mut p, done, .Running, 6000) == [
+        Cue { kind: .SessionComplete, category: .Complete, volume: 60 },
+    ]
+}
+
+test "cue_plan: strength events map countdown, set end, rest end and completion" {
+    let p = CuePlanner.new(CueSettings { volume: 70 })
+    let cd: Vec<StrengthEvent> = [StrengthEvent.CountdownTick { seconds_left: 3 }]
+    assert plan_strength(mut p, cd, .Running, 500) == [
+        Cue { kind: .Countdown { seconds_left: 3 }, category: .Countdown, volume: 70 },
+    ]
+    let set_end: Vec<StrengthEvent> = [
+        StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 10, skipped: false },
+    ]
+    assert plan_strength(mut p, set_end, .Running, 700) == [
+        Cue { kind: .SetEnd, category: .Strength, volume: 70 },
+    ]
+    let rest_end: Vec<StrengthEvent> = [StrengthEvent.RestEnded { skipped: false }]
+    assert plan_strength(mut p, rest_end, .Running, 900) == [
+        Cue { kind: .RestEnd, category: .Strength, volume: 70 },
+    ]
+    let done: Vec<StrengthEvent> = [StrengthEvent.SessionFinished { summary: cue_summary(false) }]
+    assert plan_strength(mut p, done, .Running, 1100) == [
+        Cue { kind: .SessionComplete, category: .Complete, volume: 70 },
+    ]
+}
+
+test "cue_plan: countdown burst coalesces to the final tick" {
+    let p = CuePlanner.new(CueSettings {})
+    let burst: Vec<StrengthEvent> = [
+        StrengthEvent.CountdownTick { seconds_left: 3 },
+        StrengthEvent.CountdownTick { seconds_left: 2 },
+        StrengthEvent.CountdownTick { seconds_left: 1 },
+    ]
+    assert plan_strength(mut p, burst, .Running, 1000) == [
+        Cue { kind: .Countdown { seconds_left: 1 }, category: .Countdown, volume: 80 },
+    ]
+    // Two seconds skipped at once also keeps only the final value.
+    let jump: Vec<StrengthEvent> = [
+        StrengthEvent.CountdownTick { seconds_left: 2 },
+        StrengthEvent.CountdownTick { seconds_left: 1 },
+    ]
+    assert plan_strength(mut p, jump, .Running, 2000) == [
+        Cue { kind: .Countdown { seconds_left: 1 }, category: .Countdown, volume: 80 },
+    ]
+}
+
+test "cue_plan: duplicate same-category cues within 120 ms are dropped" {
+    let p = CuePlanner.new(CueSettings {})
+    let set_end: Vec<StrengthEvent> = [
+        StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 8, skipped: false },
+    ]
+    let rest_end: Vec<StrengthEvent> = [StrengthEvent.RestEnded { skipped: false }]
+    assert plan_strength(mut p, set_end, .Running, 1000).len() == 1
+    // Same category 119 ms later: dropped.
+    assert plan_strength(mut p, rest_end, .Running, 1119) == []
+    // 120 ms after the emitted cue: allowed again.
+    assert plan_strength(mut p, rest_end, .Running, 1120) == [
+        Cue { kind: .RestEnd, category: .Strength, volume: 80 },
+    ]
+    // A different category at the same instant is not a duplicate.
+    let phase: Vec<BreathEvent> = [BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 4000 }]
+    assert plan_breath(mut p, phase, .Running, 1120) == [
+        Cue { kind: .BreathPhase { phase: .Inhale }, category: .Breath, volume: 80 },
+    ]
+}
+
+test "cue_plan: disabled categories and volume zero produce empty plans" {
+    let breath_off = CuePlanner.new(CueSettings { breath_cues: false })
+    let breath_events: Vec<BreathEvent> = [
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 4000 },
+        BreathEvent.SessionFinished { elapsed_ms: 4000 },
+    ]
+    assert plan_breath(mut breath_off, breath_events, .Running, 1000) == [
+        Cue { kind: .SessionComplete, category: .Complete, volume: 80 },
+    ]
+
+    let no_cd = CuePlanner.new(CueSettings { countdown_cues: false })
+    let cd: Vec<StrengthEvent> = [StrengthEvent.CountdownTick { seconds_left: 2 }]
+    assert plan_strength(mut no_cd, cd, .Running, 1000) == []
+
+    let no_strength = CuePlanner.new(CueSettings { strength_cues: false })
+    let set_end: Vec<StrengthEvent> = [
+        StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 5, skipped: false },
+    ]
+    assert plan_strength(mut no_strength, set_end, .Running, 1000) == []
+
+    let no_strength2 = CuePlanner.new(CueSettings { strength_cues: false })
+    let rest_end: Vec<StrengthEvent> = [StrengthEvent.RestEnded { skipped: false }]
+    assert plan_strength(mut no_strength2, rest_end, .Running, 1000) == []
+
+    let muted = CuePlanner.new(CueSettings { volume: 0 })
+    let done: Vec<StrengthEvent> = [StrengthEvent.SessionFinished { summary: cue_summary(false) }]
+    assert plan_strength(mut muted, done, .Running, 1000) == []
+    let muted2 = CuePlanner.new(CueSettings { volume: 0 })
+    let muted_events: Vec<BreathEvent> = [
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 4000 },
+        BreathEvent.SessionFinished { elapsed_ms: 4000 },
+    ]
+    assert plan_breath(mut muted2, muted_events, .Running, 1000) == []
+
+    // Ambient bed follows its own toggle and muting.
+    assert ambient_active(CueSettings {})
+    assert !ambient_active(CueSettings { ambient: false })
+    assert !ambient_active(CueSettings { volume: 0 })
+}
+
+test "cue_plan: volume passes through to every cue and clamps at 100" {
+    let p = CuePlanner.new(CueSettings { volume: 55 })
+    let set_end: Vec<StrengthEvent> = [
+        StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 3, skipped: false },
+    ]
+    assert plan_strength(mut p, set_end, .Running, 1000) == [
+        Cue { kind: .SetEnd, category: .Strength, volume: 55 },
+    ]
+    let cd: Vec<StrengthEvent> = [StrengthEvent.CountdownTick { seconds_left: 1 }]
+    assert plan_strength(mut p, cd, .Running, 1100) == [
+        Cue { kind: .Countdown { seconds_left: 1 }, category: .Countdown, volume: 55 },
+    ]
+    let done: Vec<StrengthEvent> = [StrengthEvent.SessionFinished { summary: cue_summary(false) }]
+    assert plan_strength(mut p, done, .Running, 1200) == [
+        Cue { kind: .SessionComplete, category: .Complete, volume: 55 },
+    ]
+    let loud = CuePlanner.new(CueSettings { volume: 180 })
+    let loud_done: Vec<StrengthEvent> = [StrengthEvent.SessionFinished { summary: cue_summary(false) }]
+    assert plan_strength(mut loud, loud_done, .Running, 1200) == [
+        Cue { kind: .SessionComplete, category: .Complete, volume: 100 },
+    ]
+}
+
+test "cue_plan: paused, stopped and finished gates are silent" {
+    let events: Vec<BreathEvent> = [
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 4000 },
+        BreathEvent.SessionFinished { elapsed_ms: 4000 },
+    ]
+    let p = CuePlanner.new(CueSettings {})
+    assert plan_breath(mut p, events, .Paused, 1000) == []
+    assert plan_breath(mut p, events, .Stopped, 1000) == []
+    assert plan_breath(mut p, events, .Finished, 1000) == []
+
+    let set_end: Vec<StrengthEvent> = [
+        StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 4, skipped: false },
+    ]
+    let q = CuePlanner.new(CueSettings {})
+    assert plan_strength(mut q, set_end, .Paused, 1000) == []
+    assert plan_strength(mut q, set_end, .Stopped, 1000) == []
+    assert plan_strength(mut q, set_end, .Finished, 1000) == []
+
+    // A stopped finish never plays the completion cue.
+    let stopped: Vec<StrengthEvent> = [StrengthEvent.SessionFinished { summary: cue_summary(true) }]
+    assert plan_strength(mut q, stopped, .Running, 1000) == []
+
+    // Once done, the gate silences further plans.
+    let done: Vec<StrengthEvent> = [StrengthEvent.SessionFinished { summary: cue_summary(false) }]
+    assert plan_strength(mut q, done, .Running, 2000).len() == 1
+    let tick: Vec<StrengthEvent> = [StrengthEvent.CountdownTick { seconds_left: 2 }]
+    assert plan_strength(mut q, tick, .Finished, 3000) == []
+}

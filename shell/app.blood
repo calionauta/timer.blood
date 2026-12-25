@@ -1,0 +1,1019 @@
+/// App: full state machine composing home, editors, players, settings and summary.
+/// Owns navigation, persisted CRUD, the main clock tick, sound dispatch and session resume.
+namespace shell
+
+@derive(Copy, Eq)
+pub enum AppRoute {
+    Home
+    BreathEditor
+    StrengthEditor
+    BreathPlayer
+    StrengthPlayer
+    Settings
+    Summary
+}
+
+@derive(Copy, Eq)
+pub enum SettingsMsg {
+    TogglePhase
+    ToggleSet
+    ToggleRest
+    ToggleCountdown
+    ToggleComplete
+    ToggleAmbient
+    StepVolume { delta: i64 }
+    StepPrepare { delta_s: i64 }
+    ToggleReduceMotion
+    ToggleKeepAwake
+    ToggleResumePrompt
+    Back
+}
+
+@derive(Eq)
+pub enum AppMsg {
+    Tick
+    Back
+    Suspend
+    Wake
+    Home(HomeMsg)
+    BreathEditor(BreathEditorMsg)
+    StrengthEditor(StrengthEditorMsg)
+    Settings(SettingsMsg)
+    BreathPlayer(BreathPlayerMsg)
+    StrengthPlayer(StrengthPlayerMsg)
+    Edit { kind: HomeKind, index: u64 }
+    ResumeAccept
+    ResumeDiscard
+    DismissError
+    SummaryDone
+}
+
+pub struct SummaryState {
+    pub kind: HomeKind = .Breathing
+    pub elapsed_ms: u64 = 0u64
+    pub rounds: u64 = 0u64
+    pub sets_completed: u64 = 0u64
+    pub reps_total: u64 = 0u64
+    pub skipped_count: u64 = 0u64
+    pub stopped: bool = false
+}
+
+pub struct AppState {
+    pub store: platform.Store
+    pub home: HomeState
+    pub settings: core.Settings
+    pub route: AppRoute
+    pub back_stack: Vec<AppRoute>
+    pub breath_editor: BreathEditorState
+    pub strength_editor: StrengthEditorState
+    pub breath_player: BreathPlayerState
+    pub strength_player: StrengthPlayerState
+    pub summary: SummaryState
+    pub resume_pending: core.SessionSnapshot
+    pub has_resume: bool
+    pub saved_snapshot: core.SessionSnapshot
+    pub has_saved_snapshot: bool
+    pub error: str
+    pub feeder: platform.SoundFeeder
+    pub ambient_on: bool
+}
+
+priv fn app_now_ms() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() / 1_000_000u64
+}
+
+priv fn app_idle_breath_player() -> BreathPlayerState {
+    let session = core.BreathSession.new(core.BreathingProgram { inhale_ms: 500u64, exhale_ms: 500u64 }, 0u64)
+    BreathPlayerState { session, planner: core.CuePlanner.new(core.CueSettings {}) }
+}
+
+priv fn app_idle_strength_player() -> StrengthPlayerState {
+    let session = core.StrengthSession.new(core.StrengthProgram {})
+    StrengthPlayerState { session, planner: core.CuePlanner.new(core.CueSettings {}) }
+}
+
+pub fn app_start(store: platform.Store) -> AppState needs { std.sys.Fs, std.sys.Clock } {
+    let error: str = ""
+    let settings = match try platform.Store.load_settings(store) {
+        .Ok(v) => v,
+        .Err(_) => { error = ERROR_LOAD.clone(); core.Settings {} },
+    }
+    let load = match try platform.Store.load_library(store) {
+        .Ok(v) => v,
+        .Err(_) => { error = ERROR_LOAD.clone(); core.LibraryLoad {} },
+    }
+    if load.errors.len() > 0u64 && error.len() == 0u64 { error = ERROR_LOAD.clone() }
+    let now = app_now_ms()
+    let loaded: Option<core.SessionSnapshot> = match try platform.Store.load_snapshot(store, now) {
+        .Ok(v) => v,
+        .Err(_) => { error = ERROR_LOAD.clone(); Option.None },
+    }
+    let home = HomeState { library: load.library }
+    let s = AppState {
+        store: platform.Store { base_dir: store.base_dir.clone() }
+        home
+        settings
+        route: .Home
+        back_stack: []
+        breath_editor: BreathEditorState {}
+        strength_editor: StrengthEditorState {}
+        breath_player: app_idle_breath_player()
+        strength_player: app_idle_strength_player()
+        summary: SummaryState {}
+        resume_pending: core.SessionSnapshot {}
+        has_resume: false
+        saved_snapshot: core.SessionSnapshot {}
+        has_saved_snapshot: false
+        error
+        feeder: platform.SoundFeeder.new()
+        ambient_on: false
+    }
+    match loaded {
+        .None => {}
+        .Some(snap) => {
+            if s.settings.resume_prompt && app_snapshot_program(s.home.library, snap) is .Some(_) {
+                s.resume_pending = snap.clone()
+                s.has_resume = true
+                s.saved_snapshot = snap
+                s.has_saved_snapshot = true
+            } else {
+                app_remove_snapshot_file(s)
+            }
+        },
+    }
+    s
+}
+
+priv fn app_kind_of(kind: core.SessionKind) -> HomeKind {
+    match kind {
+        .Breathing => .Breathing,
+        .Strength => .Strength,
+    }
+}
+
+priv fn app_session_kind(kind: HomeKind) -> core.SessionKind {
+    match kind {
+        .Breathing => .Breathing,
+        .Strength => .Strength,
+    }
+}
+
+priv fn app_snapshot_program(lib: core.Library, snap: core.SessionSnapshot) -> Option<u64> {
+    find_program(lib, app_kind_of(snap.kind), snap.program_id.clone())
+}
+
+priv fn app_remove_snapshot_file(s: AppState) needs { std.sys.Fs } {
+    let path = platform.Store.snapshot_path(s.store)
+    match try std.sys.Fs.remove(path) {
+        .Ok(_) => {},
+        .Err(_) => {},
+    }
+}
+
+priv fn app_discard_snapshot(mut s: AppState) needs { std.sys.Fs } {
+    app_remove_snapshot_file(s)
+    s.has_resume = false
+    s.resume_pending = core.SessionSnapshot {}
+    s.has_saved_snapshot = false
+    s.saved_snapshot = core.SessionSnapshot {}
+}
+
+priv fn app_clone_library(lib: core.Library) -> core.Library {
+    let out = core.Library {}
+    for p in lib.breathing { out.breathing.push(p.clone()) }
+    for p in lib.strength { out.strength.push(p.clone()) }
+    out
+}
+
+priv fn app_cue_settings(settings: core.Settings) -> core.CueSettings {
+    core.CueSettings {
+        breath_cues: settings.sounds.phase
+        countdown_cues: settings.sounds.countdown
+        strength_cues: settings.sounds.set || settings.sounds.rest
+        ambient: settings.sounds.ambient
+        volume: settings.volume
+    }
+}
+
+pub fn settings_view(settings: core.Settings, mut v: ui.View<SettingsMsg>) {
+    let p = palette()
+    let title_st = v.style(ui.Style { font: title_font(), color: .Some(p.text) })
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+        v.row("header", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
+            v.text("title", SETTINGS, title_st)
+            v.space()
+            secondary_button(mut v, "back", BACK, p, SettingsMsg.Back)
+        }
+        card(mut v, "sound_card", p, |mut v| {
+            let label_st = v.style(ui.Style { font: label_font(), color: .Some(p.muted) })
+            v.text("sound_title", SOUND, label_st)
+            toggle(mut v, "phase", SOUND_PHASE, settings.sounds.phase, p, SettingsMsg.TogglePhase)
+            toggle(mut v, "set", SOUND_SET, settings.sounds.set, p, SettingsMsg.ToggleSet)
+            toggle(mut v, "rest", SOUND_REST, settings.sounds.rest, p, SettingsMsg.ToggleRest)
+            toggle(mut v, "countdown", SOUND_COUNTDOWN, settings.sounds.countdown, p, SettingsMsg.ToggleCountdown)
+            toggle(mut v, "complete", SOUND_COMPLETE, settings.sounds.complete, p, SettingsMsg.ToggleComplete)
+            toggle(mut v, "ambient", SOUND_AMBIENT, settings.sounds.ambient, p, SettingsMsg.ToggleAmbient)
+            let vol = "${settings.volume}"
+            stepper(mut v, "volume", VOLUME, vol, p, SettingsMsg.StepVolume { delta: -5i64 }, SettingsMsg.StepVolume { delta: 5i64 })
+        })
+        card(mut v, "behavior_card", p, |mut v| {
+            toggle(mut v, "reduce_motion", REDUCE_MOTION, settings.reduce_motion, p, SettingsMsg.ToggleReduceMotion)
+            toggle(mut v, "keep_awake", KEEP_SCREEN_ON, settings.keep_awake, p, SettingsMsg.ToggleKeepAwake)
+            toggle(mut v, "resume_prompt", RESUME_PROMPT, settings.resume_prompt, p, SettingsMsg.ToggleResumePrompt)
+            let prep_s = settings.prepare_ms / 1000u64
+            let prep = "${prep_s} s"
+            stepper(mut v, "prepare", PREPARE_FIELD, prep, p, SettingsMsg.StepPrepare { delta_s: -1i64 }, SettingsMsg.StepPrepare { delta_s: 1i64 })
+        })
+    }
+}
+
+pub fn summary_view(s: SummaryState, mut v: ui.View<AppMsg>) {
+    let p = palette()
+    let title_st = v.style(ui.Style { font: title_font(), color: .Some(p.text) })
+    let secs = s.elapsed_ms / 1000u64
+    let round_text = "${s.rounds} ${if s.rounds == 1u64 { ROUND_LOWER } else { ROUNDS_LOWER }}"
+    let status_text = if s.stopped { STOPPED } else { COMPLETE }
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+        v.text("title", SUMMARY, title_st)
+        card(mut v, "summary_card", p, |mut v| {
+            let value_st = v.style(ui.Style { font: timer_font(TIMER_SMALL_PT), color: .Some(p.text) })
+            let label_st = v.style(ui.Style { font: label_font(), color: .Some(p.muted) })
+            if s.kind == HomeKind.Breathing {
+                v.text("elapsed_label", ELAPSED, label_st)
+                v.text("elapsed", "${secs} s", value_st)
+                v.text("rounds", round_text, value_st)
+            } else {
+                v.text("sets", "${s.sets_completed} ${SETS}", value_st)
+                v.text("reps", "${s.reps_total} ${REPS}", value_st)
+                v.text("skipped", "${s.skipped_count} ${SKIPPED}", label_st)
+            }
+            v.text("status", status_text, label_st)
+        })
+        primary_button(mut v, "done", FINISH, p, AppMsg.SummaryDone)
+    }
+}
+
+pub fn app_view(s: AppState, mut v: ui.View<AppMsg>) {
+    v.col("app", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        if s.error.len() > 0u64 {
+            let p = palette()
+            let err_st = v.style(ui.Style { font: label_font(), color: .Some(p.danger) })
+            v.row("error", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 8.0, pad: ui.Insets.xy(12.0, 6.0) }) { mut v =>
+                v.text("message", s.error.clone(), err_st)
+                v.space()
+                secondary_button(mut v, "dismiss", FINISH, p, AppMsg.DismissError)
+            }
+        }
+        if s.has_resume && s.route is .Home {
+            let p = palette()
+            let q_st = v.style(ui.Style { font: title_font(), color: .Some(p.text) })
+            card(mut v, "resume_prompt", p, |mut v| {
+                v.text("question", RESUME_SESSION, q_st)
+                v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                    primary_button(mut v, "accept", RESUME, p, AppMsg.ResumeAccept)
+                    secondary_button(mut v, "discard", DISCARD, p, AppMsg.ResumeDiscard)
+                }
+            })
+        }
+        match s.route {
+            .Home => v.scope("home", |move m: HomeMsg| -> AppMsg { AppMsg.Home(move m) }, |mut cv| {
+                home_view(s.home, mut cv)
+            }),
+            .BreathEditor => v.scope("breath_editor", |move m: BreathEditorMsg| -> AppMsg { AppMsg.BreathEditor(move m) }, |mut cv| {
+                breath_editor_view(s.breath_editor, mut cv)
+            }),
+            .StrengthEditor => v.scope("strength_editor", |move m: StrengthEditorMsg| -> AppMsg { AppMsg.StrengthEditor(move m) }, |mut cv| {
+                strength_editor_view(s.strength_editor, mut cv)
+            }),
+            .BreathPlayer => v.scope("breath_player", |move m: BreathPlayerMsg| -> AppMsg { AppMsg.BreathPlayer(move m) }, |mut cv| {
+                breath_player_view(s.breath_player, mut cv)
+            }),
+            .StrengthPlayer => v.scope("strength_player", |move m: StrengthPlayerMsg| -> AppMsg { AppMsg.StrengthPlayer(move m) }, |mut cv| {
+                strength_player_view(s.strength_player, mut cv)
+            }),
+            .Settings => v.scope("settings", |move m: SettingsMsg| -> AppMsg { AppMsg.Settings(move m) }, |mut cv| {
+                settings_view(s.settings, mut cv)
+            }),
+            .Summary => summary_view(s.summary, mut v),
+        }
+    }
+}
+
+priv fn app_pop(mut s: AppState) {
+    match try s.back_stack.pop() {
+        .Ok(r) => { s.route = r },
+        .Err(_) => { s.route = .Home },
+    }
+}
+
+priv fn app_route_to(mut s: AppState, route: AppRoute) {
+    s.back_stack.push(s.route)
+    s.route = route
+}
+
+priv fn app_go_home(mut s: AppState) {
+    s.back_stack.clear()
+    s.route = .Home
+}
+
+priv fn app_sync_audio<S: platform.SoundSink>(mut s: AppState, mut sink: S) {
+    if s.settings.volume == 0u64 {
+        platform.SoundFeeder.set_enabled(mut s.feeder, false)
+        let _dropped = platform.SoundFeeder.take_ops(mut s.feeder)
+        s.ambient_on = false
+        return
+    }
+    if !s.feeder.enabled {
+        platform.SoundFeeder.set_enabled(mut s.feeder, true)
+        platform.SoundFeeder.flush(mut s.feeder, mut sink)
+    }
+}
+
+priv fn app_sync_ambient<S: platform.SoundSink>(mut s: AppState, mut sink: S) {
+    if s.settings.volume == 0u64 {
+        s.ambient_on = false
+        return
+    }
+    let want = s.route is .BreathPlayer && s.settings.sounds.ambient
+        && !(s.breath_player.session.state is .Done)
+        && !s.breath_player.session.paused
+        && !s.breath_player.stopped
+    if want == s.ambient_on { return }
+    if want {
+        platform.SoundFeeder.start_ambient(mut s.feeder, s.settings.volume)
+        platform.SoundFeeder.flush(mut s.feeder, mut sink)
+        s.ambient_on = true
+    } else {
+        platform.SoundFeeder.stop_ambient(mut s.feeder)
+        platform.SoundFeeder.flush(mut s.feeder, mut sink)
+        s.ambient_on = false
+    }
+}
+
+priv fn app_cue_allowed(toggles: core.SoundToggles, kind: core.CueKind) -> bool {
+    match kind {
+        .BreathPhase { .. } => toggles.phase,
+        .Countdown { .. } => toggles.countdown,
+        .SetEnd => toggles.set,
+        .RestEnd => toggles.rest,
+        .SessionComplete => toggles.complete,
+    }
+}
+
+priv fn app_sound_kind(kind: core.CueKind) -> Option<sound.CueKind> {
+    match kind {
+        .BreathPhase { phase } => match phase {
+            .Prepare => .None,
+            .Inhale => .Some(sound.CueKind.BreathInhale),
+            .HoldFull => .Some(sound.CueKind.BreathHoldFull),
+            .Exhale => .Some(sound.CueKind.BreathExhale),
+            .HoldEmpty => .Some(sound.CueKind.BreathHoldEmpty),
+            .Done => .None,
+        },
+        .Countdown { .. } => .Some(sound.CueKind.Tick),
+        .SetEnd => .Some(sound.CueKind.SetEnd),
+        .RestEnd => .Some(sound.CueKind.RestEnd),
+        .SessionComplete => .Some(sound.CueKind.Complete),
+    }
+}
+
+priv fn app_dispatch_breath_cues<S: platform.SoundSink>(mut s: AppState, mut sink: S) {
+    let n = s.breath_player.cues.len()
+    let i = 0u64
+    while i < n {
+        let cue = s.breath_player.cues[i]
+        if s.settings.volume > 0u64 && app_cue_allowed(s.settings.sounds, cue.kind) {
+            match app_sound_kind(cue.kind) {
+                .Some(k) => {
+                    platform.SoundFeeder.submit_cue(mut s.feeder, k, s.settings.volume)
+                    platform.SoundFeeder.flush(mut s.feeder, mut sink)
+                },
+                .None => {},
+            }
+        }
+        i += 1u64
+    }
+    s.breath_player.cues.clear()
+}
+
+priv fn app_dispatch_strength_cues<S: platform.SoundSink>(mut s: AppState, mut sink: S) {
+    let n = s.strength_player.cues.len()
+    let i = 0u64
+    while i < n {
+        let cue = s.strength_player.cues[i]
+        if s.settings.volume > 0u64 && app_cue_allowed(s.settings.sounds, cue.kind) {
+            match app_sound_kind(cue.kind) {
+                .Some(k) => {
+                    platform.SoundFeeder.submit_cue(mut s.feeder, k, s.settings.volume)
+                    platform.SoundFeeder.flush(mut s.feeder, mut sink)
+                },
+                .None => {},
+            }
+        }
+        i += 1u64
+    }
+    s.strength_player.cues.clear()
+}
+
+priv fn app_breath_step(session: core.BreathSession) -> u64 needs { std.sys.Clock } {
+    if session.state is .Done { return 0u64 }
+    let probe = core.BreathSession.new(session.program.clone(), session.seed)
+    let _start = probe.start()
+    let step = 0u64
+    let guard = 0u64
+    while guard < 100_000u64 && !(probe.state is .Done) {
+        if probe.state == session.state && probe.round == session.round { break }
+        let _skip = probe.skip()
+        step += 1u64
+        guard += 1u64
+    }
+    step
+}
+
+priv fn app_strength_step(session: core.StrengthSession) -> u64 {
+    let steps = core.expand(session.program.clone())
+    let cur = session.current_step()
+    let found: Option<u64> = .None
+    let i = 0u64
+    while i < steps.len() {
+        if steps[i] == cur { found = .Some(i); break }
+        i += 1u64
+    }
+    match found {
+        .Some(ix) => ix,
+        .None => 0u64,
+    }
+}
+
+priv fn app_strength_step_ms(session: core.StrengthSession) -> u64 {
+    match session.current_step() {
+        .Prepare => session.lead_in_ms,
+        .Work { spec } => match spec {
+            .Time { duration_ms } => duration_ms,
+            .Reps { target, pace_ms } => match pace_ms {
+                .Some(pace) => target * pace,
+                .None => 0u64,
+            },
+        },
+        .Rest { duration_ms } => duration_ms,
+        .ItemRest { duration_ms } => duration_ms,
+        .Done => 0u64,
+    }
+}
+
+priv fn app_breath_snapshot(s: AppState, now_ms: u64) -> Option<core.SessionSnapshot> needs { std.sys.Clock } {
+    let bp = s.breath_player
+    if bp.session.state is .Done || bp.stopped { return .None }
+    let step = app_breath_step(bp.session)
+    let rem = bp.session.remaining_ms(now_ms)
+    let progress = if bp.session.phase_ms > rem { bp.session.phase_ms - rem } else { 0u64 }
+    .Some(core.SessionSnapshot {
+        kind: .Breathing
+        program_id: bp.session.program.id.clone()
+        step
+        progress_ms: progress
+        saved_at_ms: now_ms
+    })
+}
+
+priv fn app_strength_snapshot(s: AppState, now_ms: u64) -> Option<core.SessionSnapshot> {
+    let sp = s.strength_player
+    if sp.session.state is .Done || sp.stopped { return .None }
+    let step = app_strength_step(sp.session)
+    let rem = sp.session.remaining_ms(now_ms)
+    let total = app_strength_step_ms(sp.session)
+    let progress = if total > rem { total - rem } else { 0u64 }
+    let pid = sp.session.program.id.clone()
+    .Some(core.SessionSnapshot {
+        kind: .Strength
+        program_id: pid
+        step
+        progress_ms: progress
+        saved_at_ms: now_ms
+    })
+}
+
+priv fn app_current_snapshot(s: AppState, now_ms: u64) -> Option<core.SessionSnapshot> needs { std.sys.Clock } {
+    match s.route {
+        .BreathPlayer => app_breath_snapshot(s, now_ms),
+        .StrengthPlayer => app_strength_snapshot(s, now_ms),
+        _ => .None,
+    }
+}
+
+priv fn app_save_snapshot(mut s: AppState, now_ms: u64) needs { std.sys.Fs, std.sys.Clock } {
+    match app_current_snapshot(s, now_ms) {
+        .None => {},
+        .Some(snap) => match try platform.Store.save_snapshot(s.store, snap) {
+            .Ok(_) => {
+                s.saved_snapshot = snap
+                s.has_saved_snapshot = true
+            },
+            .Err(_) => { s.error = ERROR_SAVE.clone() },
+        },
+    }
+}
+
+priv fn app_restore_breath(mut s: AppState, snap: core.SessionSnapshot, now_ms: u64) needs { std.sys.Clock } {
+    let idx = match app_snapshot_program(s.home.library, snap) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let program = s.home.library.breathing[idx].clone()
+    let session = core.BreathSession.new(move program, 0u64)
+    let _start = session.start()
+    let i = 0u64
+    while i < snap.step && !(session.state is .Done) {
+        let _skip = session.skip()
+        i += 1u64
+    }
+    if !(session.state is .Done) && snap.progress_ms > 0u64 {
+        let _tick = session.tick(now_ms + snap.progress_ms)
+        if !(session.state is .Done) {
+            let _p = session.pause()
+            let _r = session.resume()
+        }
+    }
+    s.breath_player.session = session
+    s.breath_player.planner = core.CuePlanner.new(app_cue_settings(s.settings))
+    s.breath_player.now_ms = now_ms
+    s.breath_player.reduced_motion = s.settings.reduce_motion
+    s.breath_player.confirm_stop = false
+    s.breath_player.stopped = false
+    s.breath_player.cues.clear()
+}
+
+priv fn app_restore_strength(mut s: AppState, snap: core.SessionSnapshot, now_ms: u64) needs { std.sys.Clock } {
+    let idx = match app_snapshot_program(s.home.library, snap) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let program = s.home.library.strength[idx].clone()
+    let steps = core.expand(program.clone())
+    let session = core.StrengthSession.new(program.clone())
+    session.lead_in_ms = s.settings.prepare_ms
+    let _start = session.start()
+    let i = 0u64
+    while i < snap.step && !(session.state is .Done) {
+        let _skip = session.skip()
+        i += 1u64
+    }
+    session.summary = core.StrengthSummary {}
+    let sets: u64 = 0u64
+    let reps: u64 = 0u64
+    let k = 0u64
+    while k < snap.step && k < steps.len() {
+        match steps[k] {
+            .Work { spec } => {
+                sets += 1u64
+                match spec {
+                    .Reps { target, .. } => { reps += target },
+                    .Time { .. } => {},
+                }
+            },
+            _ => {},
+        }
+        k += 1u64
+    }
+    session.summary.sets_completed = sets
+    session.summary.reps_total = reps
+    if !(session.state is .Done) && snap.progress_ms > 0u64 {
+        let _tick = session.tick(now_ms + snap.progress_ms)
+        if !(session.state is .Done) {
+            let _p = session.pause()
+            let _r = session.resume()
+        }
+    }
+    s.strength_player.session = session
+    s.strength_player.planner = core.CuePlanner.new(app_cue_settings(s.settings))
+    s.strength_player.now_ms = now_ms
+    s.strength_player.reduced_motion = s.settings.reduce_motion
+    s.strength_player.confirm_stop = false
+    s.strength_player.stopped = false
+    s.strength_player.closed = false
+    s.strength_player.steps = steps
+    let cur_ix = app_strength_step(s.strength_player.session)
+    s.strength_player.cursor = if cur_ix < s.strength_player.steps.len() { cur_ix } else { 0u64 }
+    s.strength_player.cues.clear()
+}
+
+priv fn app_finish_session(mut s: AppState, now_ms: u64) needs { std.sys.Fs, std.sys.Clock } {
+    match s.route {
+        .BreathPlayer => {
+            let bp = s.breath_player
+            s.summary = SummaryState {
+                kind: .Breathing
+                elapsed_ms: bp.session.elapsed_ms(now_ms)
+                rounds: bp.session.round
+                stopped: bp.stopped
+            }
+        },
+        .StrengthPlayer => {
+            let sm = s.strength_player.session.summary
+            s.summary = SummaryState {
+                kind: .Strength
+                elapsed_ms: sm.elapsed_ms
+                sets_completed: sm.sets_completed
+                reps_total: sm.reps_total
+                skipped_count: sm.skipped_count
+                stopped: sm.stopped
+            }
+        },
+        _ => return,
+    }
+    s.route = .Summary
+    s.back_stack.clear()
+    s.back_stack.push(.Home)
+    app_discard_snapshot(mut s)
+}
+
+priv fn app_after_player<S: platform.SoundSink>(
+    mut s: AppState,
+    mut sink: S,
+    kind: HomeKind,
+    now_ms: u64,
+    save: bool,
+) needs { std.sys.Fs, std.sys.Clock } {
+    match kind {
+        .Breathing => app_dispatch_breath_cues(mut s, mut sink),
+        .Strength => app_dispatch_strength_cues(mut s, mut sink),
+    }
+    let done = match kind {
+        .Breathing => s.breath_player.session.state is .Done,
+        .Strength => s.strength_player.session.state is .Done || s.strength_player.closed,
+    }
+    if done {
+        app_finish_session(mut s, now_ms)
+        app_sync_ambient(mut s, mut sink)
+        return
+    }
+    if save { app_save_snapshot(mut s, now_ms) }
+    app_sync_ambient(mut s, mut sink)
+}
+
+priv fn app_save_library(mut s: AppState, move candidate: core.Library) -> bool needs { std.sys.Fs } {
+    match try platform.Store.save_library(s.store, candidate) {
+        .Ok(_) => {
+            s.home.library = candidate
+            s.error = ""
+            app_after_library_change(mut s)
+            true
+        },
+        .Err(_) => {
+            s.error = ERROR_SAVE.clone()
+            false
+        },
+    }
+}
+
+priv fn app_after_library_change(mut s: AppState) needs { std.sys.Fs } {
+    if s.has_resume && app_snapshot_program(s.home.library, s.resume_pending) is .None {
+        app_discard_snapshot(mut s)
+        return
+    }
+    if s.has_saved_snapshot && app_snapshot_program(s.home.library, s.saved_snapshot) is .None {
+        app_discard_snapshot(mut s)
+    }
+}
+
+priv fn app_fresh_id(lib: core.Library, kind: HomeKind, base: str) -> str {
+    let n = 1u64
+    loop {
+        let candidate = "${base}-${n}"
+        if find_program(lib, kind, candidate) is .None { return candidate }
+        n += 1u64
+    }
+    base
+}
+
+priv fn app_apply_settings<S: platform.SoundSink>(mut s: AppState, next: core.Settings, mut sink: S) needs { std.sys.Fs, std.sys.Clock } {
+    match try platform.Store.save_settings(s.store, next) {
+        .Ok(_) => {
+            s.settings = next
+            s.error = ""
+            s.breath_player.reduced_motion = next.reduce_motion
+            s.strength_player.reduced_motion = next.reduce_motion
+            s.breath_player.planner.settings = app_cue_settings(next)
+            s.strength_player.planner.settings = app_cue_settings(next)
+            app_sync_audio(mut s, mut sink)
+            app_sync_ambient(mut s, mut sink)
+        },
+        .Err(_) => { s.error = ERROR_SAVE.clone() },
+    }
+}
+
+pub fn app_update<S: platform.SoundSink>(
+    mut s: AppState,
+    mut sink: S,
+    move msg: AppMsg,
+    move cmds: ui.Cmds<AppMsg>,
+) -> ui.Cmds<AppMsg> needs { std.sys.Fs, std.sys.Clock } {
+    app_sync_audio(mut s, mut sink)
+    match msg {
+        .Tick => {
+            match s.route {
+                .BreathPlayer => app_forward_breath(mut s, mut sink, .Tick),
+                .StrengthPlayer => app_forward_strength(mut s, mut sink, .Tick),
+                _ => {},
+            }
+        },
+        .Back => {
+            match s.route {
+                .Settings => { app_pop(mut s) },
+                .Summary => { app_pop(mut s) },
+                .BreathEditor => app_forward_breath_editor(mut s, BreathEditorMsg.Cancel),
+                .StrengthEditor => app_forward_strength_editor(mut s, StrengthEditorMsg.Cancel),
+                .BreathPlayer => app_forward_breath(mut s, mut sink, BreathPlayerMsg.AskStop),
+                .StrengthPlayer => app_forward_strength(mut s, mut sink, StrengthPlayerMsg.AskStop),
+                .Home => {},
+            }
+        },
+        .Suspend => {
+            let now = app_now_ms()
+            if s.route is .BreathPlayer || s.route is .StrengthPlayer {
+                app_save_snapshot(mut s, now)
+            }
+            if s.ambient_on {
+                platform.SoundFeeder.stop_ambient(mut s.feeder)
+                platform.SoundFeeder.flush(mut s.feeder, mut sink)
+                s.ambient_on = false
+            }
+        },
+        .Wake => {
+            app_sync_audio(mut s, mut sink)
+            app_sync_ambient(mut s, mut sink)
+        },
+        .Home(hmsg) => {
+            let before = app_clone_library(s.home.library)
+            let is_settings = hmsg is HomeMsg.Settings
+            let hc = ui.Cmds.new<HomeMsg>()
+            let _ = home_update(mut s.home, move hmsg, move hc)
+            if !(s.home.library == before) {
+                let ok = app_save_library(mut s, s.home.library.clone())
+                if !ok {
+                    s.home.library = before
+                }
+            }
+            if is_settings {
+                app_route_to(mut s, .Settings)
+            }
+            let pending = s.home.pending_new
+            if pending is .Some(kind) {
+                s.home.pending_new = .None
+                match kind {
+                    .Breathing => {
+                        let ed = breath_editor_new()
+                        ed.draft.prepare_ms = s.settings.prepare_ms
+                        ed.original = ed.draft.clone()
+                        s.breath_editor = ed
+                        app_route_to(mut s, .BreathEditor)
+                    },
+                    .Strength => {
+                        s.strength_editor = strength_editor_new()
+                        app_route_to(mut s, .StrengthEditor)
+                    },
+                }
+            }
+            let started = std.mem.take(mut s.home.started)
+            if started is .Some(req) {
+                let _ = app_start_program(mut s, mut sink, req.kind, req.id.clone())
+            }
+        },
+        .BreathEditor(emsg) => {
+            app_forward_breath_editor(mut s, emsg)
+        },
+        .StrengthEditor(emsg) => {
+            app_forward_strength_editor(mut s, emsg)
+        },
+        .Settings(smsg) => {
+            app_settings_msg(mut s, mut sink, smsg)
+        },
+        .BreathPlayer(pmsg) => {
+            app_forward_breath(mut s, mut sink, pmsg)
+        },
+        .StrengthPlayer(pmsg) => {
+            app_forward_strength(mut s, mut sink, pmsg)
+        },
+        .Edit { kind, index } => {
+            match kind {
+                .Breathing => {
+                    if index < s.home.library.breathing.len() {
+                        let prog = s.home.library.breathing[index].clone()
+                        s.breath_editor = breath_editor_open(move prog)
+                        app_route_to(mut s, .BreathEditor)
+                    }
+                },
+                .Strength => {
+                    if index < s.home.library.strength.len() {
+                        let prog = s.home.library.strength[index].clone()
+                        s.strength_editor = strength_editor_open(move prog)
+                        app_route_to(mut s, .StrengthEditor)
+                    }
+                },
+            }
+        },
+        .ResumeAccept => {
+            if s.has_resume {
+                let snap = s.resume_pending.clone()
+                let now = app_now_ms()
+                match snap.kind {
+                    .Breathing => app_restore_breath(mut s, snap.clone(), now),
+                    .Strength => app_restore_strength(mut s, snap.clone(), now),
+                }
+                s.has_resume = false
+                s.resume_pending = core.SessionSnapshot {}
+                s.saved_snapshot = snap.clone()
+                s.has_saved_snapshot = true
+                s.back_stack.clear()
+                s.back_stack.push(.Home)
+                s.route = match snap.kind {
+                    .Breathing => .BreathPlayer,
+                    .Strength => .StrengthPlayer,
+                }
+                app_sync_ambient(mut s, mut sink)
+            }
+        },
+        .ResumeDiscard => {
+            app_discard_snapshot(mut s)
+        },
+        .DismissError => { s.error = "" },
+        .SummaryDone => {
+            s.summary = SummaryState {}
+            app_go_home(mut s)
+        },
+    }
+    if s.route is .BreathPlayer && !(s.breath_player.session.state is .Done) && !s.breath_player.session.paused {
+        ui.Cmds.after(mut cmds, std.time.millis(16), AppMsg.Tick)
+    } else if s.route is .StrengthPlayer && !(s.strength_player.session.state is .Done) && !s.strength_player.session.paused {
+        ui.Cmds.after(mut cmds, std.time.millis(16), AppMsg.Tick)
+    }
+    cmds
+}
+
+priv fn app_start_program<S: platform.SoundSink>(
+    mut s: AppState,
+    mut sink: S,
+    kind: HomeKind,
+    id: str,
+) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let idx = match find_program(s.home.library, kind, id) {
+        .Some(i) => i,
+        .None => return false,
+    }
+    let now = app_now_ms()
+    match kind {
+        .Breathing => {
+            let program = s.home.library.breathing[idx].clone()
+            s.breath_player = breath_player_start(move program, 0u64, s.settings.reduce_motion, app_cue_settings(s.settings))
+        },
+        .Strength => {
+            let program = s.home.library.strength[idx].clone()
+            s.strength_player = strength_player_start(program, s.settings.prepare_ms, s.settings.reduce_motion, app_cue_settings(s.settings))
+        },
+    }
+    app_route_to(mut s, if kind == HomeKind.Breathing { .BreathPlayer } else { .StrengthPlayer })
+    app_save_snapshot(mut s, now)
+    app_after_player(mut s, mut sink, kind, now, false)
+    true
+}
+
+priv fn app_settings_msg<S: platform.SoundSink>(mut s: AppState, mut sink: S, msg: SettingsMsg) needs { std.sys.Fs, std.sys.Clock } {
+    if msg is SettingsMsg.Back {
+        app_pop(mut s)
+        return
+    }
+    let next = s.settings
+    match msg {
+        .TogglePhase => { next.sounds.phase = !next.sounds.phase },
+        .ToggleSet => { next.sounds.set = !next.sounds.set },
+        .ToggleRest => { next.sounds.rest = !next.sounds.rest },
+        .ToggleCountdown => { next.sounds.countdown = !next.sounds.countdown },
+        .ToggleComplete => { next.sounds.complete = !next.sounds.complete },
+        .ToggleAmbient => { next.sounds.ambient = !next.sounds.ambient },
+        .StepVolume { delta } => {
+            let cur: i64 = next.volume.to_i64()
+            let v = cur + delta
+            next.volume = if v < 0i64 { 0u64 } else if v > 100i64 { 100u64 } else { v.to_u64() }
+        },
+        .StepPrepare { delta_s } => {
+            let cur: i64 = (next.prepare_ms / 1000u64).to_i64()
+            let v = cur + delta_s
+            let secs = if v < 0i64 { 0u64 } else if v > 60i64 { 60u64 } else { v.to_u64() }
+            next.prepare_ms = secs * 1000u64
+        },
+        .ToggleReduceMotion => { next.reduce_motion = !next.reduce_motion },
+        .ToggleKeepAwake => { next.keep_awake = !next.keep_awake },
+        .ToggleResumePrompt => { next.resume_prompt = !next.resume_prompt },
+        .Back => {},
+    }
+    if next == s.settings { return }
+    app_apply_settings(mut s, next, mut sink)
+}
+
+priv fn app_forward_breath<S: platform.SoundSink>(
+    mut s: AppState,
+    mut sink: S,
+    move pmsg: BreathPlayerMsg,
+) needs { std.sys.Fs, std.sys.Clock } {
+    let now = app_now_ms()
+    let is_tick = pmsg is BreathPlayerMsg.Tick
+    let is_pause = pmsg is BreathPlayerMsg.TogglePause || pmsg is BreathPlayerMsg.ConfirmStop
+    let prev_step = app_breath_step(s.breath_player.session)
+    let cc = ui.Cmds.new<BreathPlayerMsg>()
+    let _ = breath_player_update(mut s.breath_player, move pmsg, move cc)
+    if s.route is .BreathPlayer {
+        let new_step = app_breath_step(s.breath_player.session)
+        let save = !is_tick || new_step != prev_step || is_pause
+        app_after_player(mut s, mut sink, .Breathing, now, save)
+    }
+}
+
+priv fn app_forward_strength<S: platform.SoundSink>(
+    mut s: AppState,
+    mut sink: S,
+    move pmsg: StrengthPlayerMsg,
+) needs { std.sys.Fs, std.sys.Clock } {
+    let now = app_now_ms()
+    let is_tick = pmsg is StrengthPlayerMsg.Tick
+    let is_pause = pmsg is StrengthPlayerMsg.TogglePause || pmsg is StrengthPlayerMsg.ConfirmStop
+    let prev_step = app_strength_step(s.strength_player.session)
+    let cc = ui.Cmds.new<StrengthPlayerMsg>()
+    let _ = strength_player_update(mut s.strength_player, move pmsg, move cc)
+    if s.route is .StrengthPlayer {
+        let new_step = app_strength_step(s.strength_player.session)
+        let save = !is_tick || new_step != prev_step || is_pause
+        app_after_player(mut s, mut sink, .Strength, now, save)
+    }
+}
+
+priv fn app_forward_breath_editor(
+    mut s: AppState,
+    move emsg: BreathEditorMsg,
+) needs { std.sys.Fs } {
+    let cc = ui.Cmds.new<BreathEditorMsg>()
+    let _ = breath_editor_update(mut s.breath_editor, move emsg, move cc)
+    if s.route is .BreathEditor {
+        let saved = std.mem.take(mut s.breath_editor.saved)
+        match saved {
+            .None => {},
+            .Some(program) => {
+                let p = program.clone()
+                if p.id.len() == 0u64 {
+                    p.id = app_fresh_id(s.home.library, .Breathing, "breath")
+                }
+                let candidate = app_clone_library(s.home.library)
+                let existing = find_program(candidate, .Breathing, p.id)
+                match existing {
+                    .Some(ix) => { candidate.breathing[ix] = p.clone() },
+                    .None => { candidate.breathing.push(p.clone()) },
+                }
+                let ok = app_save_library(mut s, move candidate)
+                if ok {
+                    s.breath_editor = BreathEditorState {}
+                    app_pop(mut s)
+                    return
+                }
+            },
+        }
+        if s.breath_editor.cancelled {
+            s.breath_editor = BreathEditorState {}
+            app_pop(mut s)
+        }
+    }
+}
+
+priv fn app_forward_strength_editor(
+    mut s: AppState,
+    move emsg: StrengthEditorMsg,
+) needs { std.sys.Fs } {
+    let cc = ui.Cmds.new<StrengthEditorMsg>()
+    let _ = strength_editor_update(mut s.strength_editor, move emsg, move cc)
+    if s.route is .StrengthEditor {
+        let saved = std.mem.take(mut s.strength_editor.saved)
+        match saved {
+            .None => {},
+            .Some(program) => {
+                let p = program.clone()
+                if p.id.len() == 0u64 {
+                    p.id = app_fresh_id(s.home.library, .Strength, "strength")
+                }
+                let candidate = app_clone_library(s.home.library)
+                let existing = find_program(candidate, .Strength, p.id)
+                match existing {
+                    .Some(ix) => { candidate.strength[ix] = p.clone() },
+                    .None => { candidate.strength.push(p.clone()) },
+                }
+                let ok = app_save_library(mut s, move candidate)
+                if ok {
+                    s.strength_editor = StrengthEditorState {}
+                    app_pop(mut s)
+                    return
+                }
+            },
+        }
+        if s.strength_editor.cancelled {
+            s.strength_editor = StrengthEditorState {}
+            app_pop(mut s)
+        }
+    }
+}
