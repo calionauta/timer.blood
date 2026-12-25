@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the Blood compiler from $HOME/.blood/bin (or PATH) — no PATH export needed.
+set -eu
+if [ -x "${HOME:-}/.blood/bin/blood" ]; then
+    exec "$HOME/.blood/bin/blood" "$@"
+fi
+if command -v blood >/dev/null 2>&1; then
+    exec blood "$@"
+fi
+echo "blood not found: install it into \$HOME/.blood (see docs/dev-setup.md)" >&2
+exit 127

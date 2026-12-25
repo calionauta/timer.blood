@@ -1,0 +1,23 @@
+/// Headless proof that `pkg/ui` compiles, lays out and paints text on this host with no display.
+namespace shell
+
+@derive(Copy, Eq) pub enum Msg { Noop }
+
+pub struct SmokeState { label: str = "Inspire" }
+
+fn smoke_draw(s: SmokeState, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { gap: 8.0 }) { mut v =>
+        v.text("label", s.label, ui.StyleId.none())
+    }
+}
+
+test "smoke: headless ui renders text" {
+    let sh = ui.Window.headless(ui.tokens.Theme.Dark)
+    let w = ui.Scene.open<Msg>(64, 320.0, 160.0)
+    let s = SmokeState {}
+    let kind = w.step_with(s, mut sh, ui.OutlineText { advance: 8.5 }, smoke_draw)
+    assert !(kind is ui.engine.FrameKind.Idle)
+    let .Some(r) = w.rect_of(ui.key("root").child("label")) else { assert false; return }
+    assert r.w > 0.0 && r.h > 0.0
+    assert sh.core.fb.runs.len() > 0u64
+}

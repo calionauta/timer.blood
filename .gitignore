@@ -1,0 +1,16 @@
+# Blood build outputs and caches
+/blood/
+dist/
+build/
+*.o
+*.so
+*.a
+*.dylib
+*.exe
+*.dll
+*.pdb
+*.wasm
+*.class
+*.apk
+*.dex
+.blood/

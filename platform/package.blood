@@ -1,0 +1,5 @@
+/// `platform`: storage and sound-sink adapter interfaces (pure Blood, no host access).
+Package {
+    name: "platform"
+    caps: []
+}

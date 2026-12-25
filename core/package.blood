@@ -1,0 +1,5 @@
+/// `core`: UI-agnostic breathing and strength session logic (pure Blood, no host access).
+Package {
+    name: "core"
+    caps: []
+}

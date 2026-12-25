@@ -1,0 +1,12 @@
+/// `android`: Android entry point over the `ui.android` surface driver.
+/// `jni` (the std-store JNI bindings) is intentionally not listed yet: Blood 0.0.23 refuses
+/// `pkg/jni` as an external `.Blood` dependency (every wrapper `needs { std.Unsafe }`, which an
+/// external package may never hold — 54 refused definitions in `blood check`). Add it once the
+/// compiler allows it or `pkg/jni` itself stays usable only from a local `ffi` package.
+Package {
+    name: "android"
+    caps: []
+    deps: [
+        Dep { name: "ui.android", source: .Blood, allow_ffi: true }
+    ]
+}

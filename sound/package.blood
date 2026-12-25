@@ -1,0 +1,8 @@
+/// `sound`: cue synthesizer and ambient bed built on Blood's `audio` DSP package.
+Package {
+    name: "sound"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+    ]
+}
