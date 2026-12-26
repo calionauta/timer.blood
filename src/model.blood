@@ -1,0 +1,105 @@
+namespace app
+
+/// Formats milliseconds as seconds with at most one decimal (e.g. `4`, `4.5`).
+pub fn fmt_ms(ms: u64) -> str {
+    let tenths = (ms + 50u64) / 100u64
+    let whole = tenths / 10u64
+    let frac = tenths % 10u64
+    let out: str = ""
+    out.push_u64(whole)
+    if frac != 0u64 {
+        out.push(".")
+        out.push_u64(frac)
+    }
+    out
+}
+
+pub fn breath_phases(p: core.BreathingProgram) -> str {
+    let out: str = ""
+    let phases: [u64] = [p.inhale_ms, p.hold_full_ms, p.exhale_ms, p.hold_empty_ms]
+    for ms in phases {
+        if ms > 0u64 {
+            if out.len() > 0u64 { out.push("-") }
+            out.push(fmt_ms(ms))
+        }
+    }
+    if out.len() == 0u64 { out.push("0") }
+    out
+}
+
+/// Example: `4-7-8 · 8 rounds`.
+pub fn breath_summary(p: core.BreathingProgram, c: Copy) -> str {
+    let out = breath_phases(p)
+    out.push(" · ")
+    out.push_u64(p.rounds)
+    out.push(" ")
+    out.push(if p.rounds == 1u64 { c.round_lower } else { c.rounds_lower })
+    out
+}
+
+pub fn strength_name(p: core.StrengthProgram, c: Copy) -> str {
+    match p.name {
+        .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
+        .None => c.strength.clone(),
+    }
+}
+
+pub fn strength_sets(p: core.StrengthProgram) -> u64 {
+    let total: u64 = 0u64
+    for item in p.items {
+        total += item.sets
+    }
+    total
+}
+
+/// Example: `3 exercises · 12 sets`.
+pub fn strength_summary(p: core.StrengthProgram, c: Copy) -> str {
+    let n = p.items.len()
+    let sets = strength_sets(p)
+    let out: str = ""
+    out.push_u64(n)
+    out.push(" ")
+    out.push(if n == 1u64 { c.exercise } else { c.exercises })
+    out.push(" · ")
+    out.push_u64(sets)
+    out.push(" ")
+    out.push(if sets == 1u64 { c.set_lower } else { c.sets_lower })
+    out
+}
+
+pub fn cue_settings(settings: core.Settings) -> core.CueSettings {
+    core.CueSettings {
+        breath_cues: settings.sounds.phase
+        countdown_cues: settings.sounds.countdown
+        strength_cues: settings.sounds.set || settings.sounds.rest
+        ambient: settings.sounds.ambient
+        volume: settings.volume
+    }
+}
+
+pub fn cue_allowed(toggles: core.SoundToggles, kind: core.CueKind) -> bool {
+    match kind {
+        .BreathPhase { .. } => toggles.phase,
+        .Countdown { .. } => toggles.countdown,
+        .SetEnd => toggles.set,
+        .RestEnd => toggles.rest,
+        .SessionComplete => toggles.complete,
+    }
+}
+
+pub fn sound_kind(kind: core.CueKind) -> Option<sound.CueKind> {
+    match kind {
+        .BreathPhase { phase } => match phase {
+            .Prepare => .None,
+            .Inhale => .Some(sound.CueKind.BreathInhale),
+            .HoldFull => .Some(sound.CueKind.BreathHoldFull),
+            .Exhale => .Some(sound.CueKind.BreathExhale),
+            .HoldEmpty => .Some(sound.CueKind.BreathHoldEmpty),
+            .Done => .None,
+        },
+        .Countdown { .. } => .Some(sound.CueKind.Tick),
+        .SetEnd => .Some(sound.CueKind.SetEnd),
+        .RestEnd => .Some(sound.CueKind.RestEnd),
+        .SessionComplete => .Some(sound.CueKind.Complete),
+    }
+}

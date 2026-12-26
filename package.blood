@@ -1,0 +1,7 @@
+/// App packages beyond Venule's own. The app build fills in the framework package around this.
+Package {
+    name: "app"
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+    ]
+}

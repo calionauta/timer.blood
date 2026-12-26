@@ -1,0 +1,332 @@
+/// Session player state and pure display helpers.
+namespace app
+
+@derive(Copy, Eq, Show)
+pub enum PhaseKind { Inhale, HoldFull, Exhale, HoldEmpty }
+
+@derive(std.Json)
+pub struct BreathPlayerState {
+    pub session: core.BreathSession = core.breath_session_idle()
+    pub planner: core.CuePlanner = core.CuePlanner.new(core.CueSettings {})
+    pub now_ms: u64 = 0u64
+    pub confirm_stop: bool = false
+    pub reduced_motion: bool = false
+    pub stopped: bool = false
+}
+
+@derive(std.Json)
+pub struct StrengthPlayerState {
+    pub session: core.StrengthSession = core.strength_session_idle()
+    pub planner: core.CuePlanner = core.CuePlanner.new(core.CueSettings {})
+    pub now_ms: u64 = 0u64
+    pub confirm_stop: bool = false
+    pub reduced_motion: bool = false
+    pub stopped: bool = false
+    pub closed: bool = false
+    pub steps: Vec<core.SessionStep> = []
+    pub cursor: u64 = 0u64
+}
+
+pub fn breath_state_label(state: core.BreathState, c: Copy) -> str {
+    match state {
+        .Prepare => c.prepare.clone(),
+        .Inhale => c.inhale.clone(),
+        .HoldFull => c.hold_full.clone(),
+        .Exhale => c.exhale.clone(),
+        .HoldEmpty => c.hold_empty.clone(),
+        .Done => c.complete.clone(),
+    }
+}
+
+/// Seconds left in the current phase, rounded up; at least 1 s while a phase runs so a phase is
+/// never shown as "0 s" even between the deadline and the next tick.
+pub fn breath_player_seconds(s: BreathPlayerState) -> u64 {
+    if s.session.state is .Done { return 0u64 }
+    let rem = s.session.remaining_ms(s.now_ms)
+    let secs = (rem + 999u64) / 1000u64
+    if secs == 0u64 { 1u64 } else { secs }
+}
+
+/// Smooth 0..1 progress through the planned duration of the current phase.
+pub fn breath_player_progress(s: BreathPlayerState) -> f32 {
+    if s.session.state is .Done { return 1.0 }
+    let planned = s.session.phase_ms
+    if planned == 0u64 { return 0.0 }
+    let rem = s.session.remaining_ms(s.now_ms)
+    if rem >= planned { return 0.0 }
+    1.0 - rem.to_f32() / planned.to_f32()
+}
+
+/// Next phase the plan will enter, skipping zero-duration phases and crossing rounds; `.None`
+/// when the current phase is the session's last.
+pub fn breath_player_next_state(s: BreathPlayerState) -> Option<core.BreathState> {
+    let st = s.session.state
+    if st is .Done { return .None }
+    let program = s.session.program
+    let round_ix = if s.session.round == 0u64 { 0u64 } else { s.session.round - 1u64 }
+    let slot: u64 = match st {
+        .Prepare => 0u64,
+        .Inhale => 1u64,
+        .HoldFull => 2u64,
+        .Exhale => 3u64,
+        .HoldEmpty => 4u64,
+        .Done => return .None,
+    }
+    let guard: u64 = 0u64
+    while guard < 10000u64 {
+        guard += 1u64
+        if slot >= 4u64 {
+            if round_ix + 1u64 >= program.rounds { return .None }
+            round_ix += 1u64
+            slot = 0u64
+        }
+        let plan = core.round_plan(program, round_ix, s.session.seed)
+        if plan[slot] > 0u64 {
+            return .Some(match slot {
+                0u64 => .Inhale,
+                1u64 => .HoldFull,
+                2u64 => .Exhale,
+                _ => .HoldEmpty,
+            })
+        }
+        slot += 1u64
+    }
+    .None
+}
+
+pub fn breath_player_kind(state: core.BreathState) -> PhaseKind {
+    match state {
+        .Prepare => .Inhale,
+        .Inhale => .Inhale,
+        .HoldFull => .HoldFull,
+        .Exhale => .Exhale,
+        .HoldEmpty => .HoldEmpty,
+        .Done => .Inhale,
+    }
+}
+
+pub fn breath_player_next_text(s: BreathPlayerState, c: Copy) -> str {
+    if s.session.state is .Done { return "" }
+    let label = match breath_player_next_state(s) {
+        .Some(st) => breath_state_label(st, c),
+        .None => c.complete.clone(),
+    }
+    "${c.next_phase.clone()}: ${label}"
+}
+
+pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
+    let total = s.session.program.rounds
+    let cur = if s.session.round == 0u64 {
+        1u64
+    } else if s.session.round > total {
+        total
+    } else {
+        s.session.round
+    }
+    "${c.round.clone()} ${cur} ${c.of} ${total}"
+}
+
+pub fn breath_player_seconds_text(s: BreathPlayerState) -> str {
+    let out: str = ""
+    out.push_u64(breath_player_seconds(s))
+    out.push(" s")
+    out
+}
+
+
+pub fn strength_player_program_text(s: StrengthPlayerState, c: Copy) -> str {
+    let program = s.session.program
+    match program.name {
+        .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
+        .None => c.strength.clone(),
+    }
+}
+
+struct SpWorkRef {
+    item_index: u64
+    set_index: u64
+}
+
+/// Work set context for the header: the current work step, else the last work step before a
+/// rest, else the first work step after the lead-in.
+priv fn sp_work_ref(s: StrengthPlayerState) -> Option<SpWorkRef> {
+    let n = s.steps.len()
+    if n == 0u64 { return .None }
+    if s.cursor < n {
+        match s.steps[s.cursor] {
+            .Work { item_index, set_index, .. } => return .Some(SpWorkRef { item_index, set_index }),
+            _ => {},
+        }
+    }
+    let back = if s.cursor < n { s.cursor + 1u64 } else { n }
+    let k = back
+    while k > 0u64 {
+        k -= 1u64
+        match s.steps[k] {
+            .Work { item_index, set_index, .. } => return .Some(SpWorkRef { item_index, set_index }),
+            _ => {},
+        }
+    }
+    let f = s.cursor
+    while f < n {
+        match s.steps[f] {
+            .Work { item_index, set_index, .. } => return .Some(SpWorkRef { item_index, set_index }),
+            _ => {},
+        }
+        f += 1u64
+    }
+    .None
+}
+
+pub fn strength_player_item_text(s: StrengthPlayerState) -> str {
+    match sp_work_ref(s) {
+        .Some(w) => core.item_label(s.session.program, w.item_index),
+        .None => "",
+    }
+}
+
+pub fn strength_player_set_text(s: StrengthPlayerState, c: Copy) -> str {
+    match sp_work_ref(s) {
+        .Some(w) => {
+            let sets = s.session.program.items[w.item_index].sets
+            let cur = w.set_index + 1u64
+            "${c.set.clone()} ${cur} ${c.of} ${sets}"
+        },
+        .None => "",
+    }
+}
+
+/// Seconds left in the current countdown/rest, rounded up; at least 1 s while a phase runs so a
+/// phase is never shown as "0 s" even between the deadline and the next tick.
+pub fn strength_player_seconds(s: StrengthPlayerState) -> u64 {
+    if s.session.state is .Done { return 0u64 }
+    let rem = s.session.remaining_ms(s.now_ms)
+    let secs = (rem + 999u64) / 1000u64
+    if secs == 0u64 { 1u64 } else { secs }
+}
+
+pub fn strength_player_seconds_text(s: StrengthPlayerState) -> str {
+    let out: str = ""
+    out.push_u64(strength_player_seconds(s))
+    out.push(" s")
+    out
+}
+
+/// 0..1 progress through a paced reps set. Reduced motion steps once per completed rep
+/// instead of moving continuously between reps.
+pub fn strength_player_cadence_progress(s: StrengthPlayerState) -> f32 {
+    if !(s.session.state is .WorkReps) { return 0.0 }
+    let step = s.session.current_step()
+    match step {
+        .Work { spec, .. } => match spec {
+            .Reps { target, pace_ms } => {
+                let pace = match pace_ms {
+                    .Some(v) => v,
+                    .None => return 0.0,
+                }
+                if target == 0u64 || pace == 0u64 { return 0.0 }
+                if s.reduced_motion {
+                    let r = s.session.reps_done.to_f32() / target.to_f32()
+                    if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                } else {
+                    let planned = target * pace
+                    let rem = s.session.remaining_ms(s.now_ms)
+                    if rem >= planned { return 0.0 }
+                    let r = 1.0 - rem.to_f32() / planned.to_f32()
+                    if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                }
+            },
+            _ => 0.0,
+        },
+        _ => 0.0,
+    }
+}
+
+priv fn sp_next_step(s: StrengthPlayerState) -> Option<core.SessionStep> {
+    if s.session.state is .Done { return .None }
+    let n = s.steps.len()
+    let from = s.cursor + 1u64
+    if from >= n { return .None }
+    let step = s.steps[from]
+    match step {
+        .Done => .None,
+        _ => .Some(step),
+    }
+}
+
+priv fn sp_step_label(p: core.StrengthProgram, step: core.SessionStep, c: Copy) -> str {
+    match step {
+        .Prepare => c.prepare.clone(),
+        .Work { item_index, set_index, .. } => {
+            let item = core.item_label(p, item_index)
+            let cur = set_index + 1u64
+            "${item} · ${c.set_lower} ${cur}"
+        },
+        .Rest { duration_ms } => "${c.rest.clone()} · ${fmt_ms(duration_ms)} s",
+        .ItemRest { duration_ms } => "${c.rest.clone()} · ${fmt_ms(duration_ms)} s",
+        .Done => c.complete.clone(),
+    }
+}
+
+pub fn strength_player_next_text(s: StrengthPlayerState, c: Copy) -> str {
+    if s.session.state is .Done { return "" }
+    let label = match sp_next_step(s) {
+        .Some(step) => sp_step_label(s.session.program, step, c),
+        .None => c.complete.clone(),
+    }
+    "${c.next_phase.clone()}: ${label}"
+}
+
+pub fn strength_player_reps_target(s: StrengthPlayerState) -> u64 {
+    match s.session.current_step() {
+        .Work { spec, .. } => match spec {
+            .Reps { target, .. } => target,
+            _ => 0u64,
+        },
+        _ => 0u64,
+    }
+}
+
+pub fn strength_player_reps_paced(s: StrengthPlayerState) -> bool {
+    match s.session.current_step() {
+        .Work { spec, .. } => match spec {
+            .Reps { pace_ms, .. } => match pace_ms {
+                .Some(_) => true,
+                .None => false,
+            },
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+
+/// Recomputes the cached step list and cursor from the session after any session call.
+pub fn strength_player_sync(mut s: StrengthPlayerState) {
+    s.steps = core.expand(s.session.program)
+    let n = s.steps.len()
+    if s.session.state is .Done {
+        s.cursor = if n > 0u64 { n - 1u64 } else { 0u64 }
+        return
+    }
+    s.cursor = 0u64
+    let cur = s.session.current_step()
+    while s.cursor < n {
+        if s.steps[s.cursor] == cur { break }
+        s.cursor += 1u64
+    }
+}
+
+pub fn breath_player_elapsed_text(s: BreathPlayerState) -> str {
+    let out: str = ""
+    out.push_u64(s.session.elapsed_ms(s.now_ms) / 1000u64)
+    out.push(" s")
+    out
+}
+
+pub fn strength_player_elapsed_text(s: StrengthPlayerState) -> str {
+    let out: str = ""
+    out.push_u64(s.session.summary.elapsed_ms / 1000u64)
+    out.push(" s")
+    out
+}

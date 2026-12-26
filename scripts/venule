@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Runs the pinned Venule CLI. Prefers the local npm install; npx fetches the pinned release otherwise.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+if [ -x node_modules/.bin/venule ]; then
+    exec node_modules/.bin/venule "$@"
+fi
+exec npx --yes venule@0.0.3 "$@"

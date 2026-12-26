@@ -1,7 +1,8 @@
-# Blood build outputs and caches
+# Blood / Venule build outputs and caches
 /blood/
 dist/
 build/
+node_modules/
 *.o
 *.so
 *.a

@@ -61,7 +61,7 @@ else
     fi
 fi
 
-android_jar="$ANDROID_HOME/platforms/android-34/android.jar"
+android_jar="$ANDROID_HOME/platforms/android-36/android.jar"
 if [ ! -s "$android_jar" ]; then
     fail "missing $android_jar — run scripts/setup-android-sdk.sh"
 else

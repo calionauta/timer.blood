@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 ANDROID_HOME="${ANDROID_HOME:-$HOME/services/android-sdk}"
 CMDLINE_TOOLS_BUILD=13114758
 NDK_VERSION=28.2.13676358
-SDK_PACKAGES=(platform-tools platforms\;android-34 build-tools\;34.0.0 "ndk;$NDK_VERSION")
+SDK_PACKAGES=(platform-tools platforms\;android-36 build-tools\;36.0.0 "ndk;$NDK_VERSION")
 
 # --- host packages: JDK 17 + zip (+ unzip to unpack cmdline-tools) ---
 apt_packages=()
@@ -75,7 +75,7 @@ cat > scripts/android-env.sh <<EOF
 export ANDROID_HOME="\${ANDROID_HOME:-\$HOME/services/android-sdk}"
 export ANDROID_NDK_HOME="\$ANDROID_HOME/ndk/$NDK_VERSION"
 export JAVA_HOME="$JAVA_HOME"
-export PATH="\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/build-tools/34.0.0:\$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:\$PATH"
+export PATH="\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/build-tools/36.0.0:\$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:\$PATH"
 EOF
 
 echo "setup-android-sdk: done — ANDROID_HOME=$ANDROID_HOME JAVA_HOME=$JAVA_HOME NDK=$NDK_VERSION"

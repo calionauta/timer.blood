@@ -1,5 +1,0 @@
-namespace shell
-
-pub fn _probe_read(p: core.BreathingProgram) -> str {
-    p.name.clone()
-}
