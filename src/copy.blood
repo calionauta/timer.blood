@@ -1,7 +1,7 @@
 /// Localized UI copy; English is the shipped default.
 namespace app
 
-pub const APP_NAME: str = "timer.blood"
+pub const APP_NAME: str = "Timer Blood"
 
 pub struct Copy {
     pub breathing: str
@@ -41,12 +41,14 @@ pub struct Copy {
     pub elapsed: str
     pub skipped: str
     pub tap_to_complete: str
+    pub complete_set: str
     pub extend_rest: str
     pub skip_rest: str
     pub complete: str
     pub stopped: str
     pub next_phase: str
     pub stop_confirm: str
+    pub stop_confirm_body: str
     pub resume_session: str
     pub summary: str
     pub reduce_motion: str
@@ -56,6 +58,7 @@ pub struct Copy {
     pub decrease: str
     pub increase: str
     pub delete_confirm: str
+    pub delete_confirm_body: str
     pub more_actions: str
     pub last_used: str
     pub quick_start: str
@@ -77,11 +80,13 @@ pub struct Copy {
     pub mode_total: str
     pub total_field: str
     pub total_duration: str
+    pub actual_total: str
     pub rounds_done: str
     pub rounds_left: str
     pub error_total: str
     pub keep_editing: str
     pub unsaved_confirm: str
+    pub discard_confirm_body: str
     pub error_rounds: str
     pub error_all_phases_zero: str
     pub error_inhale: str
@@ -102,9 +107,12 @@ pub struct Copy {
     pub rest_after_item: str
     pub rest_after_item_field: str
     pub estimate: str
+    pub estimate_manual: str
     pub move_up: str
     pub move_down: str
     pub remove_item: str
+    pub item_removed: str
+    pub undo: str
     pub error_items: str
     pub error_sets: str
     pub error_duration: str
@@ -172,12 +180,14 @@ pub fn copy(lang: core.Lang) -> Copy {
             elapsed: "Total time"
             skipped: "Skipped"
             tap_to_complete: "Tap to complete"
+            complete_set: "Complete set"
             extend_rest: "+15 s"
             skip_rest: "Skip rest"
             complete: "Complete"
             stopped: "Stopped"
             next_phase: "Next up"
             stop_confirm: "End session?"
+            stop_confirm_body: "Your progress in this session will be lost."
             resume_session: "Resume session?"
             summary: "Summary"
             reduce_motion: "Reduce motion"
@@ -187,6 +197,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             decrease: "Decrease"
             increase: "Increase"
             delete_confirm: "Delete program?"
+            delete_confirm_body: "This cannot be undone."
             more_actions: "More actions"
             last_used: "Last used"
             quick_start: "Start last used"
@@ -205,6 +216,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             round_total: "Round total"
             keep_editing: "Keep editing"
             unsaved_confirm: "Discard changes?"
+            discard_confirm_body: "Your changes will not be saved."
             error_rounds: "Rounds must be between 1 and 999"
             error_all_phases_zero: "Enter at least one phase"
             error_inhale: "Inhale must be at least 0.5 s"
@@ -216,6 +228,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             mode_total: "Total duration"
             total_field: "Total duration (s)"
             total_duration: "Total duration"
+            actual_total: "Effective total"
             rounds_done: "Rounds done"
             rounds_left: "Rounds left"
             strength_editor_title: "Strength program"
@@ -233,9 +246,12 @@ pub fn copy(lang: core.Lang) -> Copy {
             rest_after_item: "Rest after item"
             rest_after_item_field: "Rest after item (s)"
             estimate: "Estimated duration"
+            estimate_manual: "Timed estimate (manual reps not counted)"
             move_up: "Move up"
             move_down: "Move down"
             remove_item: "Remove"
+            item_removed: "Item removed"
+            undo: "Undo"
             error_items: "Add at least one item"
             error_sets: "Sets must be between 1 and 99"
             error_duration: "Duration must be between 1 s and 3600 s"
@@ -298,12 +314,14 @@ pub fn copy(lang: core.Lang) -> Copy {
             elapsed: "Tempo total"
             skipped: "Puladas"
             tap_to_complete: "Toque para concluir"
+            complete_set: "Concluir série"
             extend_rest: "+15 s"
             skip_rest: "Pular descanso"
             complete: "Concluído"
             stopped: "Encerrado"
             next_phase: "Em seguida"
             stop_confirm: "Encerrar sessão?"
+            stop_confirm_body: "O progresso desta sessão será perdido."
             resume_session: "Retomar treino?"
             summary: "Resumo"
             reduce_motion: "Reduzir movimento"
@@ -313,6 +331,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             decrease: "Diminuir"
             increase: "Aumentar"
             delete_confirm: "Excluir programa?"
+            delete_confirm_body: "Não pode ser desfeito."
             more_actions: "Mais ações"
             last_used: "Último usado"
             quick_start: "Iniciar último usado"
@@ -331,6 +350,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             round_total: "Total da volta"
             keep_editing: "Continuar editando"
             unsaved_confirm: "Descartar alterações?"
+            discard_confirm_body: "As alterações não serão salvas."
             error_rounds: "Voltas deve ficar entre 1 e 999"
             error_all_phases_zero: "Informe ao menos uma fase"
             error_inhale: "Inspire deve ter ao menos 0,5 s"
@@ -342,6 +362,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             mode_total: "Duração total"
             total_field: "Duração total (s)"
             total_duration: "Duração total"
+            actual_total: "Total efetivo"
             rounds_done: "Voltas feitas"
             rounds_left: "Voltas restantes"
             strength_editor_title: "Programa de força"
@@ -359,9 +380,12 @@ pub fn copy(lang: core.Lang) -> Copy {
             rest_after_item: "Descanso após o item"
             rest_after_item_field: "Descanso após o item (s)"
             estimate: "Duração estimada"
+            estimate_manual: "Estimativa cronometrada (repetições manuais não contam)"
             move_up: "Subir"
             move_down: "Descer"
             remove_item: "Remover"
+            item_removed: "Item removido"
+            undo: "Desfazer"
             error_items: "Adicione ao menos um item"
             error_sets: "Séries deve ficar entre 1 e 99"
             error_duration: "Duração deve ficar entre 1 s e 3600 s"

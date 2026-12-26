@@ -38,8 +38,8 @@ descanso e conclusão.
   **Ajustes → Preparo (s)**.
 - **Variação** — liga a variação natural dos tempos entre voltas; os botões de fase escolhem
   quais fases variam e **Amplitude** (0 a 50%, em passos de 5%) define o quanto.
-- A prévia mostra o total da primeira volta, as voltas calculadas e a duração total; problemas
-  de validação aparecem no topo em cartão vermelho e impedem salvar.
+- A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
+  total; problemas de validação aparecem junto ao controle correspondente e desabilitam **Salvar**.
 
 Durante a sessão: o orbe cresce/diminui conforme a fase dentro de um anel externo que indica o
 tempo decorrido (preenchido) e o restante (trilho); com **Reduzir movimento** o orbe fica
@@ -59,17 +59,20 @@ tempo total e voltas, com **Concluir** para voltar à tela inicial.
   - **Tipo de série** — **Tempo** (duração 1 s a 3600 s) ou **Repetições** (1 a 999);
   - em **Repetições**, **Ritmo automático**: desligado conclui ao tocar; ligado usa
     **Segundos por repetição** (0,5 s a 60 s);
-  - **Descanso entre séries** e, opcionalmente, **Descanso após o item** (com duração própria);
-  - **Subir** / **Descer** reordenam, **Remover** apaga o item.
-- **Duração estimada** aparece no topo; validação impede salvar com item faltando ou valores
-  fora da faixa.
+  - **Descanso entre séries** (aparece quando há mais de uma série) e, opcionalmente,
+    **Descanso após o item** (apenas entre itens, com duração própria);
+  - **Subir** / **Descer** reordenam, **Remover** apaga o item e mostra **Desfazer**;
+  - os botões − / + ficam desabilitados nos limites; **Salvar** fica desabilitado enquanto houver
+    erro de validação, e o erro aparece junto ao cartão correspondente.
+- **Duração estimada** aparece no topo; se houver repetições manuais, o aviso indica que elas
+  não entram na estimativa cronometrada.
 
 Durante a sessão: contagem **Prepare-se**, depois o item atual com fase (**Tempo**, **Descanso**
 ou repetições), número de série, tempo/contagem e próximos passos. No centro há um elemento de
 esforço animado (halteres pulsando; estático com **Reduzir movimento**) cercado por um anel que
-marca o tempo decorrido/restante da fase ou o progresso das repetições. Em **Repetições** manuais
-toque no botão **Repetições** para concluir a série; com ritmo automático o contador avança
-sozinho. Controles: **Pular** (série/descanso), **+15 s** e **Pular descanso** durante o
+marca o tempo decorrido/restante da fase ou o progresso das repetições cadenciadas. Em **Repetições**
+manuais o alvo aparece como “3 Repetições” e o botão **Concluir série** encerra a série inteira
+(uma vez, após fazer as repetições); com ritmo automático o contador avança sozinho. Controles: **Pular** (série/descanso), **+15 s** e **Pular descanso** durante o
 descanso, **Pausar** / **Retomar**, **Encerrar** (confirmação). O **Resumo** final mostra tempo
 total, séries, repetições e puladas.
 
