@@ -332,6 +332,7 @@ pub enum StrengthEditorMsg {
     AddItem
     DuplicateItem { index: u64 }
     RemoveItem { index: u64 }
+    UndoRemove
     MoveUp { index: u64 }
     MoveDown { index: u64 }
     SetItemName { index: u64, value: str }
@@ -365,6 +366,8 @@ pub struct StrengthEditorState {
     pub confirm_discard: bool = false
     pub saved: Option<core.StrengthProgram> = .None
     pub cancelled: bool = false
+    pub removed: Option<StrengthItemDraft> = .None
+    pub removed_at: u64 = 0u64
 }
 
 /// Bounds mirror `core.validate_strength`; step buttons clamp inside them.
@@ -514,6 +517,13 @@ pub fn strength_estimate_ms(s: StrengthEditorState) -> u64 {
     total
 }
 
+pub fn strength_has_manual_reps(s: StrengthEditorState) -> bool {
+    for it in s.items {
+        if it.kind is .Reps && !it.auto_pace { return true }
+    }
+    false
+}
+
 pub fn strength_kind_from_index(index: u64) -> StrengthSetKind {
     if index == 0u64 { .Time } else { .Reps }
 }
@@ -556,7 +566,19 @@ pub fn strength_editor_update(mut s: StrengthEditorState, move msg: StrengthEdit
         }
         .RemoveItem { index } => {
             if index < s.items.len() {
-                let _gone = s.items.remove(index) ?? StrengthItemDraft {}
+                let gone = s.items.remove(index) ?? StrengthItemDraft {}
+                s.removed = .Some(move gone)
+                s.removed_at = index
+            }
+        }
+        .UndoRemove => {
+            let gone = std.mem.take(mut s.removed)
+            match gone {
+                .Some(it) => {
+                    let at = if s.removed_at > s.items.len() { s.items.len() } else { s.removed_at }
+                    let _ = s.items.insert(at, move it) ?? ()
+                },
+                .None => {},
             }
         }
         .MoveUp { index } => {
@@ -605,6 +627,7 @@ pub fn strength_editor_update(mut s: StrengthEditorState, move msg: StrengthEdit
                 s.saved = .Some(p)
                 s.confirm_discard = false
                 s.cancelled = false
+                s.removed = .None
             }
         }
         .Cancel => {
@@ -622,6 +645,7 @@ pub fn strength_editor_update(mut s: StrengthEditorState, move msg: StrengthEdit
             s.items = back.items
             s.confirm_discard = false
             s.cancelled = true
+            s.removed = .None
         }
         .KeepEditing => { s.confirm_discard = false }
     }

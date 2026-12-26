@@ -110,8 +110,7 @@ test "breathing editor configures total duration and computes rounds" {
     assert phone.tap("Increase Total duration (s)")
     assert phone.app.state.breath_editor.draft.total_ms == 95_000u64
     assert phone.app.state.breath_editor.draft.rounds == 10u64
-    assert phone.shows("Rounds: 10")
-    assert phone.shows("Total duration: 100 s")
+    assert phone.shows("Rounds: 10 · Effective total: 100 s")
     assert phone.tap("Save")
     let saved = phone.app.state.library.breathing[0u64]
     assert saved.duration_mode is .Total
@@ -293,4 +292,62 @@ test "stale resume snapshot is dropped on start" {
     let phone = venule.try_app<app.State, app.Msg>(move st)
     assert phone.app.state.has_resume == false
     assert phone.shows("Resume session?") == false
+}
+
+test "manual reps show live count and action button" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    let p = core.StrengthProgram {}
+    p.id = "s-1"
+    p.name = .Some("Reps test")
+    p.items.push(core.Item {
+        name: .Some("Push-up")
+        sets: 1u64
+        spec: core.SetSpec.Reps { target: 3u64, pace_ms: .None }
+    })
+    st.library.strength.push(p)
+    st.settings.prepare_ms = 0u64
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.shows("Timer Blood")
+    assert phone.tap("Start")
+    assert phone.shows("3 Reps")
+    assert phone.shows("Complete set")
+    assert phone.tap("Complete set")
+    assert phone.shows("Summary")
+    assert phone.shows("3")
+}
+
+test "strength editor hides irrelevant rest and can undo a removal" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("New strength")
+    assert phone.shows("Rest between sets: 60 s")
+    assert phone.tap("Decrease Sets")
+    assert phone.shows("Rest between sets: 60 s")
+    assert phone.tap("Decrease Sets")
+    assert phone.shows("Rest between sets: 60 s") == false
+    assert phone.shows("Rest after item") == false
+    assert phone.tap("Add item")
+    assert phone.app.state.strength_editor.items.len() == 2u64
+    assert phone.tap("Remove")
+    assert phone.app.state.strength_editor.items.len() == 1u64
+    assert phone.shows("Item removed")
+    assert phone.tap("Undo")
+    assert phone.app.state.strength_editor.items.len() == 2u64
+}
+
+test "screens render at compact size and large text" {
+    let phone = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
+        venule.Simple.open<app.State, app.Msg>("", move app.State {}), 360.0, 640.0)
+    phone.set_text_size(2.0)
+    assert phone.shows("Timer Blood")
+    assert phone.tap("Settings")
+    assert phone.shows("Settings")
+    assert phone.tap("Back")
+    assert phone.tap("New breathing")
+    assert phone.shows("Breathing program")
+    assert phone.tap("Back")
+    assert phone.tap("New strength")
+    assert phone.shows("Strength program")
+    assert phone.tap("Back")
+    assert phone.shows("Timer Blood")
 }

@@ -35,15 +35,18 @@ breathing player when enabled and volume > 0.
 ## Strength
 
 Program fields: id, optional name, ordered items. Each item: optional name, sets 1–99, set kind
-Time (1–3600 s) or Reps (1–999, manual or auto pace 0.5–60 s/rep), rest between sets, optional
-rest after item. Editor shows validation problems and estimated duration.
+Time (1–3600 s) or Reps (1–999, manual or auto pace 0.5–60 s/rep), rest between sets (only shown
+when sets > 1), optional rest after item (only shown between items). Editor shows validation
+problems, inline field context, a disabled Save when invalid, undo after removing an item, and
+estimated duration (marked when manual reps are not counted).
 
 Strength session: lead-in prepare countdown (from Settings), then Work (timed countdown, manual
-rep tap counter, or paced rep counter), Rest, optional item rest, done. The center shows a
+complete-set action, or paced rep counter), Rest, optional item rest, done. The center shows a
 pulsing effort core (dumbbell-like weights, static under reduced motion) with an outer ring
-tracking elapsed time/progress for the current timed phase, paced set or manual reps. Controls:
-Skip (work/rest), Tap complete on manual reps, +15 s and Skip rest during rest, Pause/Resume,
-Stop with confirmation, summary (elapsed, sets, reps, skipped, finish).
+tracking elapsed time for timed phases and paced sets; manual sets show the target reps and a
+"Complete set" button (the ring stays empty until the set ends). Controls: Skip (work/rest),
+Complete set on manual sets, +15 s and Skip rest during rest, Pause/Resume, Stop with
+confirmation, summary (elapsed, sets, reps, skipped, finish).
 
 ## Library and settings
 
