@@ -101,6 +101,86 @@ test "settings: language, volume and sound switches are live" {
     assert phone.shows("Programa de respiração")
 }
 
+test "breathing editor configures total duration and computes rounds" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("New breathing")
+    assert phone.tap("Total duration")
+    assert phone.app.state.breath_editor.draft.duration_mode is .Total
+    assert phone.app.state.breath_editor.draft.total_ms == 80_000u64
+    assert phone.tap("Increase Total duration (s)")
+    assert phone.app.state.breath_editor.draft.total_ms == 95_000u64
+    assert phone.app.state.breath_editor.draft.rounds == 10u64
+    assert phone.shows("Rounds: 10")
+    assert phone.shows("Total duration: 100 s")
+    assert phone.tap("Save")
+    let saved = phone.app.state.library.breathing[0u64]
+    assert saved.duration_mode is .Total
+    assert saved.total_ms == 95_000u64
+    assert saved.rounds == 10u64
+    assert phone.shows("4-6 · 10 rounds · 100 s")
+    assert phone.tap("Start")
+    assert phone.shows("Round 1 of 10")
+    assert phone.shows("Rounds done: 0 · Rounds left: 10")
+    phone.wait(1000u64)
+    let progress = app.breath_player_progress(phone.app.state.breath_player)
+    assert progress > 0.0 && progress < 1.0
+}
+
+test "breathing player reports completed and remaining rounds" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    let p = core.BreathingProgram {}
+    p.id = "b-1"
+    p.name = "Two rounds"
+    p.inhale_ms = 500u64
+    p.exhale_ms = 500u64
+    p.rounds = 2u64
+    p.prepare_ms = 0u64
+    st.library.breathing.push(p)
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start")
+    assert phone.shows("Round 1 of 2")
+    assert phone.shows("Rounds done: 0 · Rounds left: 2")
+    phone.wait(1100u64)
+    assert phone.shows("Round 2 of 2")
+    assert phone.shows("Rounds done: 1 · Rounds left: 1")
+    phone.wait(1000u64)
+    assert phone.shows("Summary")
+}
+
+test "strength player ring progress tracks the timed phase" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("New strength")
+    assert phone.tap("Save")
+    assert phone.tap("Start")
+    assert phone.shows("Get ready")
+    phone.wait(3500u64)
+    assert phone.shows("Time")
+    phone.wait(500u64)
+    assert phone.shows("Time")
+    let progress = app.strength_player_progress(phone.app.state.strength_player)
+    assert progress > 0.0 && progress < 1.0
+}
+
+test "reduced motion still draws both session visuals" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("Settings")
+    assert phone.tap("Reduce motion")
+    assert phone.app.state.settings.reduce_motion == true
+    assert phone.tap("Back")
+    assert phone.tap("New breathing")
+    assert phone.tap("Save")
+    assert phone.tap("Start")
+    assert phone.shows("Get ready")
+    assert phone.tap("Stop")
+    assert phone.tap("Stop")
+    assert phone.tap("Done")
+    assert phone.tap("New strength")
+    assert phone.tap("Save")
+    assert phone.tap("Start")
+    assert phone.shows("Get ready")
+}
+
 test "editing an existing program updates it in place" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")

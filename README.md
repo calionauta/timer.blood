@@ -8,13 +8,15 @@ default and can be switched to Português (Brasil) in Settings.
 
 - Home library: breathing and strength program cards with start/edit/more actions; optional
   resume card after an interrupted session.
-- Breathing editor: name, four phase steppers (0.5 s steps), rounds, prepare lead-in, natural
-  variation per phase (0–50% amplitude), live round-total preview.
+- Breathing editor: name, four phase steppers (0.5 s steps), duration mode by rounds or by total
+  duration (app calculates rounds and actual total), prepare lead-in, natural variation per phase
+  (0–50% amplitude), live round-total and total-duration preview.
 - Strength editor: ordered items, optional name, sets of time or reps, manual tap or auto pace,
   rest between sets, optional rest after an item, live duration estimate.
-- Players: breathing orb (or reduced-motion static ring with progress), phase countdown, next-up
-  text, pause/resume, skip, stop with confirmation, summary. Strength adds tap-to-complete sets,
-  +15 s on rest and extend/rest controls.
+- Players: breathing orb with an outer elapsed/remaining ring, rounds done/left text, phase
+  countdown and next-up text (reduced motion keeps a static orb + ring); strength has a pulsing
+  effort core with its own elapsed/remaining ring, plus tap-to-complete sets, +15 s on rest and
+  extend/rest controls; pause/resume, skip, stop with confirmation and summary.
 - Settings: language, per-category sound switches (phase, set, rest, countdown, complete,
   ambient), volume, reduced motion, prepare lead-in, keep screen on, resume prompt.
 - Android-only Venule app; state autosaves through Venule and active sessions snapshot for resume.
@@ -24,7 +26,7 @@ default and can be switched to Português (Brasil) in Settings.
 | Path | Contents |
 |---|---|
 | `src/main.blood` | Venule App state/messages/update, audio/ambient sync, snapshots |
-| `src/views.blood` | Venule screens, sheets, canvas orb |
+| `src/views.blood` | Venule screens, sheets, breathing/strength canvas visuals |
 | `src/editors.blood`, `players.blood`, `model.blood`, `copy.blood` | editor/player helpers, summaries, copy |
 | `src/core/` | pure session logic, models, cue planner, validation, codecs |
 | `src/sound/` | cue/ambient synthesis and WAV16 encoding |

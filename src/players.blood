@@ -63,6 +63,7 @@ pub fn breath_player_next_state(s: BreathPlayerState) -> Option<core.BreathState
     let st = s.session.state
     if st is .Done { return .None }
     let program = s.session.program
+    let total_rounds = core.effective_rounds(program)
     let round_ix = if s.session.round == 0u64 { 0u64 } else { s.session.round - 1u64 }
     let slot: u64 = match st {
         .Prepare => 0u64,
@@ -76,7 +77,7 @@ pub fn breath_player_next_state(s: BreathPlayerState) -> Option<core.BreathState
     while guard < 10000u64 {
         guard += 1u64
         if slot >= 4u64 {
-            if round_ix + 1u64 >= program.rounds { return .None }
+            if round_ix + 1u64 >= total_rounds { return .None }
             round_ix += 1u64
             slot = 0u64
         }
@@ -115,7 +116,7 @@ pub fn breath_player_next_text(s: BreathPlayerState, c: Copy) -> str {
 }
 
 pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
-    let total = s.session.program.rounds
+    let total = core.effective_rounds(s.session.program)
     let cur = if s.session.round == 0u64 {
         1u64
     } else if s.session.round > total {
@@ -124,6 +125,30 @@ pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
         s.session.round
     }
     "${c.round.clone()} ${cur} ${c.of} ${total}"
+}
+
+pub fn breath_player_rounds_done(s: BreathPlayerState) -> u64 {
+    let total = core.effective_rounds(s.session.program)
+    if s.session.state is .Done {
+        if s.stopped {
+            let done = if s.session.round > 0u64 { s.session.round - 1u64 } else { 0u64 }
+            if done > total { total } else { done }
+        } else {
+            total
+        }
+    } else if s.session.round == 0u64 {
+        0u64
+    } else {
+        let done = s.session.round - 1u64
+        if done > total { total } else { done }
+    }
+}
+
+pub fn breath_player_rounds_count_text(s: BreathPlayerState, c: Copy) -> str {
+    let total = core.effective_rounds(s.session.program)
+    let done = breath_player_rounds_done(s)
+    let left = if done >= total { 0u64 } else { total - done }
+    "${c.rounds_done.clone()}: ${done} · ${c.rounds_left.clone()}: ${left}"
 }
 
 pub fn breath_player_seconds_text(s: BreathPlayerState) -> str {
@@ -239,6 +264,48 @@ pub fn strength_player_cadence_progress(s: StrengthPlayerState) -> f32 {
             _ => 0.0,
         },
         _ => 0.0,
+    }
+}
+
+priv fn sp_timed_progress(s: StrengthPlayerState) -> f32 {
+    let planned = s.session.phase_ms()
+    if planned == 0u64 { return 0.0 }
+    let rem = s.session.remaining_ms(s.now_ms)
+    if rem >= planned { return 0.0 }
+    let r = 1.0 - rem.to_f32() / planned.to_f32()
+    if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+}
+
+/// 0..1 progress for the strength center ring: timed phase elapsed, paced reps pace, or
+/// manual reps completed.
+pub fn strength_player_progress(s: StrengthPlayerState) -> f32 {
+    if s.session.state is .Done { return 1.0 }
+    match s.session.current_step() {
+        .Work { spec, .. } => match spec {
+            .Reps { target, pace_ms } => {
+                if target == 0u64 { return 0.0 }
+                match pace_ms {
+                    .Some(pace) => {
+                        if pace == 0u64 { return 0.0 }
+                        if s.reduced_motion {
+                            let r = s.session.reps_done.to_f32() / target.to_f32()
+                            return if r > 1.0 { 1.0 } else { r }
+                        }
+                        let planned = target * pace
+                        let rem = s.session.remaining_ms(s.now_ms)
+                        if rem >= planned { return 0.0 }
+                        let r = 1.0 - rem.to_f32() / planned.to_f32()
+                        if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                    },
+                    .None => {
+                        let r = s.session.reps_done.to_f32() / target.to_f32()
+                        if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                    },
+                }
+            },
+            _ => sp_timed_progress(s),
+        },
+        _ => sp_timed_progress(s),
     }
 }
 

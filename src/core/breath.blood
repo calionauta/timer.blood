@@ -8,7 +8,19 @@ pub enum BreathError {
     ExhaleTooShort
     AllPhasesZero
     AmplitudeOutOfRange
+    TotalOutOfRange
 }
+
+/// Whether the program is configured by fixed rounds or by a total duration target.
+@derive(Copy, Eq, std.Json)
+pub enum BreathDurationMode {
+    Rounds
+    Total
+}
+
+pub const MIN_TOTAL_MS: u64 = 15_000u64
+pub const MAX_TOTAL_MS: u64 = 3_600_000u64
+pub const TOTAL_STEP_MS: u64 = 15_000u64
 
 /// Natural variation settings: which phases vary and by how much (± percent).
 @derive(Copy, Eq, std.Json)
@@ -31,6 +43,8 @@ pub struct BreathingProgram {
     exhale_ms: u64 = 0
     hold_empty_ms: u64 = 0
     rounds: u64 = 1
+    duration_mode: BreathDurationMode = .Rounds
+    total_ms: u64 = 0
     prepare_ms: u64 = 0
     variation: Variation = Variation {}
     seed: u64 = 0
@@ -38,9 +52,6 @@ pub struct BreathingProgram {
 
 /// Rejects a program whose values fall outside the allowed ranges.
 pub fn validate(p: BreathingProgram) fails { BreathError } {
-    if p.rounds < 1 || p.rounds > 999 {
-        fail BreathError.RoundsOutOfRange
-    }
     if p.inhale_ms == 0 && p.hold_full_ms == 0 && p.exhale_ms == 0 && p.hold_empty_ms == 0 {
         fail BreathError.AllPhasesZero
     }
@@ -53,6 +64,48 @@ pub fn validate(p: BreathingProgram) fails { BreathError } {
     if p.variation.amplitude_pct > 50 {
         fail BreathError.AmplitudeOutOfRange
     }
+    match p.duration_mode {
+        .Rounds => {
+            if p.rounds < 1 || p.rounds > 999 {
+                fail BreathError.RoundsOutOfRange
+            }
+        },
+        .Total => {
+            if p.total_ms < MIN_TOTAL_MS || p.total_ms > MAX_TOTAL_MS {
+                fail BreathError.TotalOutOfRange
+            }
+            let rounds = rounds_for_total(p, p.total_ms)
+            if rounds < 1 || rounds > 999 {
+                fail BreathError.TotalOutOfRange
+            }
+        },
+    }
+}
+
+/// Base duration of one breathing round in ms (round 1, before variation).
+pub fn round_base_ms(p: BreathingProgram) -> u64 {
+    p.inhale_ms + p.hold_full_ms + p.exhale_ms + p.hold_empty_ms
+}
+
+/// Rounds needed to approximate `total_ms`, rounded to the nearest whole round (min 1).
+pub fn rounds_for_total(p: BreathingProgram, total_ms: u64) -> u64 {
+    let round_ms = round_base_ms(p)
+    if round_ms == 0u64 { return 0u64 }
+    let n = (total_ms + round_ms / 2u64) / round_ms
+    if n < 1u64 { 1u64 } else { n }
+}
+
+/// Effective number of rounds for validation, session and UI.
+pub fn effective_rounds(p: BreathingProgram) -> u64 {
+    match p.duration_mode {
+        .Rounds => p.rounds,
+        .Total => rounds_for_total(p, p.total_ms),
+    }
+}
+
+/// Effective active breathing duration (rounds only, excluding prepare lead-in).
+pub fn effective_total_ms(p: BreathingProgram) -> u64 {
+    effective_rounds(p) * round_base_ms(p)
 }
 
 @overflow(wrap)

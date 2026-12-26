@@ -121,3 +121,60 @@ test "breath_model: 0 holds stay 0 and inhale/exhale clamp at 500 ms at 50%" {
     }
     assert grew
 }
+
+test "breath_model: total duration mode derives rounds and validates range" {
+    let p = BreathingProgram {
+        inhale_ms: 4000
+        hold_full_ms: 2000
+        exhale_ms: 6000
+        hold_empty_ms: 1000
+        rounds: 1
+        duration_mode: .Total
+        total_ms: 60_000
+        variation: Variation {}
+    }
+    assert round_base_ms(p) == 13000
+    assert rounds_for_total(p, 60_000) == 5
+    assert effective_rounds(p) == 5
+    assert effective_total_ms(p) == 65_000
+    assert err_of(p) is .None
+
+    let by_rounds = BreathingProgram {
+        inhale_ms: 4000
+        exhale_ms: 6000
+        rounds: 3
+        duration_mode: .Rounds
+        total_ms: 999_999
+        variation: Variation {}
+    }
+    assert effective_rounds(by_rounds) == 3
+    assert effective_total_ms(by_rounds) == 30_000
+    assert err_of(by_rounds) is .None
+
+    let too_short = BreathingProgram {
+        inhale_ms: 4000
+        exhale_ms: 6000
+        duration_mode: .Total
+        total_ms: 14_000
+        variation: Variation {}
+    }
+    assert err_of(too_short) is .Some(.TotalOutOfRange)
+
+    let too_long = BreathingProgram {
+        inhale_ms: 4000
+        exhale_ms: 6000
+        duration_mode: .Total
+        total_ms: 3_600_001
+        variation: Variation {}
+    }
+    assert err_of(too_long) is .Some(.TotalOutOfRange)
+
+    let too_many = BreathingProgram {
+        inhale_ms: 500
+        exhale_ms: 500
+        duration_mode: .Total
+        total_ms: 3_600_000
+        variation: Variation {}
+    }
+    assert err_of(too_many) is .Some(.TotalOutOfRange)
+}

@@ -27,13 +27,17 @@ pub fn breath_phases(p: core.BreathingProgram) -> str {
     out
 }
 
-/// Example: `4-7-8 · 8 rounds`.
+/// Example: `4-7-8 · 8 rounds · 152 s`.
 pub fn breath_summary(p: core.BreathingProgram, c: Copy) -> str {
+    let rounds = core.effective_rounds(p)
     let out = breath_phases(p)
     out.push(" · ")
-    out.push_u64(p.rounds)
+    out.push_u64(rounds)
     out.push(" ")
-    out.push(if p.rounds == 1u64 { c.round_lower } else { c.rounds_lower })
+    out.push(if rounds == 1u64 { c.round_lower } else { c.rounds_lower })
+    out.push(" · ")
+    out.push(fmt_ms(core.effective_total_ms(p)))
+    out.push(" s")
     out
 }
 

@@ -6,8 +6,9 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 
 ## Jobs
 
-1. Run a guided breathing pattern (inhale, hold full, exhale, hold empty) for N rounds with an
-   orb pacer and optional natural variation between rounds.
+1. Run a guided breathing pattern (inhale, hold full, exhale, hold empty) by rounds or total
+   duration, with an orb pacer, elapsed/remaining ring, round progress and optional natural
+   variation between rounds.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
 3. Keep it quiet: synthesized cues/ambient bed with per-category switches and volume.
@@ -16,15 +17,20 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 ## Breathing
 
 Program fields: id, name (default "Breathing"), inhale_ms, hold_full_ms, exhale_ms,
-hold_empty_ms, rounds (1–999), prepare_ms (0–60 s, default from Settings), variation { enabled,
-per-phase toggles, amplitude 0–50% }. Validation requires inhale and exhale >= 0.5 s, holds may
-be 0 (skipped), rounds 1..999. Editor uses 0.5 s steppers, 1-round steps, 1 s prepare steps and
-shows the first-round preview and round total.
+hold_empty_ms, rounds (1–999), duration_mode (Rounds | Total), total_ms (15 s–60 min), prepare_ms
+(0–60 s, default from Settings), variation { enabled, per-phase toggles, amplitude 0–50% }.
+Validation requires inhale and exhale >= 0.5 s, holds may be 0 (skipped). In Rounds mode rounds
+must be 1..999; in Total mode the app derives rounds = nearest(total_ms / round base, min 1),
+requires 1..999 rounds, and stores the matching round count. The effective total excludes the
+prepare lead-in. Editor uses 0.5 s phase steppers, 1-round steps, 15 s total-duration steps,
+1 s prepare steps, and shows both round total, calculated rounds and effective total duration.
 
-Breathing session: phases count down with the orb (scale/opacity eased by phase progress; reduced
-motion shows a static progress ring), phase label, seconds, next-phase preview, round text;
-controls Pause/Resume, Skip, Stop (confirmation sheet) and a summary (elapsed, rounds, finish).
-Ambient bed plays only on the breathing player when enabled and volume > 0.
+Breathing session: phases count down with the orb (scale/opacity eased by phase progress) inside
+an outer ring that fills with elapsed phase time and leaves the rest as remaining time; reduced
+motion keeps a static orb and ring. The player also shows phase label, seconds, next-phase
+preview, current round, rounds done and rounds left. Controls Pause/Resume, Skip, Stop
+(confirmation sheet) and a summary (elapsed, rounds, finish). Ambient bed plays only on the
+breathing player when enabled and volume > 0.
 
 ## Strength
 
@@ -33,9 +39,11 @@ Time (1–3600 s) or Reps (1–999, manual or auto pace 0.5–60 s/rep), rest be
 rest after item. Editor shows validation problems and estimated duration.
 
 Strength session: lead-in prepare countdown (from Settings), then Work (timed countdown, manual
-rep tap counter, or paced rep counter), Rest, optional item rest, done. Controls: Skip
-(work/rest), Tap complete on manual reps, +15 s and Skip rest during rest, Pause/Resume, Stop
-with confirmation, summary (elapsed, sets, reps, skipped, finish).
+rep tap counter, or paced rep counter), Rest, optional item rest, done. The center shows a
+pulsing effort core (dumbbell-like weights, static under reduced motion) with an outer ring
+tracking elapsed time/progress for the current timed phase, paced set or manual reps. Controls:
+Skip (work/rest), Tap complete on manual reps, +15 s and Skip rest during rest, Pause/Resume,
+Stop with confirmation, summary (elapsed, sets, reps, skipped, finish).
 
 ## Library and settings
 
