@@ -72,6 +72,14 @@ pub struct Copy {
     pub amplitude: str
     pub preview: str
     pub round_total: str
+    pub duration_mode: str
+    pub mode_rounds: str
+    pub mode_total: str
+    pub total_field: str
+    pub total_duration: str
+    pub rounds_done: str
+    pub rounds_left: str
+    pub error_total: str
     pub keep_editing: str
     pub unsaved_confirm: str
     pub error_rounds: str
@@ -202,6 +210,14 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_inhale: "Inhale must be at least 0.5 s"
             error_exhale: "Exhale must be at least 0.5 s"
             error_amplitude: "Amplitude must be between 0% and 50%"
+            error_total: "Total duration must be 15 s–60 min and fit up to 999 rounds"
+            duration_mode: "Duration by"
+            mode_rounds: "Rounds"
+            mode_total: "Total duration"
+            total_field: "Total duration (s)"
+            total_duration: "Total duration"
+            rounds_done: "Rounds done"
+            rounds_left: "Rounds left"
             strength_editor_title: "Strength program"
             items: "Items"
             item: "Item"
@@ -320,6 +336,14 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_inhale: "Inspire deve ter ao menos 0,5 s"
             error_exhale: "Expire deve ter ao menos 0,5 s"
             error_amplitude: "Amplitude deve ficar entre 0% e 50%"
+            error_total: "Duração total deve ficar entre 15 s e 60 min e caber em até 999 voltas"
+            duration_mode: "Duração por"
+            mode_rounds: "Voltas"
+            mode_total: "Duração total"
+            total_field: "Duração total (s)"
+            total_duration: "Duração total"
+            rounds_done: "Voltas feitas"
+            rounds_left: "Voltas restantes"
             strength_editor_title: "Programa de força"
             items: "Itens"
             item: "Item"

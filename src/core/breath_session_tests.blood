@@ -296,3 +296,24 @@ test "breath_session: same seed yields identical events and pause/resume reuses 
         assert d_tail != a_tail
     }
 }
+
+test "breath_session: total duration program runs the calculated rounds" {
+    let s = BreathSession.new(move BreathingProgram {
+        inhale_ms: 1000
+        exhale_ms: 1000
+        rounds: 1
+        duration_mode: .Total
+        total_ms: 15_000
+        prepare_ms: 0
+        variation: Variation {}
+    }, 0)
+    assert s.start_at(0) == [
+        BreathEvent.RoundStarted { round: 1 },
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 1000 },
+    ]
+    let events = s.tick(100_000)
+    assert s.state is .Done
+    assert s.round == 8
+    assert s.elapsed_ms(100_000) == 16_000
+    assert events[events.len() - 1u64] == BreathEvent.SessionFinished { elapsed_ms: 16_000 }
+}

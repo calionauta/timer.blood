@@ -31,18 +31,22 @@ descanso e conclusão.
 - **Fases** — **Inspire**, **Segure**, **Expire**, **Segure vazio**, ajustadas com − / +
   em passos de 0,5 s. Inspire e Expire precisam de ao menos 0,5 s; Segure e Segure vazio podem
   ficar em 0 s (fase pulada).
-- **Voltas** — 1 a 999.
+- **Duração por** — **Voltas** (1 a 999) ou **Duração total** (15 s a 60 min, em passos de
+  15 s). No modo duração total o app calcula as voltas mais próximas do alvo e mostra as voltas
+  calculadas e a duração efetiva; a duração total considera as voltas (o preparo é à parte).
 - **Preparo (s)** — contagem antes da primeira fase, 0 a 60 s; um programa novo usa o valor de
   **Ajustes → Preparo (s)**.
 - **Variação** — liga a variação natural dos tempos entre voltas; os botões de fase escolhem
   quais fases variam e **Amplitude** (0 a 50%, em passos de 5%) define o quanto.
-- A prévia mostra o total da primeira volta; problemas de validação aparecem no topo em cartão
-  vermelho e impedem salvar.
+- A prévia mostra o total da primeira volta, as voltas calculadas e a duração total; problemas
+  de validação aparecem no topo em cartão vermelho e impedem salvar.
 
-Durante a sessão: o orbe cresce/diminui conforme a fase (com **Reduzir movimento** vira um anel
-estático de progresso), aparecem o tempo restante, o nome da fase, **Em seguida** e o número da
-volta. Controles: **Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confirmação). No fim,
-**Resumo** mostra tempo total e voltas, com **Concluir** para voltar à tela inicial.
+Durante a sessão: o orbe cresce/diminui conforme a fase dentro de um anel externo que indica o
+tempo decorrido (preenchido) e o restante (trilho); com **Reduzir movimento** o orbe fica
+estático e o anel continua marcando o progresso. Também aparecem o tempo restante, o nome da
+fase, **Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**. Controles:
+**Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confirmação). No fim, **Resumo** mostra
+tempo total e voltas, com **Concluir** para voltar à tela inicial.
 
 ## 3. Criar um programa de força
 
@@ -61,7 +65,9 @@ volta. Controles: **Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confi
   fora da faixa.
 
 Durante a sessão: contagem **Prepare-se**, depois o item atual com fase (**Tempo**, **Descanso**
-ou repetições), número de série, tempo/contagem e próximos passos. Em **Repetições** manuais
+ou repetições), número de série, tempo/contagem e próximos passos. No centro há um elemento de
+esforço animado (halteres pulsando; estático com **Reduzir movimento**) cercado por um anel que
+marca o tempo decorrido/restante da fase ou o progresso das repetições. Em **Repetições** manuais
 toque no botão **Repetições** para concluir a série; com ritmo automático o contador avança
 sozinho. Controles: **Pular** (série/descanso), **+15 s** e **Pular descanso** durante o
 descanso, **Pausar** / **Retomar**, **Encerrar** (confirmação). O **Resumo** final mostra tempo
@@ -73,7 +79,7 @@ total, séries, repetições e puladas.
 - **Som** — chaves independentes para **Fases da respiração**, **Fim de série**, **Fim de
   descanso**, **Contagem**, **Conclusão** e **Som ambiente**; **Volume** em passos de 10
   (0 desliga tudo). O som ambiente toca só na sessão de respiração e quando ligado e com volume.
-- **Comportamento** — **Reduzir movimento** (orbé vira anel estático), **Preparo (s)** (padrão
+- **Comportamento** — **Reduzir movimento** (orbe e halteres ficam estáticos, mantendo os anéis), **Preparo (s)** (padrão
   para novos programas), **Manter tela ligada** (mantém a tela ativa durante a sessão) e
   **Perguntar ao retomar** (oferece retomar sessão interrompida ao reabrir o app).
 
@@ -83,7 +89,8 @@ total, séries, repetições e puladas.
 - Ao sair do app durante uma sessão ativa, ela é pausada e guardada como instantâneo; ao voltar
   pelo card **Retomar treino?**, continua do ponto salvo. Sessões encerradas ou concluídas não
   oferecem retomada.
-- Botões e chaves têm rótulos falados; o orbe é decorativo e as informações também aparecem em
-  texto (fase, tempo, volta/ série), com fontes alinhadas para os números não tremerem.
+- Botões e chaves têm rótulos falados; os elementos centrais são decorativos e as informações
+  também aparecem em texto (fase, tempo, volta atual, voltas feitas/restantes ou série), com
+  fontes alinhadas para os números não tremerem.
 - O botão voltar do sistema fecha planilhas primeiro, depois volta uma tela; na tela inicial sai
   do app. Gesto de voltar da borda também volta telas.

@@ -38,9 +38,11 @@ and offered on Home after relaunch; `App.start` drops snapshots older than 24 h.
 ## Manual Android checks
 
 1. Install `dist/timer-blood.apk` with `adb install -r dist/timer-blood.apk`.
-2. On a device (not just emulator): create a breathing program, run a session, check phase
-   changes, pause/resume/skip/stop and resume card after force-closing the app.
-3. Strength: manual tap set, paced reps, rest `+15 s`, item rest, summary; verify touch targets.
+2. On a device (not just emulator): create a breathing program (by rounds and by total duration),
+   run a session, check phase changes, orb with elapsed/remaining ring, rounds done/left text,
+   pause/resume/skip/stop and resume card after force-closing the app.
+3. Strength: effort core pulse/ring, manual tap set, paced reps, rest `+15 s`, item rest,
+   summary; verify touch targets.
 4. Listen to cues and ambient; toggle each sound switch in Settings; check volume at 0 mutes all.
 5. Rotate, use system Back on home (exits), editor Back (discard prompt when dirty), player Back
    (stop confirm), and TalkBack labels on orb/steppers/sheets.

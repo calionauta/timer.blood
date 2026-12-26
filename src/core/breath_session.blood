@@ -76,7 +76,7 @@ priv fn BreathSession.enter_next(mut s: BreathSession, mut out: Vec<BreathEvent>
     let slot: u64 = 0
     match s.state {
         .Prepare => {
-            if s.program.rounds == 0 {
+            if effective_rounds(s.program) == 0 {
                 return .None
             }
             s.begin_round(mut out)
@@ -89,7 +89,7 @@ priv fn BreathSession.enter_next(mut s: BreathSession, mut out: Vec<BreathEvent>
     }
     loop {
         if slot >= 4 {
-            if s.round >= s.program.rounds {
+            if s.round >= effective_rounds(s.program) {
                 return .None
             }
             s.begin_round(mut out)

@@ -33,35 +33,79 @@ priv fn orb_frame(kind: PhaseKind, progress: f32, reduced: bool) -> OrbFrame {
     }
 }
 
-priv fn orb_paint(mut c: ui.canvas.Ctx, size: ui.Size, kind: PhaseKind, progress: f32, reduced: bool, look: venule.Look) {
-    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
-    let half = std.num.min<f32>(size.w, size.h) * 0.5
-    let r_area = std.num.max<f32>(4.0, half - 12.0)
-    if reduced {
-        let a0 = -PI * 0.5
-        let a1 = PI * 1.5
-        let track = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.muted.with_alpha(0.25), caps: ui.CAP_ROUND }
-        let lit = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.accent, caps: ui.CAP_ROUND }
-        ui.canvas.Ctx.ring(mut c, center, r_area, a0, a1, 1.0, track)
-        ui.canvas.Ctx.ring(mut c, center, r_area, a0, a1, progress, lit)
-        return
-    }
-    let frame = orb_frame(kind, progress, false)
-    let r = r_area * frame.scale
-    let ink = look.accent.with_alpha(frame.opacity)
+priv fn filled_circle(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, r: f32, ink: ui.Color, segments: u64) {
+    if r <= 0.0 { return }
     let prev = ui.canvas.Pt.new(center.x + r, center.y)
-    for i in 1u64..ORB_SEGMENTS + 1u64 {
-        let ang: f32 = TAU * i.to_f32() / ORB_SEGMENTS.to_f32()
+    for i in 1u64..segments + 1u64 {
+        let ang: f32 = TAU * i.to_f32() / segments.to_f32()
         let at = ui.canvas.Pt.new(center.x + r * std.f32.cos(ang), center.y + r * std.f32.sin(ang))
         ui.canvas.Ctx.tri_solid(mut c, center, prev, at, ink, 0u32)
         prev = at
     }
 }
 
-priv fn orb_view(mut v: venule.View<Msg>, kind: PhaseKind, progress: f32, reduced: bool, size: f32) {
+priv fn ring_paint(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, radius: f32, progress: f32, look: venule.Look) {
+    let a0 = -PI * 0.5
+    let a1 = PI * 1.5
+    let p = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
+    let track = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.muted.with_alpha(0.25), caps: ui.CAP_ROUND }
+    let lit = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.accent, caps: ui.CAP_ROUND }
+    ui.canvas.Ctx.ring(mut c, center, radius, a0, a1, 1.0, track)
+    ui.canvas.Ctx.ring(mut c, center, radius, a0, a1, p, lit)
+}
+
+priv fn breath_orb_paint(mut c: ui.canvas.Ctx, size: ui.Size, kind: PhaseKind, progress: f32, reduced: bool, look: venule.Look) {
+    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
+    let half = std.num.min<f32>(size.w, size.h) * 0.5
+    let ring_r = std.num.max<f32>(8.0, half - 12.0)
+    let orb_max = std.num.max<f32>(4.0, ring_r - ORB_RING_W - 6.0)
+    let frame = orb_frame(kind, progress, reduced)
+    filled_circle(mut c, center, orb_max * frame.scale, look.accent.with_alpha(frame.opacity), ORB_SEGMENTS)
+    ring_paint(mut c, center, ring_r, progress, look)
+}
+
+priv fn strength_orb_paint(
+    mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, reduced: bool, active: bool,
+    now_ms: u64, look: venule.Look,
+) {
+    if !(size.w > 0.0 && size.h > 0.0) { return }
+    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
+    let half = std.num.min<f32>(size.w, size.h) * 0.5
+    let ring_r = std.num.max<f32>(8.0, half - 12.0)
+    let inner_r = std.num.max<f32>(4.0, ring_r - ORB_RING_W - 6.0)
+    let phase = (now_ms % 1600u64).to_f32() / 1600.0
+    let flex: f32 = if reduced { 0.5 } else { 0.5 + 0.5 * std.f32.sin(TAU * phase) }
+    let effort: f32 = if active { 1.0 } else { 0.55 }
+    let span = inner_r * (0.40 + 0.06 * flex)
+    let weight_r = inner_r * (0.19 + 0.04 * flex)
+    let bar_w = inner_r * (0.10 + 0.03 * flex)
+    let ink = look.accent.with_alpha(0.45 + 0.45 * effort * (0.55 + 0.45 * flex))
+    let bar_ink = look.accent.with_alpha(0.30 + 0.35 * effort)
+    let bar = ui.canvas.StrokeStyle { width: bar_w, ink: bar_ink, caps: ui.CAP_ROUND }
+    let left = ui.canvas.Pt.new(center.x - span, center.y)
+    let right = ui.canvas.Pt.new(center.x + span, center.y)
+    ui.canvas.Ctx.line(mut c, left, right, bar)
+    filled_circle(mut c, left, weight_r, ink, 24u64)
+    filled_circle(mut c, right, weight_r, ink, 24u64)
+    filled_circle(mut c, center, inner_r * (0.11 + 0.03 * flex), look.ink.with_alpha(0.30 + 0.35 * effort), 16u64)
+    ring_paint(mut c, center, ring_r, progress, look)
+}
+
+priv fn breath_orb_view(mut v: venule.View<Msg>, kind: PhaseKind, progress: f32, reduced: bool, size: f32) {
     let look = v.look
     let box = ui.Size { w: size, h: size }
-    v.ui.canvas("orb", box, |mut c, _| { orb_paint(mut c, box, kind, progress, reduced, look) })
+    v.ui.canvas("orb", box, |mut c, _| { breath_orb_paint(mut c, box, kind, progress, reduced, look) })
+    v.ui.decorative()
+}
+
+priv fn strength_orb_view(
+    mut v: venule.View<Msg>, progress: f32, reduced: bool, active: bool, now_ms: u64, size: f32,
+) {
+    let look = v.look
+    let box = ui.Size { w: size, h: size }
+    v.ui.canvas("orb", box, |mut c, _| {
+        strength_orb_paint(mut c, box, progress, reduced, active, now_ms, look)
+    })
     v.ui.decorative()
 }
 
@@ -266,15 +310,32 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
                     Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: 500i64 } },
                     c.decrease, c.increase)
             }
-            stepper(mut v, c.rounds, "${d.rounds}",
-                Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
-                Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
-                c.decrease, c.increase)
+            v.note(c.duration_mode)
+            v.choices([c.mode_rounds.clone(), c.mode_total.clone()],
+                match d.duration_mode { .Rounds => 0u64, .Total => 1u64 }, { pick =>
+                Msg.BreathEdit { msg: BreathEditorMsg.SetDurationMode { mode: if pick == 0u64 { .Rounds } else { .Total } } }
+            })
+            match d.duration_mode {
+                .Rounds => {
+                    stepper(mut v, c.rounds, "${d.rounds}",
+                        Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
+                        Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
+                        c.decrease, c.increase)
+                },
+                .Total => {
+                    stepper(mut v, c.total_field, "${fmt_ms(d.total_ms)} s",
+                        Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: -15000i64 } },
+                        Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: 15000i64 } },
+                        c.decrease, c.increase)
+                },
+            }
             stepper(mut v, c.prepare_field, "${fmt_ms(d.prepare_ms)} s",
                 Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: -1i64 } },
                 Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: 1i64 } },
                 c.decrease, c.increase)
             v.note("${c.round_total}: ${fmt_ms(breath_preview_total(d))} s")
+            v.note("${c.rounds}: ${core.effective_rounds(d)}")
+            v.note("${c.total_duration}: ${fmt_ms(core.effective_total_ms(d))} s")
         }
         v.card { v =>
             v.heading(c.variation)
@@ -385,14 +446,15 @@ priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
                 }
                 v.row { v =>
                     v.text(c.rounds)
-                    v.note("${bp.session.round} ${c.of} ${bp.session.program.rounds}")
+                    v.note("${breath_player_rounds_done(bp)} ${c.of} ${core.effective_rounds(bp.session.program)}")
                 }
                 v.button(c.finish, Msg.Finish)
             }
         } else {
             v.card { v =>
                 center_text(mut v, "round", breath_player_round_text(bp, c), v.look.text, v.look.muted)
-                orb_view(mut v, breath_player_kind(bp.session.state), breath_player_progress(bp), bp.reduced_motion, 240.0)
+                center_text(mut v, "rounds", breath_player_rounds_count_text(bp, c), v.look.small, v.look.muted)
+                breath_orb_view(mut v, breath_player_kind(bp.session.state), breath_player_progress(bp), bp.reduced_motion, 240.0)
                 big_text(mut v, "timer", breath_player_seconds_text(bp), 64.0, look.ink)
                 center_text(mut v, "phase", breath_state_label(bp.session.state, c), 24.0, look.ink)
                 center_text(mut v, "next", breath_player_next_text(bp, c), v.look.small, v.look.muted)
@@ -441,6 +503,8 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
                 center_text(mut v, "program", strength_player_program_text(sp, c), v.look.small, v.look.muted)
                 center_text(mut v, "item", strength_player_item_text(sp), 22.0, look.ink)
                 center_text(mut v, "set", strength_player_set_text(sp, c), v.look.text, v.look.muted)
+                let active = match sp.session.state { .WorkTime => true, .WorkReps => true, _ => false }
+                strength_orb_view(mut v, strength_player_progress(sp), sp.reduced_motion, active, sp.now_ms, 200.0)
                 match sp.session.state {
                     .Prepare => {
                         center_text(mut v, "phase", c.prepare.clone(), 24.0, look.ink)

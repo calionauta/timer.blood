@@ -542,6 +542,15 @@ pub fn StrengthSession.stop_at(mut s: StrengthSession, now_ms: u64) -> Vec<Stren
 }
 
 /// Current expanded step, or Done before start / after finish.
+/// Planned duration of the current step in ms, including rest extensions (0 for manual
+/// reps, unstarted or finished sessions).
+pub fn StrengthSession.phase_ms(s: StrengthSession) -> u64 {
+    if !s.started || s.state is .Done {
+        return 0u64
+    }
+    s.step_ms
+}
+
 pub fn StrengthSession.current_step(s: StrengthSession) -> SessionStep {
     if !s.started || s.state is .Done || s.step_index >= s.steps.len() {
         return .Done
