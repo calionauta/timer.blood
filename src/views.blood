@@ -1,0 +1,537 @@
+namespace app
+
+const PI: f32 = 3.14159265
+const TAU: f32 = 6.2831853
+const ORB_SEGMENTS: u64 = 48
+const ORB_MIN_SCALE: f32 = 0.62
+const ORB_RING_W: f32 = 6.0
+
+@derive(Eq, Copy)
+struct OrbFrame { scale: f32, opacity: f32 }
+
+priv fn ease(t: f32) -> f32 {
+    let u = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }
+    u * u * (3.0 - 2.0 * u)
+}
+
+priv fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+priv fn orb_frame(kind: PhaseKind, progress: f32, reduced: bool) -> OrbFrame {
+    if reduced { return OrbFrame { scale: 1.0, opacity: 0.85 } }
+    let t = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
+    match kind {
+        .Inhale => {
+            let e = ease(t)
+            OrbFrame { scale: lerp(ORB_MIN_SCALE, 1.0, e), opacity: lerp(0.55, 1.0, e) }
+        },
+        .Exhale => {
+            let e = ease(t)
+            OrbFrame { scale: lerp(1.0, ORB_MIN_SCALE, e), opacity: lerp(1.0, 0.55, e) }
+        },
+        .HoldFull => OrbFrame { scale: 1.0, opacity: 0.88 + 0.08 * std.f32.sin(PI * t) },
+        .HoldEmpty => OrbFrame { scale: ORB_MIN_SCALE, opacity: 0.74 + 0.06 * std.f32.sin(PI * t) },
+    }
+}
+
+priv fn orb_paint(mut c: ui.canvas.Ctx, size: ui.Size, kind: PhaseKind, progress: f32, reduced: bool, look: venule.Look) {
+    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
+    let half = std.num.min<f32>(size.w, size.h) * 0.5
+    let r_area = std.num.max<f32>(4.0, half - 12.0)
+    if reduced {
+        let a0 = -PI * 0.5
+        let a1 = PI * 1.5
+        let track = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.muted.with_alpha(0.25), caps: ui.CAP_ROUND }
+        let lit = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.accent, caps: ui.CAP_ROUND }
+        ui.canvas.Ctx.ring(mut c, center, r_area, a0, a1, 1.0, track)
+        ui.canvas.Ctx.ring(mut c, center, r_area, a0, a1, progress, lit)
+        return
+    }
+    let frame = orb_frame(kind, progress, false)
+    let r = r_area * frame.scale
+    let ink = look.accent.with_alpha(frame.opacity)
+    let prev = ui.canvas.Pt.new(center.x + r, center.y)
+    for i in 1u64..ORB_SEGMENTS + 1u64 {
+        let ang: f32 = TAU * i.to_f32() / ORB_SEGMENTS.to_f32()
+        let at = ui.canvas.Pt.new(center.x + r * std.f32.cos(ang), center.y + r * std.f32.sin(ang))
+        ui.canvas.Ctx.tri_solid(mut c, center, prev, at, ink, 0u32)
+        prev = at
+    }
+}
+
+priv fn orb_view(mut v: venule.View<Msg>, kind: PhaseKind, progress: f32, reduced: bool, size: f32) {
+    let look = v.look
+    let box = ui.Size { w: size, h: size }
+    v.ui.canvas("orb", box, |mut c, _| { orb_paint(mut c, box, kind, progress, reduced, look) })
+    v.ui.decorative()
+}
+
+priv fn big_text(mut v: venule.View<Msg>, key: str, text: str, pt: f32, color: ui.Color) {
+    let font = ui.Font { tabular_digits: true, ..ui.Font.aligned(pt, ui.FACE_TABULAR_MONO, .Center) }
+    let st = v.ui.style(ui.Style { font, color: .Some(color) })
+    v.ui.text_box(key, text, .Fill, .Hug, st)
+}
+
+priv fn center_text(mut v: venule.View<Msg>, key: str, text: str, pt: f32, color: ui.Color) {
+    let font = ui.Font.aligned(pt, ui.FACE_SEMIBOLD, .Center)
+    let st = v.ui.style(ui.Style { font, color: .Some(color) })
+    v.ui.text_box(key, text, .Fill, .Hug, st)
+}
+
+priv fn back_row(mut v: venule.View<Msg>, c: Copy) {
+    v.row { v =>
+        v.icon_button("chevron.left", c.back, Msg.Back)
+        v.space()
+    }
+}
+
+priv fn summary_line(mut v: venule.View<Msg>, label: str, value: str) {
+    v.row { v =>
+        v.text(label)
+        v.note(value)
+    }
+}
+
+priv fn stepper(mut v: venule.View<Msg>, label: str, value: str, dec_msg: Msg, inc_msg: Msg, dec_prefix: str, inc_prefix: str) {
+    v.row { v =>
+        v.text("${label}: ${value}")
+        v.icon_button("minus", "${dec_prefix} ${label}", dec_msg.clone())
+        v.icon_button("plus", "${inc_prefix} ${label}", inc_msg.clone())
+    }
+}
+
+priv fn screen_title(sc: Screen, c: Copy) -> str {
+    match sc {
+        .Home => APP_NAME.clone()
+        .Settings => c.settings.clone()
+        .BreathEditor => c.editor_title.clone()
+        .StrengthEditor => c.strength_editor_title.clone()
+        .BreathPlayer => c.breathing.clone()
+        .StrengthPlayer => c.strength.clone()
+    }
+}
+
+priv fn resume_program_label(s: State, c: Copy) -> str {
+    match snapshot_program(s.library, s.resume) {
+        .Some(i) => match s.resume.kind {
+            .Breathing => s.library.breathing[i].name.clone(),
+            .Strength => strength_name(s.library.strength[i], c),
+        },
+        .None => "",
+    }
+}
+
+pub fn draw_app(s: State, mut v: venule.View<Msg>) {
+    let c = copy(s.settings.lang)
+    v.screens(s.stack, Msg.Back, { mut v, route =>
+        draw_screen(s, route, mut v, c)
+    })
+    draw_sheet(s, mut v, c)
+}
+
+priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
+    let title = match route {
+        .BreathPlayer => {
+            let n = s.breath_player.session.program.name.clone()
+            if n.len() > 0u64 { n } else { c.breathing.clone() }
+        },
+        .StrengthPlayer => strength_player_program_text(s.strength_player, c),
+        _ => screen_title(route, c),
+    }
+    v.screen_with(title, { v =>
+        match route {
+            .BreathEditor => { v.text_button(c.save, Msg.BreathEdit { msg: BreathEditorMsg.Save }) },
+            .StrengthEditor => { v.text_button(c.save, Msg.StrengthEdit { msg: StrengthEditorMsg.Save }) },
+            .Home => { v.text_button(c.settings, Msg.OpenSettings) },
+            _ => {},
+        }
+    }) { v =>
+        match route {
+            .Home => draw_home(s, mut v, c),
+            .Settings => draw_settings(s, mut v, c),
+            .BreathEditor => draw_breath_editor(s, mut v, c),
+            .StrengthEditor => draw_strength_editor(s, mut v, c),
+            .BreathPlayer => draw_breath_player(s, mut v, c),
+            .StrengthPlayer => draw_strength_player(s, mut v, c),
+        }
+    }
+}
+
+priv fn draw_home(s: State, mut v: venule.View<Msg>, c: Copy) {
+    v.page { v =>
+        if s.has_resume {
+            v.card { v =>
+                v.heading(c.resume_session)
+                let name = resume_program_label(s, c)
+                if name.len() > 0u64 { v.note(name) }
+                v.row { v =>
+                    v.quiet_button(c.discard, Msg.DiscardResume)
+                    v.button(c.resume, Msg.ResumeSession)
+                }
+            }
+        }
+        v.heading(c.breathing)
+        v.row { v =>
+            v.text_button(c.new_breathing, Msg.OpenNewBreath)
+            v.space()
+        }
+        if s.library.breathing.len() == 0u64 {
+            v.card { v => v.note(c.empty_breathing_hint) }
+        } else {
+            for i in 0u64..s.library.breathing.len() {
+                let p = s.library.breathing[i]
+                v.card { v =>
+                    v.row { v =>
+                        v.heading(if p.name.len() > 0u64 { p.name.clone() } else { c.default_breathing_name.clone() })
+                        v.icon_button("pencil", c.edit, Msg.EditBreath { index: i })
+                        v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: true, index: i })
+                    }
+                    v.note(breath_summary(p, c))
+                    v.button(c.start, Msg.StartBreath { index: i })
+                }
+            }
+        }
+        v.heading(c.strength)
+        v.row { v =>
+            v.text_button(c.new_strength, Msg.OpenNewStrength)
+            v.space()
+        }
+        if s.library.strength.len() == 0u64 {
+            v.card { v => v.note(c.empty_strength_hint) }
+        } else {
+            for i in 0u64..s.library.strength.len() {
+                let p = s.library.strength[i]
+                v.card { v =>
+                    v.row { v =>
+                        v.heading(strength_name(p, c))
+                        v.icon_button("pencil", c.edit, Msg.EditStrength { index: i })
+                        v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: false, index: i })
+                    }
+                    v.note(strength_summary(p, c))
+                    v.button(c.start, Msg.StartStrength { index: i })
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
+    v.page { v =>
+        v.card { v =>
+            v.heading(c.language)
+            v.choices([c.lang_english.clone(), c.lang_portuguese.clone()], match s.settings.lang { .English => 0u64, .PtBr => 1u64 }, { pick =>
+                Msg.SettingsMsg { msg: SettingsMsg.Language { lang: if pick == 1u64 { .PtBr } else { .English } } }
+            })
+        }
+        v.card { v =>
+            v.heading(c.sound)
+            v.switch(c.sound_phase, s.settings.sounds.phase, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Phase } })
+            v.switch(c.sound_set, s.settings.sounds.set, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Set } })
+            v.switch(c.sound_rest, s.settings.sounds.rest, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Rest } })
+            v.switch(c.sound_countdown, s.settings.sounds.countdown, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Countdown } })
+            v.switch(c.sound_complete, s.settings.sounds.complete, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Complete } })
+            v.switch(c.sound_ambient, s.settings.sounds.ambient, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Ambient } })
+            stepper(mut v, c.volume, "${s.settings.volume}", Msg.SettingsMsg { msg: SettingsMsg.Volume { delta: -10i64 } }, Msg.SettingsMsg { msg: SettingsMsg.Volume { delta: 10i64 } }, c.decrease, c.increase)
+        }
+        v.card { v =>
+            v.heading(c.behavior)
+            v.switch(c.reduce_motion, s.settings.reduce_motion, Msg.SettingsMsg { msg: SettingsMsg.ReduceMotion })
+            stepper(mut v, c.prepare_field, "${fmt_ms(s.settings.prepare_ms)} s", Msg.SettingsMsg { msg: SettingsMsg.Prepare { delta_ms: -1000i64 } }, Msg.SettingsMsg { msg: SettingsMsg.Prepare { delta_ms: 1000i64 } }, c.decrease, c.increase)
+            v.switch(c.keep_screen_on, s.settings.keep_awake, Msg.SettingsMsg { msg: SettingsMsg.KeepAwake })
+            v.switch(c.resume_prompt, s.settings.resume_prompt, Msg.SettingsMsg { msg: SettingsMsg.ResumePrompt })
+        }
+    }
+}
+
+priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let ed = s.breath_editor
+    let d = ed.draft
+    v.page { v =>
+        match breath_validation(d) {
+            .Some(e) => { v.card { v => v.problem(breath_error_text(e, c)) } },
+            .None => {},
+        }
+        v.card { v =>
+            v.field(c.name_field, d.name, { move value =>
+                Msg.BreathEdit { msg: BreathEditorMsg.SetName { value } }
+            })
+        }
+        v.card { v =>
+            v.heading(c.phases)
+            let slots: [BreathPhaseSlot] = [.Inhale, .HoldFull, .Exhale, .HoldEmpty]
+            for slot in slots {
+                let label = breath_phase_label(slot, c)
+                let ms = breath_phase_ms(d, slot)
+                stepper(mut v, label, "${fmt_ms(ms)} s",
+                    Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: -500i64 } },
+                    Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: 500i64 } },
+                    c.decrease, c.increase)
+            }
+            stepper(mut v, c.rounds, "${d.rounds}",
+                Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
+                c.decrease, c.increase)
+            stepper(mut v, c.prepare_field, "${fmt_ms(d.prepare_ms)} s",
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: -1i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: 1i64 } },
+                c.decrease, c.increase)
+            v.note("${c.round_total}: ${fmt_ms(breath_preview_total(d))} s")
+        }
+        v.card { v =>
+            v.heading(c.variation)
+            v.switch(c.variation, d.variation.enabled, Msg.BreathEdit { msg: BreathEditorMsg.ToggleVariation })
+            if d.variation.enabled {
+                v.note(c.variation_phases)
+                v.check(c.inhale, d.variation.inhale, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .Inhale } })
+                v.check(c.hold_full, d.variation.hold_full, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldFull } })
+                v.check(c.exhale, d.variation.exhale, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .Exhale } })
+                v.check(c.hold_empty, d.variation.hold_empty, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldEmpty } })
+                stepper(mut v, c.amplitude, "±${d.variation.amplitude_pct}%",
+                    Msg.BreathEdit { msg: BreathEditorMsg.SetAmplitude { pct: if d.variation.amplitude_pct >= 5u64 { d.variation.amplitude_pct - 5u64 } else { 0u64 } } },
+                    Msg.BreathEdit { msg: BreathEditorMsg.SetAmplitude { pct: if d.variation.amplitude_pct <= 45u64 { d.variation.amplitude_pct + 5u64 } else { 50u64 } } },
+                    c.decrease, c.increase)
+            }
+        }
+    }
+}
+
+priv fn draw_strength_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let ed = s.strength_editor
+    v.page { v =>
+        match strength_validation(strength_editor_program(ed)) {
+            .Some(e) => { v.card { v => v.problem(strength_error_text(e, c)) } },
+            .None => {},
+        }
+        v.card { v =>
+            v.field(c.name_field, ed.name, { move value =>
+                Msg.StrengthEdit { msg: StrengthEditorMsg.SetName { value } }
+            })
+            v.note("${c.estimate}: ${fmt_ms(strength_estimate_ms(ed))} s")
+        }
+        v.row { v =>
+            v.heading(c.items)
+            v.text_button(c.add_item, Msg.StrengthEdit { msg: StrengthEditorMsg.AddItem })
+        }
+        for i in 0u64..ed.items.len() {
+            let it = ed.items[i]
+            v.card { v =>
+                v.row { v =>
+                    v.heading("${c.item.clone()} ${i + 1u64}")
+                    if i > 0u64 { v.icon_button("chevron.up", c.move_up, Msg.StrengthEdit { msg: StrengthEditorMsg.MoveUp { index: i } }) }
+                    if i + 1u64 < ed.items.len() { v.icon_button("chevron.down", c.move_down, Msg.StrengthEdit { msg: StrengthEditorMsg.MoveDown { index: i } }) }
+                    v.icon_button("trash", c.remove_item, Msg.StrengthEdit { msg: StrengthEditorMsg.RemoveItem { index: i } })
+                }
+                v.field(c.item_name, it.name, { move value =>
+                    Msg.StrengthEdit { msg: StrengthEditorMsg.SetItemName { index: i, value } }
+                })
+                stepper(mut v, c.sets, "${it.sets}",
+                    Msg.StrengthEdit { msg: StrengthEditorMsg.StepSets { index: i, delta: -1i64 } },
+                    Msg.StrengthEdit { msg: StrengthEditorMsg.StepSets { index: i, delta: 1i64 } },
+                    c.decrease, c.increase)
+                v.note(c.set_type)
+                v.choices([c.set_type_time.clone(), c.reps.clone()], match it.kind { .Time => 0u64, .Reps => 1u64 }, { pick =>
+                    Msg.StrengthEdit { msg: StrengthEditorMsg.SetKind { index: i, kind: if pick == 0u64 { .Time } else { .Reps } } }
+                })
+                match it.kind {
+                    .Time => {
+                        stepper(mut v, c.duration_field, "${fmt_ms(it.duration_ms)} s",
+                            Msg.StrengthEdit { msg: StrengthEditorMsg.StepDuration { index: i, delta_ms: -5000i64 } },
+                            Msg.StrengthEdit { msg: StrengthEditorMsg.StepDuration { index: i, delta_ms: 5000i64 } },
+                            c.decrease, c.increase)
+                    },
+                    .Reps => {
+                        stepper(mut v, c.target_field, "${it.target}",
+                            Msg.StrengthEdit { msg: StrengthEditorMsg.StepTarget { index: i, delta: -1i64 } },
+                            Msg.StrengthEdit { msg: StrengthEditorMsg.StepTarget { index: i, delta: 1i64 } },
+                            c.decrease, c.increase)
+                        v.switch(c.auto_pace, it.auto_pace, Msg.StrengthEdit { msg: StrengthEditorMsg.ToggleAutoPace { index: i } })
+                        if it.auto_pace {
+                            stepper(mut v, c.seconds_per_rep, "${fmt_ms(it.pace_ms)} s",
+                                Msg.StrengthEdit { msg: StrengthEditorMsg.StepPace { index: i, delta_ms: -500i64 } },
+                                Msg.StrengthEdit { msg: StrengthEditorMsg.StepPace { index: i, delta_ms: 500i64 } },
+                                c.decrease, c.increase)
+                        }
+                    },
+                }
+                stepper(mut v, c.rest_sets, "${fmt_ms(it.rest_ms)} s",
+                    Msg.StrengthEdit { msg: StrengthEditorMsg.StepRest { index: i, delta_ms: -5000i64 } },
+                    Msg.StrengthEdit { msg: StrengthEditorMsg.StepRest { index: i, delta_ms: 5000i64 } },
+                    c.decrease, c.increase)
+                v.switch(c.rest_after_item, it.rest_after_item, Msg.StrengthEdit { msg: StrengthEditorMsg.ToggleRestAfter { index: i } })
+                if it.rest_after_item {
+                    stepper(mut v, c.rest_after_item_field, "${fmt_ms(it.rest_after_item_ms)} s",
+                        Msg.StrengthEdit { msg: StrengthEditorMsg.StepRestAfter { index: i, delta_ms: -5000i64 } },
+                        Msg.StrengthEdit { msg: StrengthEditorMsg.StepRestAfter { index: i, delta_ms: 5000i64 } },
+                        c.decrease, c.increase)
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let bp = s.breath_player
+    let look = v.look
+    if !(bp.session.state is .Done) && !bp.stopped && !bp.session.paused {
+        v.every("tick", 100u64, Msg.Tick)
+    }
+    v.page { v =>
+        if bp.session.state is .Done {
+            v.card { v =>
+                v.heading(c.summary)
+                v.note(if bp.stopped { c.stopped.clone() } else { c.complete.clone() })
+                v.row { v =>
+                    v.text(c.elapsed)
+                    v.note(breath_player_elapsed_text(bp))
+                }
+                v.row { v =>
+                    v.text(c.rounds)
+                    v.note("${bp.session.round} ${c.of} ${bp.session.program.rounds}")
+                }
+                v.button(c.finish, Msg.Finish)
+            }
+        } else {
+            v.card { v =>
+                center_text(mut v, "round", breath_player_round_text(bp, c), v.look.text, v.look.muted)
+                orb_view(mut v, breath_player_kind(bp.session.state), breath_player_progress(bp), bp.reduced_motion, 240.0)
+                big_text(mut v, "timer", breath_player_seconds_text(bp), 64.0, look.ink)
+                center_text(mut v, "phase", breath_state_label(bp.session.state, c), 24.0, look.ink)
+                center_text(mut v, "next", breath_player_next_text(bp, c), v.look.small, v.look.muted)
+            }
+            v.button(if bp.session.paused { c.resume.clone() } else { c.pause.clone() }, Msg.TogglePause)
+            v.row { v =>
+                v.quiet_button(c.skip, Msg.Skip)
+                v.danger_button(c.stop, Msg.AskStop)
+            }
+        }
+    }
+}
+
+priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let sp = s.strength_player
+    let look = v.look
+    if !(sp.session.state is .Done) && !sp.stopped && !sp.session.paused {
+        v.every("tick", 100u64, Msg.Tick)
+    }
+    v.page { v =>
+        if sp.session.state is .Done {
+            let sm = sp.session.summary
+            v.card { v =>
+                v.heading(c.summary)
+                v.note(if sp.stopped || sm.stopped { c.stopped.clone() } else { c.complete.clone() })
+                v.row { v =>
+                    v.text(c.elapsed)
+                    v.note(strength_player_elapsed_text(sp))
+                }
+                v.row { v =>
+                    v.text(c.sets)
+                    v.note("${sm.sets_completed}")
+                }
+                v.row { v =>
+                    v.text(c.reps)
+                    v.note("${sm.reps_total}")
+                }
+                v.row { v =>
+                    v.text(c.skipped)
+                    v.note("${sm.skipped_count}")
+                }
+                v.button(c.finish, Msg.Finish)
+            }
+        } else {
+            v.card { v =>
+                center_text(mut v, "program", strength_player_program_text(sp, c), v.look.small, v.look.muted)
+                center_text(mut v, "item", strength_player_item_text(sp), 22.0, look.ink)
+                center_text(mut v, "set", strength_player_set_text(sp, c), v.look.text, v.look.muted)
+                match sp.session.state {
+                    .Prepare => {
+                        center_text(mut v, "phase", c.prepare.clone(), 24.0, look.ink)
+                        big_text(mut v, "timer", strength_player_seconds_text(sp), 64.0, look.ink)
+                    },
+                    .WorkTime => {
+                        center_text(mut v, "phase", c.set_type_time.clone(), 24.0, look.ink)
+                        big_text(mut v, "timer", strength_player_seconds_text(sp), 64.0, look.ink)
+                    },
+                    .WorkReps => {
+                        let target = strength_player_reps_target(sp)
+                        if strength_player_reps_paced(sp) {
+                            center_text(mut v, "reps", "${sp.session.reps_done} / ${target}", 52.0, look.ink)
+                        } else {
+                            center_text(mut v, "reps", "${target}", 52.0, look.ink)
+                            v.button("${c.reps.clone()}", Msg.StrengthTap)
+                            center_text(mut v, "hint", c.tap_to_complete.clone(), v.look.small, v.look.muted)
+                        }
+                    },
+                    .Rest => {
+                        center_text(mut v, "phase", c.rest.clone(), 24.0, look.ink)
+                        big_text(mut v, "timer", strength_player_seconds_text(sp), 64.0, look.ink)
+                    },
+                    .Done => {},
+                }
+                center_text(mut v, "next", strength_player_next_text(sp, c), v.look.small, v.look.muted)
+            }
+            if sp.session.state is .Rest {
+                v.row { v =>
+                    v.quiet_button(c.extend_rest, Msg.ExtendRest)
+                    v.quiet_button(c.skip_rest, Msg.Skip)
+                }
+            } else {
+                v.button(c.skip, Msg.Skip)
+            }
+            v.button(if sp.session.paused { c.resume.clone() } else { c.pause.clone() }, Msg.TogglePause)
+            v.danger_button(c.stop, Msg.AskStop)
+        }
+    }
+}
+
+priv fn sheet_title(s: State, c: Copy) -> str {
+    match s.sheet {
+        .Menu { breathing, index } => {
+            if breathing && index < s.library.breathing.len() {
+                s.library.breathing[index].name.clone()
+            } else if !breathing && index < s.library.strength.len() {
+                strength_name(s.library.strength[index], c)
+            } else {
+                c.more_actions.clone()
+            }
+        },
+        .StopConfirm => c.stop_confirm.clone(),
+        .DiscardConfirm => c.unsaved_confirm.clone(),
+        .DeleteConfirm { .. } => c.delete_confirm.clone(),
+        .None => "",
+    }
+}
+
+priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let open = !(s.sheet is .None)
+    let title = sheet_title(s, c)
+    v.sheet(open, title, Msg.CloseSheet) { v =>
+        match s.sheet {
+            .Menu { breathing, index } => {
+                v.quiet_button(c.edit, if breathing { Msg.EditBreath { index } } else { Msg.EditStrength { index } })
+                v.quiet_button(c.duplicate, Msg.Duplicate { breathing, index })
+                v.danger_button(c.delete, Msg.AskDelete { breathing, index })
+            },
+            .StopConfirm => {
+                v.text(c.stop_confirm)
+                v.button(c.stop, Msg.ConfirmStop)
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .DiscardConfirm => {
+                v.text(c.unsaved_confirm)
+                v.danger_button(c.discard, Msg.ConfirmDiscard)
+                v.quiet_button(c.keep_editing, Msg.CloseSheet)
+            },
+            .DeleteConfirm { breathing, index } => {
+                v.text(c.delete_confirm)
+                let name = if breathing && index < s.library.breathing.len() {
+                    s.library.breathing[index].name.clone()
+                } else if !breathing && index < s.library.strength.len() {
+                    strength_name(s.library.strength[index], c)
+                } else { "" }
+                if name.len() > 0u64 { v.note(name) }
+                v.danger_button(c.delete, Msg.Delete { breathing, index })
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .None => {},
+        }
+    }
+}

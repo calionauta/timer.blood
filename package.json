@@ -1,0 +1,10 @@
+{
+  "name": "timer-blood-app",
+  "private": true,
+  "scripts": {
+    "venule": "venule"
+  },
+  "devDependencies": {
+    "venule": "0.0.3"
+  }
+}

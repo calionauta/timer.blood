@@ -1,0 +1,578 @@
+namespace core
+
+/// Where a strength session is right now, or that it is over.
+@derive(Copy, Eq, std.Json)
+pub enum StrengthState {
+    Prepare
+    WorkTime
+    WorkReps
+    Rest
+    Done
+}
+
+/// Final (and live) counts for the strength session summary.
+@derive(Copy, Eq, std.Json)
+pub struct StrengthSummary {
+    pub elapsed_ms: u64 = 0
+    pub sets_completed: u64 = 0
+    pub reps_total: u64 = 0
+    pub skipped_count: u64 = 0
+    pub stopped: bool = false
+}
+
+/// Everything a running strength session emits, in order, for UI and sound.
+@derive(Copy, Eq)
+pub enum StrengthEvent {
+    StepEntered { step: SessionStep, planned_ms: u64 }
+    RepTick { item_index: u64, set_index: u64, reps: u64 }
+    CountdownTick { seconds_left: u64 }
+    SetEnded { item_index: u64, set_index: u64, reps: u64, skipped: bool }
+    RestEnded { skipped: bool }
+    SessionFinished { summary: StrengthSummary }
+}
+
+/// Strength session over `std.sys.Clock`, driven by `expand`.
+/// Timers live on an active-time axis (paused wall time never enters it), and
+/// every deadline is a boundary plus a planned duration, never a sum of ticks.
+@derive(std.Json)
+pub struct StrengthSession {
+    pub program: StrengthProgram
+    /// Lead-in countdown before the first work set, in ms (0 skips it).
+    pub lead_in_ms: u64 = 5000
+    pub state: StrengthState = .Done
+    pub paused: bool = false
+    /// Reps counted in the current work set.
+    pub reps_done: u64 = 0
+    pub summary: StrengthSummary = StrengthSummary {}
+    priv started: bool = false
+    priv steps: Vec<SessionStep> = []
+    priv step_index: u64 = 0
+    priv active_ms: u64 = 0
+    priv anchor_ms: u64 = 0
+    priv step_start_ms: u64 = 0
+    priv deadline_ms: u64 = 0
+    /// Planned duration of the current countdown/rest, including extensions.
+    priv step_ms: u64 = 0
+    /// Auto-pace interval for the current reps set; 0 means manual.
+    priv pace_ms: u64 = 0
+    priv finished_ms: u64 = 0
+}
+
+pub fn StrengthSession.new(move program: StrengthProgram) -> StrengthSession {
+    StrengthSession { program }
+}
+
+priv fn ss_clock_ms() -> u64 needs { std.sys.Clock } {
+    std.sys.Clock.now() / 1_000_000
+}
+
+/// Active (non-paused) time in ms at `now_ms`.
+priv fn ss_active_ms(s: StrengthSession, now_ms: u64) -> u64 {
+    if !s.started || s.paused || s.state is .Done {
+        return s.active_ms
+    }
+    if now_ms <= s.anchor_ms {
+        return s.active_ms
+    }
+    s.active_ms + (now_ms - s.anchor_ms)
+}
+
+/// Emits at most the final 3/2/1 s threshold crossed while remaining falls
+/// from `prev_rem_ms` to `now_rem_ms`.
+priv fn ss_emit_countdown(prev_rem_ms: u64, now_rem_ms: u64, mut out: Vec<StrengthEvent>) {
+    let last: Option<u64> = .None
+    let sec: u64 = 3
+    while sec >= 1 {
+        let threshold = sec * 1000
+        if prev_rem_ms > threshold && now_rem_ms <= threshold {
+            last = .Some(sec)
+        }
+        sec -= 1
+    }
+    match last {
+        .Some(seconds_left) => out.push(.CountdownTick { seconds_left }),
+        .None => {},
+    }
+}
+
+priv fn StrengthSession.finish(mut s: StrengthSession, at_ms: u64, stopped: bool, mut out: Vec<StrengthEvent>) {
+    s.state = .Done
+    s.paused = false
+    s.active_ms = at_ms
+    s.finished_ms = at_ms
+    s.deadline_ms = at_ms
+    s.summary.elapsed_ms = at_ms
+    s.summary.stopped = stopped
+    out.push(.SessionFinished { summary: s.summary })
+}
+
+/// Moves to the next expanded step at active time `boundary`, skipping zero
+/// durations and finishing when no step remains.
+priv fn StrengthSession.enter_next(mut s: StrengthSession, boundary: u64, mut out: Vec<StrengthEvent>) {
+    loop {
+        s.step_index += 1
+        if s.step_index >= s.steps.len() {
+            s.finish(boundary, false, mut out)
+            return
+        }
+        let step = s.steps[s.step_index]
+        match step {
+            .Done => {
+                s.finish(boundary, false, mut out)
+                return
+            },
+            .Prepare => {
+                if s.lead_in_ms == 0 {
+                    continue
+                }
+                s.state = .Prepare
+                s.step_start_ms = boundary
+                s.step_ms = s.lead_in_ms
+                s.deadline_ms = boundary + s.lead_in_ms
+                s.reps_done = 0
+                s.pace_ms = 0
+                out.push(.StepEntered { step, planned_ms: s.step_ms })
+                return
+            },
+            .Work { item_index, set_index, spec } => {
+                match spec {
+                    .Time { duration_ms } => {
+                        if duration_ms == 0 {
+                            continue
+                        }
+                        s.state = .WorkTime
+                        s.step_start_ms = boundary
+                        s.step_ms = duration_ms
+                        s.deadline_ms = boundary + duration_ms
+                        s.reps_done = 0
+                        s.pace_ms = 0
+                        out.push(.StepEntered { step, planned_ms: duration_ms })
+                        return
+                    },
+                    .Reps { target, pace_ms } => {
+                        s.state = .WorkReps
+                        s.step_start_ms = boundary
+                        s.reps_done = 0
+                        match pace_ms {
+                            .Some(p) => {
+                                s.pace_ms = p
+                                s.step_ms = target * p
+                                s.deadline_ms = boundary + target * p
+                            },
+                            .None => {
+                                s.pace_ms = 0
+                                s.step_ms = 0
+                                s.deadline_ms = 0
+                            },
+                        }
+                        out.push(.StepEntered { step, planned_ms: s.step_ms })
+                        return
+                    },
+                }
+            },
+            .Rest { duration_ms } => {
+                if duration_ms == 0 {
+                    continue
+                }
+                s.state = .Rest
+                s.step_start_ms = boundary
+                s.step_ms = duration_ms
+                s.deadline_ms = boundary + duration_ms
+                s.reps_done = 0
+                s.pace_ms = 0
+                out.push(.StepEntered { step, planned_ms: duration_ms })
+                return
+            },
+            .ItemRest { duration_ms } => {
+                if duration_ms == 0 {
+                    continue
+                }
+                s.state = .Rest
+                s.step_start_ms = boundary
+                s.step_ms = duration_ms
+                s.deadline_ms = boundary + duration_ms
+                s.reps_done = 0
+                s.pace_ms = 0
+                out.push(.StepEntered { step, planned_ms: duration_ms })
+                return
+            },
+        }
+    }
+}
+
+priv fn StrengthSession.tick_ms(mut s: StrengthSession, now_ms: u64, mut out: Vec<StrengthEvent>) {
+    if !s.started || s.paused || s.state is .Done {
+        return
+    }
+    let prev_active = s.active_ms
+    let now_active = ss_active_ms(s, now_ms)
+    if now_ms > s.anchor_ms {
+        s.anchor_ms = now_ms
+    }
+    s.active_ms = now_active
+    let events: Vec<StrengthEvent> = []
+    let from_active = prev_active
+    loop {
+        match s.state {
+            .Done => { break },
+            .Prepare => {
+                let deadline = s.deadline_ms
+                if now_active >= deadline {
+                    ss_emit_countdown(deadline - from_active, 0, mut events)
+                    s.enter_next(deadline, mut events)
+                    from_active = deadline
+                    continue
+                }
+                ss_emit_countdown(deadline - from_active, deadline - now_active, mut events)
+                break
+            },
+            .WorkTime => {
+                let deadline = s.deadline_ms
+                if now_active >= deadline {
+                    ss_emit_countdown(deadline - from_active, 0, mut events)
+                    let step = s.steps[s.step_index]
+                    match step {
+                        .Work { item_index, set_index, .. } => {
+                            s.summary.sets_completed += 1
+                            s.reps_done = 0
+                            events.push(.SetEnded { item_index, set_index, reps: 0, skipped: false })
+                        },
+                        _ => {},
+                    }
+                    s.enter_next(deadline, mut events)
+                    from_active = deadline
+                    continue
+                }
+                ss_emit_countdown(deadline - from_active, deadline - now_active, mut events)
+                break
+            },
+            .Rest => {
+                let deadline = s.deadline_ms
+                if now_active >= deadline {
+                    ss_emit_countdown(deadline - from_active, 0, mut events)
+                    events.push(.RestEnded { skipped: false })
+                    s.enter_next(deadline, mut events)
+                    from_active = deadline
+                    continue
+                }
+                ss_emit_countdown(deadline - from_active, deadline - now_active, mut events)
+                break
+            },
+            .WorkReps => {
+                if s.pace_ms > 0 {
+                    let step = s.steps[s.step_index]
+                    match step {
+                        .Work { item_index, set_index, spec } => {
+                            match spec {
+                                .Reps { target, pace_ms } => {
+                                    match pace_ms {
+                                        .Some(p) => {
+                                            let completion = s.step_start_ms + target * p
+                                            let limit = if now_active > completion { completion } else { now_active }
+                                            while s.reps_done < target {
+                                                let due = s.step_start_ms + (s.reps_done + 1) * p
+                                                if due > limit { break }
+                                                s.reps_done += 1
+                                                s.summary.reps_total += 1
+                                                events.push(.RepTick { item_index, set_index, reps: s.reps_done })
+                                            }
+                                            if now_active >= completion {
+                                                let reps = s.reps_done
+                                                s.summary.sets_completed += 1
+                                                events.push(.SetEnded { item_index, set_index, reps, skipped: false })
+                                                s.enter_next(completion, mut events)
+                                                from_active = completion
+                                                continue
+                                            }
+                                        },
+                                        .None => {},
+                                    }
+                                },
+                                _ => {},
+                            }
+                        },
+                        _ => {},
+                    }
+                }
+                break
+            },
+        }
+    }
+    // A single tick never replays a burst of missed countdown cues: keep only
+    // the final CountdownTick this tick emitted.
+    let count_cd: u64 = 0
+    let i: u64 = 0
+    while i < events.len() {
+        match events[i] {
+            .CountdownTick { .. } => { count_cd += 1 },
+            _ => {},
+        }
+        i += 1
+    }
+    let seen_cd: u64 = 0
+    let j: u64 = 0
+    while j < events.len() {
+        match events[j] {
+            .CountdownTick { .. } => {
+                seen_cd += 1
+                if seen_cd == count_cd {
+                    out.push(events[j])
+                }
+            },
+            _ => { out.push(events[j]) },
+        }
+        j += 1
+    }
+}
+
+/// Starts (or restarts) the session from the expanded program at the clock now.
+pub fn StrengthSession.start_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    s.steps = expand(s.program)
+    s.started = true
+    s.paused = false
+    s.state = .Done
+    s.reps_done = 0
+    s.summary = StrengthSummary {}
+    s.active_ms = 0
+    s.finished_ms = 0
+    s.anchor_ms = now_ms
+    s.step_index = 0
+    s.deadline_ms = 0
+    s.step_ms = 0
+    s.pace_ms = 0
+    s.step_start_ms = 0
+    if s.steps.is_empty() {
+        s.finish(0, false, mut out)
+        return out
+    }
+    let first = s.steps[0]
+    match first {
+        .Prepare => {
+            if s.lead_in_ms == 0 {
+                s.enter_next(0, mut out)
+            } else {
+                s.state = .Prepare
+                s.step_ms = s.lead_in_ms
+                s.deadline_ms = s.lead_in_ms
+                out.push(.StepEntered { step: first, planned_ms: s.lead_in_ms })
+            }
+        },
+        .Done => { s.finish(0, false, mut out) },
+        _ => { s.enter_next(0, mut out) },
+    }
+    out
+}
+
+pub fn StrengthSession.start(mut s: StrengthSession) -> Vec<StrengthEvent> needs { std.sys.Clock } {
+    s.start_at(ss_clock_ms())
+}
+
+/// Advances to `now_ms` (clock ms on the same timebase as `start`).
+pub fn StrengthSession.tick(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    s.tick_ms(now_ms, mut out)
+    out
+}
+
+/// Captures the state at the clock now and freezes the remaining time.
+pub fn StrengthSession.pause_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.started || s.paused || s.state is .Done {
+        return out
+    }
+    s.tick_ms(now_ms, mut out)
+    if s.state is .Done {
+        return out
+    }
+    s.active_ms = ss_active_ms(s, now_ms)
+    s.anchor_ms = now_ms
+    s.paused = true
+    out
+}
+
+pub fn StrengthSession.pause(mut s: StrengthSession) -> Vec<StrengthEvent> needs { std.sys.Clock } {
+    s.pause_at(ss_clock_ms())
+}
+
+/// Re-anchors at the clock now without losing frozen time or progress.
+pub fn StrengthSession.resume_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.started || !s.paused || s.state is .Done {
+        return out
+    }
+    s.anchor_ms = now_ms
+    s.paused = false
+    out
+}
+
+pub fn StrengthSession.resume(mut s: StrengthSession) -> Vec<StrengthEvent> needs { std.sys.Clock } {
+    s.resume_at(ss_clock_ms())
+}
+
+/// Ends the current segment now: a skipped work set counts as skipped, not done.
+pub fn StrengthSession.skip_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.started || s.state is .Done {
+        return out
+    }
+    if !s.paused {
+        s.tick_ms(now_ms, mut out)
+        if s.state is .Done {
+            return out
+        }
+    }
+    let boundary = s.active_ms
+    match s.state {
+        .Prepare => {
+            s.enter_next(boundary, mut out)
+        },
+        .WorkTime => {
+            let step = s.steps[s.step_index]
+            match step {
+                .Work { item_index, set_index, .. } => {
+                    s.summary.skipped_count += 1
+                    s.reps_done = 0
+                    out.push(.SetEnded { item_index, set_index, reps: 0, skipped: true })
+                },
+                _ => {},
+            }
+            s.enter_next(boundary, mut out)
+        },
+        .WorkReps => {
+            let step = s.steps[s.step_index]
+            let reps = s.reps_done
+            match step {
+                .Work { item_index, set_index, .. } => {
+                    s.summary.skipped_count += 1
+                    out.push(.SetEnded { item_index, set_index, reps, skipped: true })
+                },
+                _ => {},
+            }
+            s.enter_next(boundary, mut out)
+        },
+        .Rest => {
+            out.push(.RestEnded { skipped: true })
+            s.enter_next(boundary, mut out)
+        },
+        .Done => {},
+    }
+    out
+}
+
+pub fn StrengthSession.skip(mut s: StrengthSession) -> Vec<StrengthEvent> needs { std.sys.Clock } {
+    s.skip_at(ss_clock_ms())
+}
+
+/// Manual set completion (tap) for a non-paced reps set.
+pub fn StrengthSession.complete_set_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.started || s.state is .Done {
+        return out
+    }
+    if !(s.state is .WorkReps) {
+        return out
+    }
+    let step = s.steps[s.step_index]
+    match step {
+        .Work { item_index, set_index, spec } => {
+            match spec {
+                .Reps { target, pace_ms } => {
+                    match pace_ms {
+                        .None => {
+                            if !s.paused {
+                                s.tick_ms(now_ms, mut out)
+                            }
+                            if !(s.state is .WorkReps) {
+                                return out
+                            }
+                            s.reps_done = target
+                            s.summary.reps_total += target
+                            s.summary.sets_completed += 1
+                            out.push(.SetEnded { item_index, set_index, reps: target, skipped: false })
+                            let boundary = s.active_ms
+                            s.enter_next(boundary, mut out)
+                        },
+                        .Some(_) => {},
+                    }
+                },
+                _ => {},
+            }
+        },
+        _ => {},
+    }
+    out
+}
+
+pub fn StrengthSession.complete_set(mut s: StrengthSession) -> Vec<StrengthEvent> needs { std.sys.Clock } {
+    s.complete_set_at(ss_clock_ms())
+}
+
+/// Extends the current rest by 15 s, capping the rest's total at 10 min.
+/// Ignored outside a rest.
+pub fn StrengthSession.extend_rest(mut s: StrengthSession) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.started || s.state is .Done || !(s.state is .Rest) {
+        return out
+    }
+    let max_rest: u64 = 600_000
+    let step: u64 = 15_000
+    if s.step_ms < max_rest {
+        let delta = if s.step_ms + step > max_rest { max_rest - s.step_ms } else { step }
+        s.step_ms += delta
+        s.deadline_ms += delta
+    }
+    out
+}
+
+/// Stops mid-session: finishes with the elapsed active time marked stopped.
+pub fn StrengthSession.stop_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.started || s.state is .Done {
+        return out
+    }
+    if !s.paused {
+        s.tick_ms(now_ms, mut out)
+        if s.state is .Done {
+            return out
+        }
+    }
+    s.finish(s.active_ms, true, mut out)
+    out
+}
+
+/// Current expanded step, or Done before start / after finish.
+pub fn StrengthSession.current_step(s: StrengthSession) -> SessionStep {
+    if !s.started || s.state is .Done || s.step_index >= s.steps.len() {
+        return .Done
+    }
+    s.steps[s.step_index]
+}
+
+pub fn StrengthSession.stop(mut s: StrengthSession) -> Vec<StrengthEvent> needs { std.sys.Clock } {
+    s.stop_at(ss_clock_ms())
+}
+
+/// Time left in the current countdown/rest/pace set in ms (0 for manual reps
+/// and when done; frozen while paused).
+pub fn StrengthSession.remaining_ms(s: StrengthSession, now_ms: u64) -> u64 {
+    if !s.started || s.state is .Done {
+        return 0
+    }
+    let active = ss_active_ms(s, now_ms)
+    if active >= s.deadline_ms { 0 } else { s.deadline_ms - active }
+}
+
+/// Active elapsed time in ms (excludes paused time; final value once done).
+pub fn StrengthSession.elapsed_ms(s: StrengthSession, now_ms: u64) -> u64 {
+    if !s.started {
+        return 0
+    }
+    if s.state is .Done {
+        return s.finished_ms
+    }
+    ss_active_ms(s, now_ms)
+}
+
+/// A not-yet-started session value for persisted/UI state defaults.
+pub fn strength_session_idle() -> StrengthSession { StrengthSession.new(StrengthProgram {}) }

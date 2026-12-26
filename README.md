@@ -1,95 +1,63 @@
 # timer.blood
 
-Timer Blood is a training timer for **Android** and **macOS desktop** with two kinds of practice:
-
-- **Breathing training** — a paced timer over four phases (inspire, hold, expire, hold empty), with
-  rounds, an optional prepare lead-in and optional natural variation of the phase lengths from
-  round to round.
-- **Strength training** — ordered items made of sets timed by clock or by repetitions, with rests
-  in between. No weights to log: you only choose times, reps, cadence and rests.
-
-One Blood codebase draws the whole UI with Blood's `ui` package (`pkg/ui`): the shared `shell`
-package renders through `ui.app` on macOS and `ui.android` on Android. UI text is English by
-  default, with a Português (Brasil) option in Settings.
-
-See `docs/user-guide.md` (pt-BR) for how to use the app.
+Timer Blood is an Android training timer built with Venule (Blood): guided breathing sessions and
+strength sessions (time or reps), with synthesized cues and a local library. UI copy is English by
+default and can be switched to Português (Brasil) in Settings.
 
 ## Features
 
-- Library of breathing and strength programs stored on the device; start, quick-start the last
-  used program, duplicate, delete.
-- Breathing editor: phases in 0.5 s steps, 1–999 rounds, prepare 0–60 s, variation per phase
-  (any subset of the four phases, amplitude 0–50 %), live first-round preview and round total.
-- Strength editor: items with optional name, 1–99 sets, sets of **time** (1 s–3600 s) or **reps**
-  (1–999) either manual (tap to complete) or with automatic cadence (0.5–60 s per rep), rest
-  between sets, optional rest after an item, live duration estimate.
-- Session players: pacer orb with phase countdown (or a static progress ring with reduced
-  motion), next-up preview, pause/resume, skip, +15 s on a rest, stop with confirmation, summary.
-- Sound: synthesized cues (breathing phases, set end, rest end, countdown, completion) and a
-  looping ambient bed during breathing sessions; per-category toggles and volume 0–100.
-- Settings: language (English default, Português (Brasil)), sounds, volume, reduced motion, keep screen on (macOS), resume prompt, prepare lead-in.
-- Resume: a session snapshot survives app restarts (24 h window) and asks `Resume session?`.
-- Platform hosts: Android `NativeActivity` with a JNI `AudioTrack` sink; macOS AppKit window with
-  an `AVAudioPlayer` sink and IOKit keep-awake.
+- Home library: breathing and strength program cards with start/edit/more actions; optional
+  resume card after an interrupted session.
+- Breathing editor: name, four phase steppers (0.5 s steps), rounds, prepare lead-in, natural
+  variation per phase (0–50% amplitude), live round-total preview.
+- Strength editor: ordered items, optional name, sets of time or reps, manual tap or auto pace,
+  rest between sets, optional rest after an item, live duration estimate.
+- Players: breathing orb (or reduced-motion static ring with progress), phase countdown, next-up
+  text, pause/resume, skip, stop with confirmation, summary. Strength adds tap-to-complete sets,
+  +15 s on rest and extend/rest controls.
+- Settings: language, per-category sound switches (phase, set, rest, countdown, complete,
+  ambient), volume, reduced motion, prepare lead-in, keep screen on, resume prompt.
+- Android-only Venule app; state autosaves through Venule and active sessions snapshot for resume.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `core/` | Pure Blood (no host access): breathing and strength models, sessions, cue planner, persistence codecs, validation |
-| `sound/` | Cue synthesizer and ambient bed on Blood's `audio` DSP package |
-| `platform/` | Local store over `std.sys.Fs` (atomic writes, backups, snapshot staleness), sound-sink interfaces and feeder |
-| `shell/` | Shared UI on `pkg/ui`: home/library, editors, players, settings, summary, English/pt-BR copy |
-| `android/` | Android entry (`blood_android_*` ABI), JNI `AudioTrack` sink, manifest/resources, bundled `pkg/ui` Android host C/Java sources |
-| `desktop/` | macOS entry over `ui.app`, `AVAudioPlayer` sink, IOKit keep-awake, window shim, `Info.plist` template |
-| `scripts/` | `blood` wrapper, toolchain and Android SDK setup/checks, APK build, macOS bundle checks/build, `verify-all.sh` |
-| `docs/` | `user-guide.md` (pt-BR), `dev-setup.md`, `build-macos.md`, `product-spec.md`, `decisions/` |
-| `workspace.blood`, `package.lock` | Workspace members and pinned `pkg/ui` dependency |
+| `src/main.blood` | Venule App state/messages/update, audio/ambient sync, snapshots |
+| `src/views.blood` | Venule screens, sheets, canvas orb |
+| `src/editors.blood`, `players.blood`, `model.blood`, `copy.blood` | editor/player helpers, summaries, copy |
+| `src/core/` | pure session logic, models, cue planner, validation, codecs |
+| `src/sound/` | cue/ambient synthesis and WAV16 encoding |
+| `src/app_tests.blood` | UI tests via `venule.try_app` |
+| `scripts/` | Venule wrapper, Android SDK checks, build/APK verification, `verify-all.sh` |
+| `docs/` | user guide (pt-BR), dev setup, product spec, UI stack decision |
 
-## Prerequisites
+## Requirements
 
-The Linux dev host is what the scripts target; it cannot run the app itself.
-
-- `clang-19` (Blood's C compiler driver for `pkg/ui` host sources) and Blood 0.0.23 installed under
-  `$HOME/.blood` — `scripts/blood` runs it, details in `docs/dev-setup.md`.
-- Android build: JDK 17, `zip`/`unzip`, Android SDK platform 34, build-tools 34.0.0 and NDK
-  `28.2.13676358` under `$HOME/services/android-sdk`. Provision with
-  `bash scripts/setup-android-sdk.sh`, then check with `bash scripts/check-android-sdk.sh`.
-- macOS build: a Mac with Xcode command line tools (the Linux host only runs static checks).
+- Linux dev host with Blood 0.0.23 toolchain under `$HOME/.blood` (Venule CLI is fetched pinned
+  by `scripts/venule`).
+- Android APK build: JDK 17, Android SDK platform 36/build-tools 36, NDK `28.2.13676358` under
+  `~/services/android-sdk` (`scripts/android-env.sh`), provisioned by `scripts/setup-android-sdk.sh`.
+- The app cannot be run on this Linux host; tests run headless via Venule.
 
 ## Quick commands
 
 ```sh
-sh scripts/blood check              # whole-workspace type/check pass
-sh scripts/blood lint               # lint (advice is informational; warnings fail)
-sh scripts/blood test               # all workspace tests
-bash scripts/verify-all.sh          # full gate: toolchain, check, lint, test, macOS static, APK
-
-bash scripts/check-toolchain.sh     # blood + clang-19 versions, headless ui smoke test
-bash scripts/setup-android-sdk.sh   # idempotent Android SDK/NDK/JDK provisioning
-bash scripts/check-android-sdk.sh   # verify the Android toolchain
-bash scripts/build-android.sh       # build dist/timer-blood.apk (arm64-v8a, signed debug)
-bash scripts/check-android-apk.sh   # APK signature, contents, badging, exported symbols
-bash scripts/check-macos-bundle.sh  # static check of the macOS handoff (no Mac needed)
-bash scripts/build-macos.sh         # build the macOS bundle (run on a Mac)
+bash scripts/venule check           # type/check pass
+bash scripts/venule test            # headless UI + core/sound tests
+bash scripts/venule doctor          # toolchain and Android SDK/NDK prerequisites
+bash scripts/build-android.sh       # build dist/timer-blood.apk
+bash scripts/check-android-apk.sh   # verify signature, package, ABI and contents
+bash scripts/verify-all.sh          # full gate
 ```
 
 ## Docs
 
-- `docs/user-guide.md` — user guide in pt-BR.
-- `docs/dev-setup.md` — dev host setup, toolchain, workspace and package limitations, device
-  install and audio listening checklists.
-- `docs/build-macos.md` — macOS bundle build and manual test steps.
-- `docs/product-spec.md` — product spec; `docs/decisions/0001-ui-stack.md` — UI stack decision.
+- `docs/user-guide.md` — user guide (pt-BR)
+- `docs/dev-setup.md` — toolchain, Android SDK setup, build and manual device checks
+- `docs/product-spec.md` — product behavior
+- `docs/decisions/0001-ui-stack.md` — why Venule, Android-only
 
-## What is verified where
-
-Verified on the Linux host by `scripts/verify-all.sh`: toolchain versions and the headless `pkg/ui`
-smoke test, workspace check, lint, all Blood tests (core sessions, persistence, sound synthesis,
-shell players/editors/wiring, Android PCM/feeder logic, macOS WAV/PCM encoding), the static macOS
-bundle check (sources, `Info.plist`, build script syntax, docs) and the Android APK build plus
-static APK verification.
-
-Not verified on the host — needs hardware: running the macOS app (manual steps in
-`docs/build-macos.md`), installing and running the APK on an Android device, real audio output, and
-touch/rotation/Back behavior (manual steps in `docs/dev-setup.md`).
+Verified on the Linux host by `scripts/verify-all.sh`: Venule doctor prerequisites, app check,
+all tests, Android debug APK build and static APK verification. Not verified here: installing and
+running the app on a real Android device, real audio output, touch/rotation/Back behavior.

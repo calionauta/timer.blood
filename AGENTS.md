@@ -4,45 +4,34 @@ Plan and track work on the Kanvas board; follow .agents/skills/kanvas/SKILL.md.
 
 ## Commands
 
-All Blood commands go through `scripts/blood` (wraps the pinned compiler at `$HOME/.blood/bin`).
+The app is a Venule project (Venule 0.0.3 + Blood 0.0.23); use `scripts/venule` for everything.
+Scripts that need the Android SDK source `scripts/android-env.sh` (`ANDROID_HOME` = `~/services/android-sdk`).
 
 | Task | Command |
 |---|---|
-| Workspace check | `sh scripts/blood check` |
-| Lint | `sh scripts/blood lint` |
-| Tests (all / filter) | `sh scripts/blood test` · `sh scripts/blood test -k "<substring>"` |
+| Doctor / prerequisites | `bash scripts/venule doctor` |
+| App check | `bash scripts/venule check` |
+| Tests (all / filter) | `bash scripts/venule test` · `bash scripts/venule test "<substring>"` |
+| Build Android APK | `bash scripts/build-android.sh` (output `dist/timer-blood.apk`) |
+| Verify APK | `bash scripts/check-android-apk.sh` |
 | Full gate | `bash scripts/verify-all.sh` |
-| Toolchain + headless smoke | `bash scripts/check-toolchain.sh` |
 | Android SDK setup / check | `bash scripts/setup-android-sdk.sh` · `bash scripts/check-android-sdk.sh` |
-| Android APK build / verify | `bash scripts/build-android.sh` · `bash scripts/check-android-apk.sh` |
-| macOS handoff static check | `bash scripts/check-macos-bundle.sh` |
 
-## Package layout
+## Layout
 
-`workspace.blood` members; deps pinned in `package.lock` (Blood 0.0.23 / `pkg/ui` tag `v0.0.23`).
+- `package.blood` — Venule app package (deps: `ui`, `ui.android`, `audio`); `package.lock` pins them.
+- `src/main.blood` — `venule.App` state/messages/update, persistence, audio/ambient sync, snapshots.
+- `src/views.blood` — Venule views: home, settings, editors, players, sheets, canvas orb.
+- `src/editors.blood`, `src/players.blood`, `src/model.blood`, `src/copy.blood` — editor/player logic,
+  summaries and English/pt-BR copy.
+- `src/core/` — pure Blood models, sessions, cue planner, validation, JSON codecs (no host access).
+- `src/sound/` — synthesized cues, ambient bed and WAV16 encoder on `audio`.
+- `src/app_tests.blood` — end-to-end UI tests via `venule.try_app`; core/sound tests live beside them.
+- `assets/` — launcher icon only. Android-only: no macOS/desktop target, no `pkg/ui` shell.
 
-- `core/` — pure session logic, models, cue planner, validation, persistence codecs (no host caps).
-- `sound/` — synthesized cues and ambient bed on `audio`.
-- `platform/` — atomic local store (`std.sys.Fs`), snapshot staleness, sound-sink interfaces/feeder.
-- `shell/` — shared UI on `pkg/ui` for both platforms: home, editors, players, settings, copy (pt-BR).
-- `android/` — entry (`blood_android_*` + NativeActivity ABI), JNI `AudioTrack` sink, bundled
-  `pkg/ui/android` C/Java sources, `AndroidManifest.xml` + `res/`.
-- `desktop/` — entry over `ui.app`, `AVAudioPlayer` sink, IOKit keep-awake, `host/macos_window.m`,
-  `Info.plist` template.
+## Rules
 
-## Verification gates
-
-- `bash scripts/verify-all.sh` must exit 0: toolchain check, check, lint, test, macOS bundle static
-  check, Android build (when `dist/timer-blood.apk` is missing or older than its sources) + APK check.
-- `sh scripts/blood lint` exits 0 with advice lines; warnings (e.g. `unwired_export`) fail.
-- Never weaken checks to pass: fix the code, and never add allow lists to `blood-lint.json`.
-
-## Platform build notes
-
-- Linux dev host cannot run the app: no Linux entry, and macOS bundle build needs a Mac
-  (`docs/build-macos.md`). Android APK builds here; on-device and audio checks are manual
-  (`docs/dev-setup.md`). Setup/toolchain details: `docs/dev-setup.md`; user docs (pt-BR):
-  `docs/user-guide.md`.
-- `pkg/jni` and `pkg/objc` are refused as external deps under Blood 0.0.23 (`std.Unsafe`); their
-  subsets live locally in `android/jni.blood` and `desktop/objc_ffi.blood`. Do not re-add them.
-- `dist/`, `build/`, `.blood/` are gitignored build outputs.
+- State persists through Venule `Simple` (`State` is `std.Json`); `App.forget` clears live sessions,
+  ambient requests and transient flags before saving. Active sessions survive only as `resume` snapshot.
+- Never add `blood-lint.json` allow lists or weaken checks to pass; fix the code.
+- `dist/`, `build/` are gitignored build outputs.

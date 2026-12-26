@@ -1,0 +1,32 @@
+namespace sound
+
+/// Encodes a mono 48 kHz f32 buffer as a 16-bit PCM WAV for platform sound playback.
+/// Volume is applied by the sound service, not baked into the samples.
+pub fn wav16(b: Buffer) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let n = b.samples.len()
+    let data_len = n * 2u64
+    out.push_str("RIFF")
+    out.push_u32_le((36u64 + data_len).to_u32())
+    out.push_str("WAVE")
+    out.push_str("fmt ")
+    out.push_u32_le(16u32)
+    out.push_u16_le(1u16)
+    out.push_u16_le(1u16)
+    out.push_u32_le(b.sample_rate)
+    out.push_u32_le(b.sample_rate * 2u32)
+    out.push_u16_le(2u16)
+    out.push_u16_le(16u16)
+    out.push_str("data")
+    out.push_u32_le(data_len.to_u32())
+    let i: u64 = 0
+    while i < n {
+        let x = b.samples[i]
+        let s: i16 = if std.f32.is_nan(x) { 0i16 } else {
+            (std.f32.clamp(x, -1.0, 1.0) * 32767.0).round().to_i16()
+        }
+        out.push_u16_le(s.to_u16())
+        i += 1u64
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
