@@ -162,6 +162,9 @@ pub struct Buffer {
 
 pub const SAMPLE_RATE: u32 = 48000u32
 pub const LOOP_MS: u64 = 8000
+/// Fade edges for non-looping phase beds so phase entries and handoffs never click.
+const PHASE_IN_MS: u64 = 80u64
+const PHASE_OUT_MS: u64 = 180u64
 /// Peak ceiling for every rendered buffer (about -10.5 dBFS, below the -6 dBFS ceiling).
 pub const TARGET_PEAK: f32 = 0.30
 /// Continuous phase beds sit slightly below the cue peaks so they stay calm.
@@ -335,6 +338,39 @@ pub fn render(kind: CueKind) -> Buffer {
 /// the whole phase and cancels it on pause, phase change, stop or finish.
 pub fn phase_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
     texture_loop(style, clamp_semitones(semitones))
+}
+
+/// Non-looping phase bed: seamless loop tiles cover the remaining phase plus a
+/// handoff tail, with a soft attack and release so the phase never relies on the
+/// platform MediaPlayer looping across an 8 s seam.
+pub fn phase_bed(style: BreathSoundStyle, semitones: i64, ms: u64) -> Buffer {
+    let base = phase_loop(style, semitones)
+    let wanted = if ms < 300u64 { 300u64 } else { ms }
+    let n = ms_to_frames(wanted)
+    let base_n = base.samples.len()
+    let out = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n, 0.0) }
+    let src: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        out.samples[i] = base.samples[src]
+        i += 1u64
+        src += 1u64
+        if src >= base_n { src = 0u64 }
+    }
+    let fin = ms_to_frames(PHASE_IN_MS)
+    let k: u64 = 0
+    while k < fin && k < n {
+        out.samples[k] *= raised_cos(k.to_f32() / fin.to_f32())
+        k += 1u64
+    }
+    let fout = ms_to_frames(PHASE_OUT_MS)
+    let j: u64 = 0
+    while j < fout && j < n {
+        let idx = n - 1u64 - j
+        out.samples[idx] *= raised_cos(j.to_f32() / fout.to_f32())
+        j += 1u64
+    }
+    out
 }
 
 pub fn clamp_semitones(value: i64) -> i64 {
@@ -768,6 +804,9 @@ priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
             add_noise_layer(mut raw, noise_layer(81, .BandPass, 185.0, 4.0, 0.40, 1, 0.20, 0.12, 2, 0.10, 0.45), n, factor)
             add_noise_layer(mut raw, noise_layer(82, .BandPass, 320.0, 3.2, 0.24, 1, 0.24, 0.40, 3, 0.12, 0.70), n, factor)
             add_noise_layer(mut raw, noise_layer(83, .LowPass, 520.0, 0.75, 0.22, 1, 0.16, 0.30, 2, 0.08, 0.20), n, factor)
+            // A soft mid-air layer stays audible on phone speakers between knocks,
+            // where the low body alone disappears.
+            add_noise_layer(mut raw, noise_layer(84, .BandPass, 900.0, 1.35, 0.10, 1, 0.28, 0.18, 5, 0.16, 0.55), n, factor)
             add_wood_knocks(mut raw, n, 5u64, 8101u64, factor)
         },
         .Mist => {

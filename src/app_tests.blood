@@ -869,7 +869,7 @@ test "breathing phase bed loops while a phase runs and stops on pause/resume" {
     assert phone.app.state.breath_tone_playing == false
 }
 
-test "breathing phase bed hands over seamlessly and keeps identical sounds running" {
+test "breathing phase bed hands over seamlessly without native loop seams" {
     let st = app.State {}
     st.settings.prepare_ms = 0u64
     st.settings.sounds.phase_bell = false
@@ -922,12 +922,20 @@ test "breathing phase bed hands over seamlessly and keeps identical sounds runni
     assert sound_requests(phone2) == 1u64
     let same = phone2.app.state.breath_tone_req
     assert phone2.event(venule.PhoneEvent.Reply { reply: venule.Reply { id: same, ok: true, values: ["started", "1", "8000"], body: [], more: true } })
-    phone2.wait(5000u64)
-    assert phone2.shows("Exhale")
+    phone2.wait(1000u64)
+    assert phone2.shows("Inhale")
     assert phone2.app.state.breath_tone_req == same
+    assert sound_requests(phone2) == 1u64
+    phone2.wait(4000u64)
+    assert phone2.shows("Exhale")
+    let next_same = phone2.app.state.breath_tone_req
+    assert next_same != same
+    assert phone2.app.state.breath_tone_old_req == same
+    assert phone2.app.state.breath_tone_started == false
+    assert sound_requests(phone2) == 2u64
+    assert phone2.event(venule.PhoneEvent.Reply { reply: venule.Reply { id: next_same, ok: true, values: ["started", "2", "8000"], body: [], more: true } })
     assert phone2.app.state.breath_tone_old_req == 0u32
     assert phone2.app.state.breath_tone_started
-    assert sound_requests(phone2) == 1u64
 }
 
 test "breathing phase bed follows the phase-sound setting and volume" {

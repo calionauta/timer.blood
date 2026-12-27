@@ -198,6 +198,18 @@ test "synth: every cue kind distinct" {
     }
 }
 
+test "synth: phase bed tiles cover the full span with soft edges" {
+    let b = phase_bed(.HollowWood, -4, 9500u64)
+    assert b.duration_ms() == 9500
+    assert b.samples.len() == ms_to_frames(9500u64)
+    assert b.samples[0u64] == 0.0
+    assert b.samples[b.samples.len() - 1u64] == 0.0
+    let seam = (b.samples[ms_to_frames(LOOP_MS) - 1u64] - b.samples[ms_to_frames(LOOP_MS)]).abs()
+    assert seam < 0.05
+    let short = phase_bed(.GentleTide, 0, 100u64)
+    assert short.duration_ms() == 300
+}
+
 test "synth: continuous phase beds are non-silent, bounded and distinct" {
     let ceiling = audio.db_to_lin(-6.0)
     for style in sound_styles() {

@@ -41,11 +41,12 @@ fixed-height timer/phase/next info block below the ring, and a reserved bottom c
 Pause/Resume, Skip and Stop stay aligned across breathing and strength (with a bottom safety margin
 clear of the system navigation bar). The orb is drawn only on breathing; strength uses the empty
 ring stack. While a
-phase runs, one seamless 8 s synthesized loop (distinct texture per inhale, hold full, exhale and
-hold empty) loops continuously. At a phase change the next loop starts before the old player is
-cancelled, so the outgoing sound covers synthesis and preparation without a gap; adjacent phases
-resolving to the same style and semitone keep the same loop running. It stops on pause, stop,
-finish or when phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `BreathSoundChoice`
+phase runs, one synthesized bed (distinct texture per inhale, hold full, exhale and hold empty) is
+played once for the remaining phase plus a short handoff tail, built from seamless 8 s tiles with
+faded edges. At a phase change the next bed starts before the old player is cancelled, so the
+outgoing sound covers synthesis and preparation without a gap and the platform player never has to
+loop an 8 s seam. It stops on pause, stop, finish or when phase sound is off/volume is 0.
+`sound.phase_bed(style, semitones, ms)` (tiling `sound.phase_loop`) and `BreathSoundChoice`
 (persisted in app State) give each of the four phases its own sound style and semitone offset
 (defaults: inhale `GentleTide` 0, hold full `HollowWood` 0, exhale `GentleTide` -2, hold empty
 `HollowWood` -4). The sound list has 21 calm options, grouped and scrollable on the full-screen

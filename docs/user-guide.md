@@ -93,8 +93,8 @@ possível salvar a sessão como incompleta, padrão sim, ou descartar sem gravar
 **Resumo** fica ancorado no topo: título e situação, tempo total em destaque, voltas em linha e
 **Concluir** abaixo das estatísticas (a tela rola em aparelhos compactos ou texto grande). Durante cada
 fase toca a textura escolhida para ela (cada fase tem som e tom próprios; 10 texturas realistas,
-Tom contínuo e 10 sons ambientes), interrompida ao pausar, trocar de fase, encerrar ou desligar
-**Som das fases da respiração**.
+Tom contínuo e 10 sons ambientes), trocada sem pausa ao mudar de fase e interrompida ao pausar,
+encerrar ou desligar **Som das fases da respiração**.
 
 ## 3. Criar um programa de força
 

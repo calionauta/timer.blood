@@ -170,6 +170,10 @@ pub enum Msg {
     ClearSavedFeedback { seq: u64 }
 }
 
+/// Extra audio kept after a phase deadline so the outgoing bed covers the next
+/// phase's synthesis and MediaPlayer preparation before handoff cancels it.
+const PHASE_HANDOFF_PAD_MS: u64 = 3000u64
+
 @derive(std.Json)
 pub struct State {
     pub library: core.Library = core.Library {}
@@ -819,8 +823,7 @@ priv fn sync_breath_tone(mut s: State, mut phone: venule.Cmds<Msg>) {
             let semitones = s.breath_tones.semitones_for(voice)
             let sig = "${sound.style_key(style)}:${semitones}"
             if s.breath_tone_playing {
-                if s.breath_tone_sig == sig {
-                    s.breath_tone_phase = .Some(phase)
+                if s.breath_tone_sig == sig && s.breath_tone_phase == .Some(phase) {
                     return
                 }
             }
@@ -835,10 +838,12 @@ priv fn sync_breath_tone(mut s: State, mut phone: venule.Cmds<Msg>) {
                     phone.raw.cancel(s.breath_tone_req)
                 }
             }
-            let data = sound.wav16(sound.phase_loop(style, semitones))
+            let remaining = s.breath_player.session.remaining_ms(s.breath_player.now_ms)
+            let bed_ms = remaining + PHASE_HANDOFF_PAD_MS
+            let data = sound.wav16(sound.phase_bed(style, semitones, bed_ms))
             if data.len() > 0u64 {
                 let vol = s.settings.volume.to_f32() / 100.0
-                s.breath_tone_req = phone.raw.play_sound_bytes(data, true, vol)
+                s.breath_tone_req = phone.raw.play_sound_bytes(data, false, vol)
                 s.breath_tone_playing = true
                 s.breath_tone_started = false
                 s.breath_tone_sig = sig
