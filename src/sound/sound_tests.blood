@@ -104,6 +104,18 @@ test "synth: loop seam continuity" {
     }
 }
 
+test "synth: wood knocks stay inside and never overlap" {
+    let n = ms_to_frames(LOOP_MS)
+    let max_len = ms_to_frames(180u64)
+    let tight = wood_knock_layout(n, 8u64)
+    assert tight[1u64] - tight[2u64] > max_len + ms_to_frames(20u64)
+    let last_end = tight[0u64] + tight[3u64] + 7u64 * tight[1u64] + tight[2u64] + max_len
+    assert last_end < n
+    let five = wood_knock_layout(n, 5u64)
+    assert five[1u64] - five[2u64] > max_len + ms_to_frames(20u64)
+    assert five[0u64] + five[3u64] + 4u64 * five[1u64] + five[2u64] + max_len < n
+}
+
 test "synth: expected durations" {
     assert render(CueKind.Tick).duration_ms() == 120
     assert render(CueKind.Metronome).duration_ms() == 90

@@ -595,14 +595,23 @@ priv fn add_bubbles(mut buf: Buffer, n: u64, count: u64, seed: u64, factor: f32)
 }
 
 /// Very soft hollow wooden resonances, like air moving through a dry trunk.
+/// Uses one jittered slot per knock so low-pitched knocks never overlap or clump near a phase end.
+priv fn wood_knock_layout(n: u64, count: u64) -> [u64; 4] {
+    let margin = ms_to_frames(60u64)
+    let slot = (n - margin * 2u64) / count
+    let jitter = (slot.to_f32() * 0.35).to_u64()
+    let offset = slot - jitter - ms_to_frames(180u64) - ms_to_frames(20u64)
+    [margin, slot, jitter, offset]
+}
+
 priv fn add_wood_knocks(mut buf: Buffer, n: u64, count: u64, seed: u64, factor: f32) {
-    let max_len = ms_to_frames(180u64)
-    let span = n - max_len
+    let layout = wood_knock_layout(n, count)
     let state: u64 = seed
     let k: u64 = 0
     while k < count {
         state = lcg_next(state)
-        let start = (state * 157u64 + k * 677u64) % span
+        let jitter = (unit_from(state) * layout[2].to_f32()).to_u64()
+        let start = layout[0] + layout[3] + k * layout[1] + jitter
         state = lcg_next(state)
         let length = ms_to_frames(70u64) + (state % ms_to_frames(110u64))
         state = lcg_next(state)
@@ -755,7 +764,7 @@ priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
             add_noise_layer(mut raw, noise_layer(81, .BandPass, 185.0, 4.0, 0.40, 1, 0.20, 0.12, 2, 0.10, 0.45), n, factor)
             add_noise_layer(mut raw, noise_layer(82, .BandPass, 320.0, 3.2, 0.24, 1, 0.24, 0.40, 3, 0.12, 0.70), n, factor)
             add_noise_layer(mut raw, noise_layer(83, .LowPass, 520.0, 0.75, 0.22, 1, 0.16, 0.30, 2, 0.08, 0.20), n, factor)
-            add_wood_knocks(mut raw, n, 6u64, 8101u64, factor)
+            add_wood_knocks(mut raw, n, 5u64, 8101u64, factor)
         },
         .Mist => {
             add_noise_layer(mut raw, noise_layer(91, .HighPass, 1500.0, 0.75, 0.24, 1, 0.30, 0.25, 2, 0.10, 0.50), n, factor)
