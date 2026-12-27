@@ -94,7 +94,7 @@ possível salvar a sessão como incompleta, padrão sim, ou descartar sem gravar
 **Concluir** abaixo das estatísticas (a tela rola em aparelhos compactos ou texto grande). Durante cada
 fase toca a textura escolhida para ela (cada fase tem som e tom próprios; 10 texturas realistas,
 Tom contínuo e 10 sons ambientes), interrompida ao pausar, trocar de fase, encerrar ou desligar
-**Fases da respiração**.
+**Som das fases da respiração**.
 
 ## 3. Criar um programa de força
 
@@ -162,13 +162,14 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   ligada** (mantém a tela ativa durante a sessão) e **Perguntar ao retomar** (oferece retomar
   sessão interrompida ao reabrir o app) e **Sessões incompletas contam na sequência** (padrão
   ligado; sessões incompletas salvas valem como parciais feitas para a sequência da rotina).
-- No topo de **Ajustes**, um selo com visto mostra **Salvo automaticamente neste aparelho** e
-  pisca **Salvo** por alguns instantes depois de cada mudança persistida.
+- No cabeçalho de **Ajustes**, ao lado do título, um selo discreto mostra um visto e **Salvo**;
+  o destaque na cor de acento se renova por alguns instantes depois de cada mudança persistida,
+  sem trocar o texto nem ocupar uma linha do corpo.
 - **Respiração** — a seção **Rotina** (resumo + **Editar rotina**) aparece antes de **Som**.
-  **Fases da respiração** (som contínuo por fase), **Sinal de troca de fase** (sino ao entrar em
-  cada fase) e quatro linhas expansíveis, uma para cada fase (**Inspirar**, **Segurar**,
-  **Expirar**, **Segurar vazio**), resumindo o som e o tom escolhidos; toque na fase para abrir os
-  detalhes (só uma fica aberta por vez). Cada fase escolhe seu próprio som numa lista agrupada e
+  **Som das fases da respiração** (som contínuo por fase), **Sinal de troca de fase** (sino ao
+  entrar em cada fase) e quatro linhas expansíveis, uma para cada fase (**Inspirar**, **Segurar**,
+  **Expirar**, **Segurar vazio**), resumindo o som e o tom escolhidos; toque em qualquer ponto da
+  linha — inclusive no resumo — para abrir os detalhes (só uma fica aberta por vez). Cada fase escolhe seu próprio som numa lista agrupada e
   rolável com 21 opções: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de
   pinheiro, Chuva fina, Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco,
   Névoa, Vento nas gramas), **Tom contínuo**, o som contínuo original mantido como opção extra, e

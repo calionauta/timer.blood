@@ -26,7 +26,7 @@ Settings.
 - Choose each phase's own sound and **Tone** (−12..+12 semitones) from a scrollable, grouped
   list: 10 calm, realistic synthesized nature textures (Gentle tide, Pine breeze, Fine rain, Calm
   river, Wind in leaves, Low hearth, Valley echo, Hollow wood, Mist and Grass wind), the original
-  **Continuous tone**, and 10 continuous ambient-style beds that suggest movement (Ocean swell,
+  **Continuous tone**, and 10 continuous ambient-style sounds that suggest movement (Ocean swell,
   Waterfall, Night train, Drifting boat, Window fan, Open road, Distant storm, Flight cabin,
   Meadow wind, Mill wheel). Ambient sounds live in that same list instead of a separate toggle.
   Inhale, hold full, exhale and hold empty are configured independently in collapsible rows;
@@ -66,8 +66,8 @@ Settings.
 - Settings are split into **General**, **Breathing** and **Strength** cards, with language, volume,
   reduced motion, prepare lead-in, keep-screen-on, resume prompt, incomplete-streak toggle,
   per-kind sound/tone options and a confirmed **Reset to defaults** per tab. Rhythm appears before
-  Sound in both training tabs. A top status row shows **Auto-saved on this device** and briefly
-  flashes **Saved** after each change.
+  Sound in both training tabs. In the Settings header, beside the title, a check icon with
+  **Auto-saved** refreshes its accent briefly after each persisted change.
 - Light and dark palettes use tested WCAG AA contrast for text, controls, fields and progress
   rings; selected options, switches and status use shape, weight and labels as well as color so
   the app remains usable in monochrome. See `docs/accessibility.md` for the assessment and

@@ -33,11 +33,12 @@ a device pass.
 - **Timing:** users start all timers explicitly; pause/resume and skip exist; rest supports +15 s;
   warnings and completion cues are also shown as text/visual banners; sound previews toggle
   between play and stop and clear when leaving the screen or backgrounding the app.
-- **Settings feedback and sound picker:** the Settings top row shows a check icon with
-  **Auto-saved on this device** and briefly **Saved** after persisted changes (not colour-only).
-  Per-phase sound rows use labelled expand buttons with sound+tone summaries; the picker is a
-  grouped list in a fixed-height independently scrollable sheet, so all 21 options and Cancel
-  stay reachable on compact screens without hiding the sheet actions.
+- **Settings feedback and sound picker:** the Settings header shows a check icon with
+  **Auto-saved** beside the title; its accent refreshes briefly after persisted changes (icon and
+  wording stay present, not colour-only). Each per-phase sound row is one full-row labelled
+  button whose label includes the phase, selected sound and tone; tapping anywhere on the row,
+  including the summary, expands or collapses it. The picker is a grouped list in a fixed-height
+  independently scrollable sheet, so all 21 options and Cancel stay reachable on compact screens.
 
 ## Criterion checklist (AA/Level A unless noted)
 

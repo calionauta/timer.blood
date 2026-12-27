@@ -417,7 +417,7 @@ test "ambient styles live in the sound list instead of an ambient toggle" {
     assert phone.tap("Settings")
     assert phone.tap("Breathing")
     assert !phone.shows("Ambient sound")
-    assert phone.tap("Inhale")
+    assert phone.tap(phase_row_label("Inhale", "Gentle tide", 0))
     assert phone.tap("Gentle tide")
     let tries = 0u64
     while !phone.shows("○ Mill wheel") && tries < 8u64 {
@@ -1155,25 +1155,46 @@ priv fn swipe_sound_list(
     false
 }
 
+priv fn phase_row_label(name: str, sound_name: str, semis: i64) -> str {
+    "${name} · ${sound_name} · ${app.signed_text(semis)}"
+}
+
+priv fn tap_phase_summary(
+    mut phone: venule.TestPhone<venule.Simple<app.State, app.Msg>, app.Msg>, label: str,
+) -> bool {
+    match phone.find(label) {
+        .Some(r) => {
+            let x = r.x + r.w - 24.0
+            let y = r.y + r.h * 0.5
+            phone.scene.input(mut phone.app, .Down { x, y })
+            phone.settle()
+            phone.scene.input(mut phone.app, .Up { x, y })
+            phone.settle()
+            true
+        },
+        .None => false,
+    }
+}
+
 test "settings breathing: phase details, sound picker scroll, preview and signed offsets" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("Settings")
     assert phone.tap("Breathing")
-    assert phone.shows("Auto-saved on this device")
+    assert phone.shows("Auto-saved")
     let rhythm_y: f32 = match phone.find("Set routine") { .Some(r) => r.y, .None => { assert(false); -1.0 } }
-    let sound_y: f32 = match phone.find("Breathing phase bed") { .Some(r) => r.y, .None => { assert(false); -1.0 } }
+    let sound_y: f32 = match phone.find("Breathing phase sound") { .Some(r) => r.y, .None => { assert(false); -1.0 } }
     assert rhythm_y < sound_y
     assert !phone.shows("Ambient sound")
     assert !phone.shows("Inhale · Tone")
-    assert phone.swipe("Breathing phase bed", 0.0, -340.0)
-    assert phone.shows("Inhale")
-    assert phone.tap("Inhale")
+    assert phone.swipe("Breathing phase sound", 0.0, -340.0)
+    assert phone.shows(phase_row_label("Inhale", "Gentle tide", 0))
+    assert tap_phase_summary(mut phone, phase_row_label("Inhale", "Gentle tide", 0))
     assert phone.shows("Choose sound")
     assert phone.shows("Gentle tide")
     assert phone.shows("Inhale · Tone")
-    assert phone.tap("Inhale")
+    assert phone.tap(phase_row_label("Inhale", "Gentle tide", 0))
     assert !phone.shows("Inhale · Tone")
-    assert phone.tap("Inhale")
+    assert phone.tap(phase_row_label("Inhale", "Gentle tide", 0))
     let sounds_before = sound_requests(phone)
     assert phone.tap("Preview Inhale")
     assert sound_requests(phone) == sounds_before + 1u64
@@ -1233,14 +1254,14 @@ test "settings breathing: phase details, sound picker scroll, preview and signed
     assert phone.tap("Cancel")
     assert phone.tap("Increase Inhale")
     assert phone.app.state.breath_tones.inhale_semitones == 1i64
-    assert phone.tap("Inhale")
-    assert phone.tap("Exhale")
-    assert phone.swipe("Exhale", 0.0, -260.0)
+    assert phone.tap(phase_row_label("Inhale", "Fine rain", 1))
+    assert phone.tap(phase_row_label("Exhale", "Gentle tide", -2))
+    assert phone.swipe(phase_row_label("Exhale", "Gentle tide", -2), 0.0, -260.0)
     assert phone.shows("Exhale · Tone")
     assert phone.tap("Decrease Exhale")
     assert phone.app.state.breath_tones.exhale_semitones == -3i64
-    assert phone.tap("Exhale")
-    assert phone.tap("Inhale")
+    assert phone.tap(phase_row_label("Exhale", "Gentle tide", -3))
+    assert phone.tap(phase_row_label("Inhale", "Fine rain", 1))
     assert phone.shows("Inhale · Tone (1)")
     assert phone.tap("Inhale · Tone (1)")
     phone.type_text("-9")
@@ -1248,10 +1269,10 @@ test "settings breathing: phase details, sound picker scroll, preview and signed
     assert phone.tap("Decrease Inhale")
     assert phone.app.state.breath_tones.inhale_semitones == -10i64
     assert phone.shows("-10")
-    assert phone.tap("Inhale")
-    assert phone.swipe("Inhale", 0.0, -190.0)
-    assert phone.tap("Hold")
-    assert phone.swipe("Hold", 0.0, -190.0)
+    assert phone.tap(phase_row_label("Inhale", "Fine rain", -10))
+    assert phone.swipe(phase_row_label("Inhale", "Fine rain", -10), 0.0, -190.0)
+    assert phone.tap(phase_row_label("Hold", "Hollow wood", 0))
+    assert phone.swipe(phase_row_label("Hold", "Hollow wood", 0), 0.0, -190.0)
     assert phone.shows("Hold · Tone")
     assert phone.tap("Hollow wood")
     assert phone.shows("Textures")
@@ -1263,24 +1284,39 @@ test "settings breathing: phase details, sound picker scroll, preview and signed
     assert phone.tap("○ Ocean swell")
     assert phone.app.state.breath_tones.hold_full is sound.BreathSoundStyle.AmbientOceanSwell
     assert phone.app.state.breath_tones.hold_empty is sound.BreathSoundStyle.HollowWood
-    assert phone.tap("Hold")
-    assert phone.swipe("Hold", 0.0, -160.0)
-    assert phone.tap("Hold empty")
-    assert phone.swipe("Hold empty", 0.0, -180.0)
+    assert phone.tap(phase_row_label("Hold", "Ocean swell", 0))
+    assert phone.swipe(phase_row_label("Hold", "Ocean swell", 0), 0.0, -160.0)
+    assert phone.tap(phase_row_label("Hold empty", "Hollow wood", -4))
+    assert phone.swipe(phase_row_label("Hold empty", "Hollow wood", -4), 0.0, -180.0)
     assert phone.shows("Hold empty · Tone")
-    assert phone.tap("Hold empty")
+    assert phone.tap(phase_row_label("Hold empty", "Hollow wood", -4))
     assert !phone.shows("Hold empty · Tone")
 }
 
-test "settings: auto-save status flashes after a change and settles" {
+test "settings: auto-save badge sits beside the title and settles after a change" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("Settings")
-    assert phone.shows("Auto-saved on this device")
+    assert phone.shows("Auto-saved")
+    match phone.find("Settings") {
+        .Some(title) => match phone.find("Auto-saved") {
+            .Some(badge) => {
+                assert badge.y >= 0.0
+                assert badge.y + badge.h <= 90.0
+                let title_mid = title.y + title.h * 0.5
+                let badge_mid = badge.y + badge.h * 0.5
+                assert title_mid > badge_mid - 30.0 && title_mid < badge_mid + 30.0
+            },
+            .None => assert(false),
+        },
+        .None => assert(false),
+    }
     assert phone.tap("Keep screen on")
     assert phone.app.state.settings.keep_awake == false
-    assert phone.shows("Saved")
+    assert phone.app.state.settings_saved_until_ms > 0u64
+    assert phone.shows("Auto-saved")
     phone.wait(2100u64)
-    assert phone.shows("Auto-saved on this device")
+    assert phone.app.state.settings_saved_until_ms == 0u64
+    assert phone.shows("Auto-saved")
 }
 
 test "rhythm: configure schedule with time picker, save and keep kinds separate" {

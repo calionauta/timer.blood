@@ -543,6 +543,7 @@ priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
                 header_save(mut v, c.save, true, Msg.RhythmEdit { msg: RhythmEditorMsg.Save })
             },
             .Home => { v.text_button(c.settings, Msg.OpenSettings) },
+            .Settings => { autosave_header(mut v, s, c) },
             _ => {},
         }
     }) { v =>
@@ -1199,18 +1200,18 @@ priv fn settings_tone_key(tone: sound.BreathPhaseTone) -> str {
     }
 }
 
-priv fn autosave_status(mut v: venule.View<Msg>, s: State, c: Copy) {
+priv fn autosave_header(mut v: venule.View<Msg>, s: State, c: Copy) {
     let look = v.look
     let active = s.settings_saved_until_ms > 0u64 && v.now_ms <= s.settings_saved_until_ms.to_i64()
     if active {
         v.after("settings_saved ${s.saved_seq}", 2000u64, Msg.ClearSavedFeedback { seq: s.saved_seq })
     }
     let tint = if active { look.accent } else { look.muted }
-    let row = v.ui.open_row("autosave", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Center, justify: .End })
+    let row = v.ui.open_row("autosave", ui.Box { w: .Hug, h: .Hug, gap: 5.0, align: .Center })
     v.ui.system_symbol("autosave icon", "checkmark.circle.fill", 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: tint })
     v.ui.decorative()
-    v.ui.text_box("autosave label", if active { c.saved_now.clone() } else { c.auto_saved.clone() }, .Hug, .Hug, v.ui.style(ui.Style {
-        font: ui.Font.sized(look.small, if active { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }),
+    v.ui.text_box("autosave label", c.auto_saved.clone(), .Hug, .Hug, v.ui.style(ui.Style {
+        font: ui.Font.sized(look.small, ui.FACE_SEMIBOLD),
         color: .Some(tint),
     }))
     v.ui.end(move row)
@@ -1224,14 +1225,26 @@ priv fn draw_breath_phase_sound(s: State, tone: sound.BreathPhaseTone, mut v: ve
     let name = breath_tone_label(tone, c)
     let open = match s.sound_detail_phase { .Some(which) => which == tone, .None => false }
     let row_style = v.ui.style(ui.Style { bg: .Some(if open { look.accent.with_alpha(0.06) } else { ui.Color.clear() }), radius: 8.0 })
+    let summary = "${breath_style_name(style, c)} · ${signed_text(semis)}"
     let block = v.ui.open_col("phase sound ${settings_tone_key(tone)}", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.xy(0.0, 6.0), style: row_style })
-    v.row { v =>
-        v.text_button(name, Msg.SettingsMsg { msg: SettingsMsg.ToggleBreathPhaseDetail { tone } })
-        v.space()
-        v.styled("${breath_style_name(style, c)} · ${signed_text(semis)}", ui.Style {
-            font: ui.Font.sized(look.small, ui.FACE_REGULAR), color: .Some(look.muted)
-        })
-    }
+    let box = v.ui.open_stack("phase row ${settings_tone_key(tone)}", ui.Box { w: .Fill, h: .Hug, min_h: 44.0 })
+    let action = v.ui.scope_id().child("action")
+    let quiet = v.ui.style(ui.Style {
+        font: ui.Font.sized(0.0, 0u8), pad: ui.Insets.zero(), focus_for: action, radius: 8.0,
+        bg: .Some(ui.Color.clear()), pressed_bg: .Some(look.accent.with_alpha(0.12))
+    })
+    v.ui.button_box("action", "${name.clone()} · ${summary.clone()}", .Fill, .Fill, quiet,
+        Msg.SettingsMsg { msg: SettingsMsg.ToggleBreathPhaseDetail { tone } })
+    let line = v.ui.open_row("line", ui.Box { w: .Fill, h: .Hug, gap: look.gap, align: .Center, pad: ui.Insets.xy(4.0, 8.0) })
+    v.ui.decorative()
+    v.ui.text_box("label", name, .Fill, .Hug, v.ui.style(ui.Style {
+        font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink)
+    }))
+    v.ui.text_box("summary", summary, .Hug, .Hug, v.ui.style(ui.Style {
+        font: ui.Font.sized(look.small, ui.FACE_REGULAR), color: .Some(look.muted)
+    }))
+    v.ui.end(move line)
+    v.ui.end(move box)
     if open {
         v.row { v =>
             v.text(c.pick_sound)
@@ -1302,7 +1315,6 @@ priv fn reset_settings_card(mut v: venule.View<Msg>, tab: SettingsTab, c: Copy) 
 priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
     let d = s.settings_draft
     v.page { v =>
-        autosave_status(mut v, s, c)
         choice_tabs(mut v, "settings_tabs", [c.general.clone(), c.breathing.clone(), c.strength.clone()], match s.settings_tab { .General => 0u64, .Breathing => 1u64, .Strength => 2u64 }, { pick =>
             Msg.SettingsTab { tab: match pick { 0u64 => .General, 1u64 => .Breathing, _ => .Strength } }
         })

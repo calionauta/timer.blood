@@ -11,7 +11,7 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
    progress and optional natural variation between rounds.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
-3. Keep it quiet: synthesized cues and per-phase textures/ambient-style beds with per-category switches and volume.
+3. Keep it quiet: synthesized cues and per-phase textures/ambient-style sounds with per-category switches and volume.
 4. Pick up where you left off: Home offers a saved session snapshot after relaunch.
 5. Review what was done: every completed session is appended to a local history log, and stopping
    an active session asks (default on) whether to save it as an incomplete log instead of
@@ -41,14 +41,14 @@ fixed-height timer/phase/next info block below the ring, and a reserved bottom c
 Pause/Resume, Skip and Stop stay aligned across breathing and strength (with a bottom safety margin
 clear of the system navigation bar). The orb is drawn only on breathing; strength uses the empty
 ring stack. While a
-phase runs, one seamless 8 s synthesized bed (distinct texture per inhale, hold full, exhale and
+phase runs, one seamless 8 s synthesized loop (distinct texture per inhale, hold full, exhale and
 hold empty) loops continuously and is cancelled on pause, phase change, stop, finish or when
 phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `BreathSoundChoice`
 (persisted in app State) give each of the four phases its own sound style and semitone offset
 (defaults: inhale `GentleTide` 0, hold full `HollowWood` 0, exhale `GentleTide` -2, hold empty
 `HollowWood` -4). The sound list has 21 calm options, grouped and scrollable inside the picker
 sheet: 10 realistic layered filtered-noise/formant/grain nature textures, `OrganicWave`
-("Continuous tone"), and 10 diverse continuous ambient-style beds that suggest movement (Ocean
+("Continuous tone"), and 10 diverse continuous ambient-style sounds that suggest movement (Ocean
 swell, Waterfall, Night train, Drifting boat, Window fan, Open road, Distant storm, Flight cabin,
 Meadow wind, Mill wheel). There is no separate ambient toggle: ambient sounds are chosen from the
 same per-phase sound list. Each phase expands its own details in Settings (one at a time;
@@ -143,7 +143,8 @@ shared by both kinds). Settings Breathing/Strength tabs each show a routine summ
 
 Settings are split into three tabs (numeric fields use a full-width label above a right-aligned
 −/value/+ control cluster so labels wrap only between words; a top status row shows a check icon
-with **Auto-saved on this device**, flashing **Saved** briefly after each persisted change):
+with a check icon and **Auto-saved** beside the title, its accent refreshing briefly after each
+persisted change):
 General (Language English/Português (Brasil), volume 0–100 numeric field (buttons step by 10),
 completion sound, reduced motion with a one-line explanation, prepare lead-in in 1 s steps, keep
 screen on, resume prompt, **Incomplete sessions count for streak** default on), Breathing (Rhythm
@@ -168,8 +169,8 @@ assessment and remaining device checks.
 
 Venule's `Simple` wrapper saves app State as JSON; the library, settings, history log, routine
 schedules (including the lighter-trial state) and rhythm view state persist locally. Settings
-shows the autosave status at the top (persistent **Auto-saved on this device** plus a brief
-**Saved** flash after changes). `App.forget` strips live sessions before save and returns player screens to
+shows a compact header badge beside its title (check icon + **Auto-saved**, accent refresh after
+persisted changes) instead of a body row. `App.forget` strips live sessions before save and returns player screens to
 Home. Active sessions are stored as a resume snapshot with program id, step, current-step
 progress, total active elapsed time, extended-rest time and strength set/reps/skipped counters;
 Resume restores all of them accurately (or clears the snapshot if the program was deleted or it

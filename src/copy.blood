@@ -184,7 +184,6 @@ pub struct Copy {
     pub remove_log_title: str
     pub sound_details_hint: str
     pub auto_saved: str
-    pub saved_now: str
     pub tone_label: str
     pub semitones_hint: str
     pub reset_defaults: str
@@ -420,7 +419,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_rest: "Rest must be at most 3600 s"
             back: "Back"
             programs: "Programs"
-            sound_phase: "Breathing phase bed"
+            sound_phase: "Breathing phase sound"
             phase_bed_hint: "Continuous sound with a distinct timbre for each phase"
             phase_bell: "Phase change bell"
             phase_bell_hint: "Clear bell whenever breathing changes phase"
@@ -531,8 +530,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             weekday_sat: "Sat"
             weekday_sun: "Sun"
             sound_details_hint: "Tap a phase to choose its own sound and tone."
-            auto_saved: "Auto-saved on this device"
-            saved_now: "Saved"
+            auto_saved: "Auto-saved"
             tone_label: "Tone"
             semitones_hint: "Tone is set in semitones: each step shifts the texture and its tonal center; 0 keeps the sound, negative lowers it, positive raises it."
             reset_defaults: "Reset to defaults"
@@ -544,7 +542,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             preview_sound: "Preview"
             preview_stop: "Stop preview"
             pick_sound: "Choose sound"
-            sound_picker_hint: "Calm textures and moving ambient beds. Tap a name to choose it; the button previews it and stops it."
+            sound_picker_hint: "Calm textures and moving ambient sounds. Tap a name to choose it; the button previews it and stops it."
             sound_group_textures: "Textures"
             sound_group_ambient: "Ambient sounds"
             sound_gentle_tide: "Gentle tide"
@@ -701,7 +699,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_rest: "Descanso deve ficar até 3600 s"
             back: "Voltar"
             programs: "Programas"
-            sound_phase: "Som contínuo das fases"
+            sound_phase: "Som das fases da respiração"
             phase_bed_hint: "Som contínuo com timbre bem distinto em cada fase"
             phase_bell: "Sino de troca de fase"
             phase_bell_hint: "Sino claro sempre que a respiração muda de fase"
@@ -812,8 +810,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             weekday_sat: "Sáb"
             weekday_sun: "Dom"
             sound_details_hint: "Toque numa fase para escolher o som e o tom dela."
-            auto_saved: "Salvo automaticamente neste aparelho"
-            saved_now: "Salvo"
+            auto_saved: "Salvo"
             tone_label: "Tom"
             semitones_hint: "O tom é ajustado em semitons: cada passo desloca a textura e seu centro tonal; 0 mantém o som, negativo deixa mais grave, positivo mais agudo."
             reset_defaults: "Restaurar padrões"

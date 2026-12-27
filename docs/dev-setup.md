@@ -50,7 +50,7 @@ snapshots older than 24 h.
 3. Strength: centered inner/outer rings with time/reps inside, bottom controls visible without
    scrolling, manual tap set, paced reps, rest `+15 s`, item rest, summary; verify touch targets.
    Check that active segmented choices (language, duration mode, set type) are visually clear.
-4. Listen to cues and per-phase textures/ambient sounds; check the continuous breathing bed starts/stops on
+4. Listen to cues and per-phase textures/ambient sounds; check the continuous breathing phase sound starts/stops on
    phase change, pause/resume, stop/finish and the phase-sound switch; check the strength
    metronome toggles independently for exercise and rest (one click per second, no drift, no
    duplicate after pause/resume). Toggle each sound switch; volume 0 mutes all.
@@ -69,7 +69,8 @@ snapshots older than 24 h.
    phases, adjust tone by ±1 semitone and confirm the pitch center change is audible even on
    nature/ambient textures, then verify phase sound uses the chosen style/offset in a breathing
    session. Check Rhythm appears before Sound and Reset to defaults confirms per tab.
-   Also check the Settings top status shows Auto-saved and briefly flashes Saved after changes.
+   Also check the Settings header shows a check icon + Auto-saved beside the title and refreshes
+   its accent after changes.
 4f. Rhythm tab per kind: build a schedule with multiple times/day, check sessions/week, duplicate
    time ignored, save/cancel guard, calendar week/month navigation + Today jump, day detail,
    history remove/clear confirmations, streak/tolerance and lighter trial keep/revert on device.
