@@ -63,13 +63,18 @@ snapshots older than 24 h.
    skipped set and an extended rest (`+15 s`); resume should keep the extra rest and skipped count.
 4e. Settings → Breathing: switch motion/pause textures, preview several of the 11 styles
    (10 realistic nature textures + Continuous tone) and
-   phase offsets (check cancel on pick/sheet close), type a negative semitone, verify phase sound
-   uses the chosen style/offset after starting a breathing session.
+   tone offsets (check cancel on pick/sheet close and that the stop icon is visible while
+   playing), type a negative tone, confirm the selected realistic texture gets audibly darker
+   versus 0, verify phase sound uses the chosen style/offset after starting a breathing session,
+   and check Reset to defaults on each settings tab after confirmation.
 4f. Rhythm tab per kind: build a schedule with multiple times/day, check sessions/week, duplicate
    time ignored, save/cancel guard, calendar week/month navigation + Today jump, day detail,
    history remove/clear confirmations, streak/tolerance and lighter trial keep/revert on device.
-5. Finish and stop both a breathing and a strength session; check each appears in the matching
-   Home tab History card with date/time, status, duration and totals.
+5. Finish and stop both a breathing and a strength session; check each summary is top-anchored
+   with stats above the finish action. Stop once with the default incomplete-save toggle on
+   (appears in History as Incomplete with duration/totals) and once with it off (no history log).
+   Check the General incomplete-streak toggle changes the Rhythm streak, and each reset tab
+   restores only its own defaults.
 6. Rotate, use system Back on home (exits), editor Back (discard prompt when dirty), player Back
    (stop confirm), and TalkBack labels on orb/numeric fields/sheets.
 7. Portuguese: switch language in Settings and check labels, sheets, tabs, history and summaries.

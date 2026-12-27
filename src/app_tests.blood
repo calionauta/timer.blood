@@ -657,7 +657,7 @@ test "strength history logs completed and stopped sessions" {
     assert phone.app.state.history.entries[1u64].completed == false
     assert phone.tap("Done")
     assert phone.tap("History")
-    assert phone.shows("Stopped")
+    assert phone.shows("Incomplete")
 }
 
 test "superset editor combines programs, repeats and rest for breathing" {
@@ -1129,7 +1129,11 @@ test "settings breathing: pick style, preview and edit signed semitone offsets" 
     assert phone.tap("Breathing")
     assert phone.shows("Movement (inhale / exhale)")
     assert phone.shows("Gentle tide")
+    assert phone.shows("Tone is set in semitones: 0 keeps the selected sound, negative lowers it, positive raises it.")
+    assert phone.shows("Inhale · Tone")
+    assert phone.swipe("Movement (inhale / exhale)", 0.0, -300.0)
     assert phone.shows("Hollow wood")
+    assert phone.swipe("Pause (hold / hold empty)", 0.0, 300.0)
     let sounds_before = sound_requests(phone)
     assert phone.tap("Preview Inhale")
     assert sound_requests(phone) == sounds_before + 1u64
@@ -1174,7 +1178,7 @@ test "settings breathing: pick style, preview and edit signed semitone offsets" 
     assert phone.app.state.breath_tones.inhale_semitones == 1i64
     assert phone.tap("Decrease Exhale")
     assert phone.app.state.breath_tones.exhale_semitones == -3i64
-    assert phone.tap("Inhale (1)")
+    assert phone.tap("Inhale · Tone (1)")
     phone.type_text("-9")
     assert phone.app.state.breath_tones.inhale_semitones == -9i64
     assert phone.tap("Decrease Inhale")
@@ -1374,4 +1378,159 @@ test "rhythm editor back discards with confirmation and leaves routine intact" {
     assert phone.tap("Discard")
     assert phone.shows("No rhythm yet")
     assert phone.app.state.rhythms.breathing.schedule.is_empty()
+}
+
+test "settings reset restores each tab independently and confirms" {
+    let st = app.State {}
+    st.settings.lang = .PtBr
+    st.settings.volume = 40u64
+    st.settings.sounds.complete = false
+    st.settings.prepare_ms = 1000u64
+    st.settings.reduce_motion = true
+    st.settings.keep_awake = false
+    st.settings.resume_prompt = false
+    st.settings.partial_counts_streak = false
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Ajustes")
+    assert phone.shows("Sessões incompletas contam na sequência")
+    assert phone.swipe("Geral", 0.0, -400.0)
+    assert phone.tap("Restaurar padrões")
+    assert phone.shows("Restaurar ajustes?")
+    assert phone.tap("Restaurar")
+    assert phone.app.state.settings.lang is .English
+    assert phone.app.state.settings.volume == 80u64
+    assert phone.app.state.settings.sounds.complete == true
+    assert phone.app.state.settings.prepare_ms == 3000u64
+    assert phone.app.state.settings.reduce_motion == false
+    assert phone.app.state.settings.keep_awake == true
+    assert phone.app.state.settings.resume_prompt == true
+    assert phone.app.state.settings.partial_counts_streak == true
+    assert phone.app.state.settings.sounds.phase == true
+    assert phone.app.state.breath_tones == sound.BreathSoundChoice {}
+
+    let bt = app.State {}
+    bt.settings.sounds.phase = false
+    bt.settings.sounds.phase_bell = false
+    bt.settings.sounds.ambient = false
+    bt.breath_tones = sound.BreathSoundChoice {}
+    bt.breath_tones = bt.breath_tones.set_group_style(.Motion, .FineRain)
+    bt.breath_tones = bt.breath_tones.set_tone_semitones(.Inhale, 5i64)
+    let bp = venule.try_app<app.State, app.Msg>(move bt)
+    assert bp.tap("Settings")
+    assert bp.tap("Breathing")
+    assert bp.swipe("Breathing", 0.0, -500.0)
+    assert bp.tap("Reset to defaults")
+    assert bp.tap("Reset")
+    assert bp.app.state.settings.sounds.phase == true
+    assert bp.app.state.settings.sounds.phase_bell == true
+    assert bp.app.state.settings.sounds.ambient == true
+    assert bp.app.state.breath_tones == sound.BreathSoundChoice {}
+
+    let stg = app.State {}
+    stg.settings.sounds.action_bell = false
+    stg.settings.sounds.set = false
+    stg.settings.sounds.rest = false
+    stg.settings.sounds.countdown = false
+    stg.settings.sounds.metronome_work = true
+    stg.settings.sounds.metronome_rest = true
+    let sp = venule.try_app<app.State, app.Msg>(move stg)
+    assert sp.tap("Settings")
+    assert sp.tap("Strength")
+    assert sp.swipe("Strength", 0.0, -500.0)
+    assert sp.tap("Reset to defaults")
+    assert sp.tap("Reset")
+    assert sp.app.state.settings.sounds.action_bell == true
+    assert sp.app.state.settings.sounds.set == true
+    assert sp.app.state.settings.sounds.rest == true
+    assert sp.app.state.settings.sounds.countdown == true
+    assert sp.app.state.settings.sounds.metronome_work == false
+    assert sp.app.state.settings.sounds.metronome_rest == false
+}
+
+test "stopping a session saves incomplete by default and can discard it" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    let p = core.StrengthProgram { name: .Some("Stop test") }
+    p.id = "s-stop"
+    p.items.push(core.Item {
+        name: .Some("Push-up")
+        sets: 1u64
+        spec: core.SetSpec.Time { duration_ms: 10000u64 }
+    })
+    st.library.strength.push(p)
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start")
+    assert phone.tap("Stop")
+    assert phone.shows("Save as incomplete session")
+    assert phone.tap("Stop")
+    assert phone.shows("Incomplete")
+    assert phone.app.state.history.entries.len() == 1u64
+    assert phone.app.state.history.entries[0u64].completed == false
+    assert phone.tap("Done")
+    assert phone.tap("Start")
+    assert phone.tap("Stop")
+    assert phone.tap("Save as incomplete session")
+    assert phone.tap("Stop")
+    assert phone.tap("Done")
+    assert phone.app.state.history.entries.len() == 1u64
+
+    let bst = app.State {}
+    bst.settings.prepare_ms = 0u64
+    let bphone = venule.try_app<app.State, app.Msg>(move bst)
+    assert bphone.tap("New breathing")
+    assert bphone.tap("Save")
+    assert bphone.tap("Start")
+    assert bphone.tap("Stop")
+    assert bphone.tap("Save as incomplete session")
+    assert bphone.tap("Stop")
+    assert bphone.tap("Done")
+    assert bphone.app.state.history.entries.len() == 0u64
+}
+
+test "incomplete history counts for streak only when the setting is on" {
+    let st = app.State {}
+    let days: Vec<core.RhythmDay> = []
+    let wd = 0u8
+    while wd < 7u8 {
+        days.push(core.RhythmDay { weekday: wd, times: [core.RhythmTime {}] })
+        wd += 1u8
+    }
+    st.rhythms.breathing.schedule = core.WeeklyRhythm { days: move days }
+    st.rhythms.breathing.started_at_ms = 0u64
+    st.history.add(core.HistoryEntry { kind: .Breathing, finished_at_ms: 1_735_689_600_000u64, completed: false, rounds_done: 1u64, rounds_total: 2u64 })
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Rhythm")
+    assert phone.shows("1 day in rhythm")
+    assert phone.tap("Settings")
+    assert phone.tap("Incomplete sessions count for streak")
+    assert phone.app.state.settings.partial_counts_streak == false
+    assert phone.tap("Back")
+    assert phone.tap("Rhythm")
+    assert phone.shows("1 day in rhythm") == false
+}
+
+test "summary screens are top anchored with stats before the finish action" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    let p = core.StrengthProgram { name: .Some("Summary layout") }
+    p.id = "s-summary"
+    p.items.push(core.Item {
+        name: .Some("Push-up")
+        sets: 1u64
+        spec: core.SetSpec.Time { duration_ms: 10000u64 }
+    })
+    st.library.strength.push(p)
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start")
+    assert phone.tap("Stop")
+    assert phone.tap("Stop")
+    assert phone.shows("Summary")
+    let summary = match phone.find("Summary") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let elapsed = match phone.find("Total time") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let done = match phone.find("Done") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    assert summary.y < 220.0
+    assert elapsed.y < done.y
+    assert done.y + done.h <= 844.0
 }

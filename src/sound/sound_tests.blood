@@ -211,3 +211,31 @@ test "synth: per-phase sound choice defaults and routes each phase" {
     assert clamp_semitones(20i64) == 12i64
     assert clamp_semitones(5i64) == 5i64
 }
+
+/// Squared first-difference energy over signal energy: rises with brightness.
+priv fn brightness(b: Buffer) -> f64 {
+    let diff: f64 = 0.0
+    let total: f64 = 0.0
+    let i: u64 = 1
+    while i < b.samples.len() {
+        let prev = b.samples[i - 1u64].to_f64()
+        let cur = b.samples[i].to_f64()
+        let d = cur - prev
+        diff += d * d
+        total += cur * cur
+        i += 1u64
+    }
+    if total == 0.0 { 0.0 } else { diff / total }
+}
+
+test "synth: semitones lower or raise every texture's brightness" {
+    for style in sound_styles() {
+        let low = preview_loop(style, -2)
+        let base = preview_loop(style, 0)
+        let high = preview_loop(style, 2)
+        assert !same_samples(low, base)
+        assert !same_samples(high, base)
+        assert brightness(low) < brightness(base)
+        assert brightness(base) < brightness(high)
+    }
+}

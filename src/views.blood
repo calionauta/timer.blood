@@ -168,6 +168,34 @@ priv fn player_controls_open(mut v: venule.View<Msg>) -> ui.Group {
     })
 }
 
+/// Summary screens grow from the top and scroll instead of floating in the middle of the player.
+priv fn summary_hero_open(mut v: venule.View<Msg>) -> ui.Group {
+    v.ui.open_scroll("summary_hero", ui.Box {
+        w: .Fill, h: .Fill, gap: 12.0, align: .Start, pad: ui.Insets.xy(0.0, 0.0),
+    })
+}
+
+priv fn summary_row(mut v: venule.View<Msg>, label: str, value: str) {
+    let look = v.look
+    v.row { v =>
+        v.ui.text_box("label", label, .Fill, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.muted)
+        }))
+        v.ui.text_box("value", value, .Hug, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD), color: .Some(look.ink)
+        }))
+    }
+}
+
+priv fn summary_elapsed(mut v: venule.View<Msg>, value: str) {
+    let look = v.look
+    let scale = std.f32.max(1.0, venule.text_scale(v.ui))
+    v.ui.text_box("summary_elapsed", value, .Fill, .Hug, v.ui.style(ui.Style {
+        font: ui.Font { tabular_digits: true, ..ui.Font.aligned(38.0 * scale, ui.FACE_TABULAR_MONO, .Left) },
+        color: .Some(look.ink)
+    }))
+}
+
 /// Shared player ring component: strength and breathing use the same stack, ring geometry and optional center orb.
 priv fn player_ring_paint(
     mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, total_progress: f32,
@@ -752,7 +780,7 @@ priv fn rhythm_symbol(status: core.RhythmDayStatus) -> str {
 priv fn rhythm_records(s: State, kind: core.SessionKind, mut v: venule.View<Msg>) -> Vec<core.RhythmDayCount> {
     let out: Vec<core.RhythmDayCount> = []
     for e in s.history.entries.view_of() {
-        if e.kind == kind && e.completed {
+        if e.kind == kind && (e.completed || s.settings.partial_counts_streak) {
             let date = v.local_time(e.finished_at_ms.to_i64()).date
             let key = date.days_since_epoch()
             let found = false
@@ -1155,7 +1183,8 @@ priv fn sound_offset_control(
     let head = v.ui.open_row("offset head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center })
     let label_style = v.ui.style(ui.Style { font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink) })
     v.ui.text_box("label", label, .Fill, .Hug, label_style)
-    v.icon_button(if playing { "stop.fill" } else { "play.fill" },
+    // xmark, not stop.fill: the Android host symbol set has no stop.fill.
+    v.icon_button(if playing { "xmark" } else { "play.fill" },
         "${if playing { preview_stop_prefix.clone() } else { preview_prefix.clone() }} ${name}", move preview_msg)
     v.ui.end(move head)
     let controls = v.ui.open_row("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .End })
@@ -1164,6 +1193,13 @@ priv fn sound_offset_control(
     if can_inc { v.icon_button("plus", "${inc_prefix} ${name}", move inc_msg) } else { disabled_icon(mut v, "plus") }
     v.ui.end(move controls)
     v.ui.end(move wrapper)
+}
+
+priv fn reset_settings_card(mut v: venule.View<Msg>, tab: SettingsTab, c: Copy) {
+    v.card { v =>
+        v.note(c.reset_settings_body)
+        v.quiet_button(c.reset_defaults, Msg.AskResetSettings { tab })
+    }
 }
 
 priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
@@ -1194,7 +1230,10 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                     v.note(c.reduce_motion_hint)
                     setting_switch(mut v, c.keep_screen_on, s.settings.keep_awake, Msg.SettingsMsg { msg: SettingsMsg.KeepAwake })
                     setting_switch(mut v, c.resume_prompt, s.settings.resume_prompt, Msg.SettingsMsg { msg: SettingsMsg.ResumePrompt })
+                    setting_switch(mut v, c.partial_counts_streak, s.settings.partial_counts_streak, Msg.SettingsMsg { msg: SettingsMsg.PartialCountsStreak })
+                    v.note(c.partial_counts_streak_hint)
                 }
+                reset_settings_card(mut v, .General, c)
             },
             .Breathing => {
                 v.card { v =>
@@ -1210,12 +1249,13 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                         let motion_style = s.breath_tones.style_for_group(.Motion)
                         let pause_style = s.breath_tones.style_for_group(.Pause)
                         section_title(mut v, c.sound_motion)
+                        v.note(c.semitones_hint)
                         v.row { v =>
                             v.text(c.pick_sound)
                             v.space()
                             v.text_button(breath_style_name(motion_style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { group: .Motion } })
                         }
-                        sound_offset_control(mut v, "settings.inhale_semitones", c.inhale, signed_text(s.breath_tones.inhale_semitones), d,
+                        sound_offset_control(mut v, "settings.inhale_semitones", "${c.inhale.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.inhale_semitones), d,
                             s.breath_tones.inhale_semitones > sound.MIN_SEMITONES, s.breath_tones.inhale_semitones < sound.MAX_SEMITONES,
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: 1i64 } },
@@ -1223,7 +1263,7 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                             Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.inhale_semitones", style: motion_style, semitones: s.breath_tones.inhale_semitones } },
                             c.inhale, c.preview_sound, c.preview_stop.clone(),
                             s.preview_req != 0u32 && s.preview_key == "settings.inhale_semitones", c.decrease, c.increase)
-                        sound_offset_control(mut v, "settings.exhale_semitones", c.exhale, signed_text(s.breath_tones.exhale_semitones), d,
+                        sound_offset_control(mut v, "settings.exhale_semitones", "${c.exhale.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.exhale_semitones), d,
                             s.breath_tones.exhale_semitones > sound.MIN_SEMITONES, s.breath_tones.exhale_semitones < sound.MAX_SEMITONES,
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: 1i64 } },
@@ -1237,7 +1277,7 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                             v.space()
                             v.text_button(breath_style_name(pause_style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { group: .Pause } })
                         }
-                        sound_offset_control(mut v, "settings.hold_full_semitones", c.hold_full, signed_text(s.breath_tones.hold_full_semitones), d,
+                        sound_offset_control(mut v, "settings.hold_full_semitones", "${c.hold_full.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.hold_full_semitones), d,
                             s.breath_tones.hold_full_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_full_semitones < sound.MAX_SEMITONES,
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: 1i64 } },
@@ -1245,7 +1285,7 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                             Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.hold_full_semitones", style: pause_style, semitones: s.breath_tones.hold_full_semitones } },
                             c.hold_full, c.preview_sound, c.preview_stop.clone(),
                             s.preview_req != 0u32 && s.preview_key == "settings.hold_full_semitones", c.decrease, c.increase)
-                        sound_offset_control(mut v, "settings.hold_empty_semitones", c.hold_empty, signed_text(s.breath_tones.hold_empty_semitones), d,
+                        sound_offset_control(mut v, "settings.hold_empty_semitones", "${c.hold_empty.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.hold_empty_semitones), d,
                             s.breath_tones.hold_empty_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_empty_semitones < sound.MAX_SEMITONES,
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: 1i64 } },
@@ -1253,7 +1293,6 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                             Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.hold_empty_semitones", style: pause_style, semitones: s.breath_tones.hold_empty_semitones } },
                             c.hold_empty, c.preview_sound, c.preview_stop.clone(),
                             s.preview_req != 0u32 && s.preview_key == "settings.hold_empty_semitones", c.decrease, c.increase)
-                        v.note(c.semitones_hint)
                     }
                 }
                 v.card { v =>
@@ -1270,6 +1309,7 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                         }
                     }
                 }
+                reset_settings_card(mut v, .Breathing, c)
             },
             .Strength => {
                 v.card { v =>
@@ -1298,6 +1338,7 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                         }
                     }
                 }
+                reset_settings_card(mut v, .Strength, c)
             },
         }
     }
@@ -1603,22 +1644,21 @@ priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
         v.every("tick", 100u64, Msg.Tick)
     }
     let body = player_body_open(mut v)
-    let hero = player_hero_open(mut v)
     if bp.session.state is .Done {
+        let hero = summary_hero_open(mut v)
         v.card { v =>
             section_title(mut v, c.summary)
-            v.note(if bp.stopped { c.stopped.clone() } else { c.complete.clone() })
-            v.row { v =>
-                v.text(c.elapsed)
-                v.note(breath_player_elapsed_text(bp))
-            }
-            v.row { v =>
-                v.text(c.rounds)
-                v.note("${breath_player_rounds_done(bp)} ${c.of} ${breath_player_rounds_total(bp)}")
-            }
+            v.styled(if bp.stopped { c.stopped.clone() } else { c.complete.clone() }, ui.Style {
+                font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD), color: .Some(look.ink)
+            })
+            v.note(c.elapsed)
+            summary_elapsed(mut v, breath_player_elapsed_text(bp))
+            summary_row(mut v, c.rounds, "${breath_player_rounds_done(bp)} ${c.of} ${breath_player_rounds_total(bp)}")
             v.button(c.finish, Msg.Finish)
         }
+        v.ui.end(move hero)
     } else {
+        let hero = player_hero_open(mut v)
         let kind = breath_player_kind(bp.session.state)
         let progress = breath_player_progress(bp)
         player_card(mut v, breath_player_round_text(bp, c), breath_player_rounds_count_text(bp, c),
@@ -1626,9 +1666,7 @@ priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
             .Some(orb_frame(kind, progress, bp.reduced_motion)),
             breath_player_seconds_text(bp), breath_state_label(bp.session.state, c),
             breath_player_next_text(bp, c), false)
-    }
-    v.ui.end(move hero)
-    if !(bp.session.state is .Done) {
+        v.ui.end(move hero)
         let controls = player_controls_open(mut v)
         player_controls(mut v, bp.session.paused, false, c)
         v.ui.end(move controls)
@@ -1642,31 +1680,27 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
         v.every("tick", 100u64, Msg.Tick)
     }
     let body = player_body_open(mut v)
-    let hero = player_hero_open(mut v)
     if sp.session.state is .Done {
+        let look = v.look
         let sm = sp.session.summary
+        let hero = summary_hero_open(mut v)
         v.card { v =>
             section_title(mut v, c.summary)
-            v.note(if sp.stopped || sm.stopped { c.stopped.clone() } else { c.complete.clone() })
-            v.row { v =>
-                v.text(c.elapsed)
-                v.note(strength_player_elapsed_text(sp))
-            }
-            v.row { v =>
-                v.text(c.sets)
-                v.note("${sm.sets_completed}")
-            }
-            v.row { v =>
-                v.text(c.reps)
-                v.note("${sm.reps_total}")
-            }
-            v.row { v =>
-                v.text(c.skipped)
-                v.note("${sm.skipped_count}")
+            v.styled(if sp.stopped || sm.stopped { c.stopped.clone() } else { c.complete.clone() }, ui.Style {
+                font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD), color: .Some(look.ink)
+            })
+            v.note(c.elapsed)
+            summary_elapsed(mut v, strength_player_elapsed_text(sp))
+            summary_row(mut v, c.sets, "${sm.sets_completed}")
+            summary_row(mut v, c.reps, "${sm.reps_total}")
+            if sm.skipped_count > 0u64 {
+                summary_row(mut v, c.skipped, "${sm.skipped_count}")
             }
             v.button(c.finish, Msg.Finish)
         }
+        v.ui.end(move hero)
     } else {
+        let hero = player_hero_open(mut v)
         let state = sp.session.state
         let phase_text: str = match state {
             .Prepare => c.prepare.clone(),
@@ -1696,9 +1730,7 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
         player_card(mut v, strength_player_item_text(sp), strength_player_set_text(sp, c),
             strength_player_progress(sp), strength_player_total_progress(sp), .None,
             main_text, phase_text, next_text, warn)
-    }
-    v.ui.end(move hero)
-    if !(sp.session.state is .Done) {
+        v.ui.end(move hero)
         let controls = player_controls_open(mut v)
         if (sp.session.state is .WorkReps) && !strength_player_reps_paced(sp) {
             v.button(c.complete_set.clone(), Msg.StrengthTap)
@@ -1727,7 +1759,7 @@ priv fn sheet_title(s: State, c: Copy) -> str {
                 c.more_actions.clone()
             }
         },
-        .StopConfirm => c.stop_confirm.clone(),
+        .StopConfirm { .. } => c.stop_confirm.clone(),
         .DiscardConfirm => c.unsaved_confirm.clone(),
         .DeleteConfirm { .. } => c.delete_confirm.clone(),
         .DeleteConfirmSuperset { .. } => c.delete_confirm.clone(),
@@ -1737,6 +1769,7 @@ priv fn sheet_title(s: State, c: Copy) -> str {
         .HistoryClearConfirm { .. } => c.clear_history_title.clone(),
         .BreathSoundPicker { group } => match group { .Motion => c.sound_motion.clone(), .Pause => c.sound_pause.clone() },
         .RhythmDayDetail { .. } => c.rhythm.clone(),
+        .ResetSettingsConfirm { .. } => c.reset_settings_title.clone(),
         .None => "",
     }
 }
@@ -1751,9 +1784,22 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
                 v.quiet_button(c.duplicate, Msg.Duplicate { breathing, index })
                 v.danger_button(c.delete, Msg.AskDelete { breathing, index })
             },
-            .StopConfirm => {
+            .StopConfirm { save_incomplete } => {
                 v.text(c.stop_confirm_body)
+                setting_switch(mut v, c.save_incomplete, save_incomplete, Msg.StopSaveToggle)
+                v.note(c.save_incomplete_hint)
                 v.danger_button(c.stop, Msg.ConfirmStop)
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .ResetSettingsConfirm { tab } => {
+                v.text(c.reset_settings_body)
+                let tab_name = match tab {
+                    .General => c.general.clone()
+                    .Breathing => c.breathing.clone()
+                    .Strength => c.strength.clone()
+                }
+                v.note(tab_name)
+                v.danger_button(c.reset_action, Msg.ConfirmResetSettings { tab })
                 v.quiet_button(c.cancel, Msg.CloseSheet)
             },
             .DiscardConfirm => {
@@ -1846,7 +1892,8 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
                     }
                     v.row { v =>
                         v.quiet_button(pick_label, Msg.SettingsMsg { msg: SettingsMsg.SelectBreathSound { group, style } })
-                        v.icon_button(if playing { "stop.fill" } else { "play.fill" }, preview_label,
+                        // xmark, not stop.fill: the Android host symbol set has no stop.fill.
+                        v.icon_button(if playing { "xmark" } else { "play.fill" }, preview_label,
                             Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: preview_key.clone(), style, semitones: preview_semitones } })
                     }
                 }

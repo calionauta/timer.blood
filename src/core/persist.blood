@@ -49,6 +49,7 @@ pub struct Settings {
     pub prepare_ms: u64 = 3000
     pub keep_awake: bool = true
     pub resume_prompt: bool = true
+    pub partial_counts_streak: bool = true
 }
 
 /// Library of breathing and strength programs persisted as one versioned document.

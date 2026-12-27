@@ -21,11 +21,15 @@ descanso e conclusão.
   guardada, com o nome do programa, **Retomar** e **Descartar**. Retomar volta ao ponto salvo;
   Descartar apaga o convite.
 - **Abas Programas / Histórico / Ritmo** dentro de cada tipo. O **Histórico** lista todos os
-  treinos concluídos ou encerrados daquela aba, do mais recente para o mais antigo: nome do
-  programa, **Concluído** ou **Encerrado**, data/hora (Hoje, Ontem ou data), duração amigável e
+  treinos salvos daquela aba, do mais recente para o mais antigo: nome do
+  programa, **Concluído** ou **Incompleto**, data/hora (Hoje, Ontem ou data), duração amigável e
   totais úteis — voltas feitas de total na respiração; exercícios, séries, repetições e puladas
   na força. Cada registro tem **Remover registro** com confirmação; **Limpar histórico** apaga
-  somente os registros daquele tipo, também com confirmação.
+  somente os registros daquele tipo, também com confirmação. Ao encerrar uma sessão ativa, a
+  confirmação pergunta se ela deve ser salva como sessão incompleta (padrão: sim); desligar a chave
+  descarta a sessão sem gravar nada no histórico. Em **Ajustes → Geral**, a chave **Sessões
+  incompletas contam na sequência** (padrão: ligada) decide se esses registros incompletos valem
+  como sessões parciais feitas para a sequência da rotina.
 - **Ritmo** planeja a rotina daquele tipo (respiração e força têm rotinas e calendários
   independentes). **Definir rotina** abre o editor: ligue os dias da semana e adicione quantos
   horários quiser em cada dia (toque num horário para alterar, no ícone de lixeira para remover,
@@ -40,7 +44,9 @@ descanso e conclusão.
   sessões extras feitas).
   Um dia esperado ainda em andamento não conta como desvio. Um desvio isolado é tolerado e a
   sequência continua; dois dias esperados incompletos seguidos abrem um **Novo começo** sem
-  linguagem de falha (o próximo dia completo retoma a sequência). Contam só sessões **Concluídas**.
+  linguagem de falha (o próximo dia completo retoma a sequência). Sessões **Concluídas** sempre
+  contam; sessões **Incompletas** salvas no histórico também contam, por padrão, e podem ser
+  excluídas desse cálculo desligando a chave em **Ajustes → Geral**.
 - Depois de dois recomeços, aparece uma sugestão opcional e dispensável de rotina mais leve, com
   `≈ N desvios em 2 semanas` (visível quando a rotina realmente pode ficar mais leve, com pelo
   menos dois dias ou dois horários num dia): **Testar por 2 semanas** aplica uma versão com uma
@@ -82,8 +88,10 @@ cheio e se esvazia até o início da sessão; depois, enche em **Inspire** e se 
 **Expire** e permanece vazio em **Segure vazio**; com **Reduzir movimento** ele fica oculto nessa
 fase, estático nas outras, e os anéis continuam marcando o progresso. Também aparecem o tempo
 restante, o nome da fase, **Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**.
-Controles inferiores: **Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confirmação). No fim,
-**Resumo** mostra tempo total e voltas, com **Concluir** para voltar à tela inicial. Durante cada
+Controles inferiores: **Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confirmação; nele é
+possível salvar a sessão como incompleta, padrão sim, ou descartar sem gravar histórico). No fim,
+**Resumo** fica ancorado no topo: título e situação, tempo total em destaque, voltas em linha e
+**Concluir** abaixo das estatísticas (a tela rola em aparelhos compactos ou texto grande). Durante cada
 fase toca uma das 11 texturas suaves (10 realistas e o Tom contínuo), uma escolha para movimento e
 outra para pausa, interrompida ao pausar, trocar de fase, encerrar ou desligar **Fases da
 respiração**.
@@ -120,8 +128,9 @@ respiração. Em **Repetições** manuais, a fase mostra **Repetições** e o al
 botão **Concluir série**, que encerra a série inteira (uma vez, após fazer as repetições); com
 ritmo automático o contador avança sozinho. Controles na mesma área inferior: **Pular**
 (série/descanso), **+15 s** e **Pular descanso** durante o descanso, **Pausar** / **Retomar**,
-**Encerrar** (confirmação), sem precisar rolar. O **Resumo** final mostra tempo total, séries,
-repetições e puladas. Em **Ajustes → Força** dá para ligar um **metrônomo** separado para a fase de
+**Encerrar** (confirmação com opção de salvar como sessão incompleta), sem precisar rolar. O
+**Resumo** final segue o mesmo modelo da respiração, ancorado no topo: tempo total em destaque,
+séries, repetições (e puladas quando houver) e **Concluir**. Em **Ajustes → Força** dá para ligar um **metrônomo** separado para a fase de
 treino/exercício e para o descanso: quando ligado, toca um clique suave a cada segundo, com a
 contagem reiniciada ao entrar em cada etapa.
 
@@ -151,16 +160,19 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   orbe da respiração parado — oculto em **Segure vazio** — e atualiza repetições com ritmo passo
   a passo, mantendo os anéis), **Preparo (s)** (padrão para novos programas), **Manter tela
   ligada** (mantém a tela ativa durante a sessão) e **Perguntar ao retomar** (oferece retomar
-  sessão interrompida ao reabrir o app).
+  sessão interrompida ao reabrir o app) e **Sessões incompletas contam na sequência** (padrão
+  ligado; sessões incompletas salvas valem como parciais feitas para a sequência da rotina).
 - **Respiração** — **Fases da respiração** (som contínuo por fase), com dois seletores de
   textura: **movimento (inspirar/expirar)** e **pausa (segurar/segurar vazio)**, cada um com 11
   sons suaves: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de pinheiro, Chuva fina,
   Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco, Névoa, Vento nas gramas)
   e **Tom contínuo**, o som contínuo original mantido como opção extra; novos programas começam
   com Maré mansa no movimento e Tronco oco na pausa (preferências já salvas com Tom contínuo são
-  preservadas). Toque no nome para escolher ou no ▶ para ouvir cerca de 2 s; enquanto toca, o botão vira ■ e interrompe a prévia. Cada fase tem **Deslocamento (semitons)** de -12 a +12 (0 =
+  preservadas). Toque no nome para escolher ou no ▶ para ouvir cerca de 2 s; enquanto toca, o botão vira um ícone de parar (×) e interrompe a prévia. Cada fase tem **Tom**, com aviso na tela de que o número é em semitons, de -12 a +12 (0 =
   original; padrões Inspirar 0, Expirar -2, Segurar 0, Segurar vazio -4), editável por − / + ou
-  digitando (aceita sinal negativo), com ▶ para pré-ouvir. **Sinal de troca de fase** (sino ao
+  digitando (aceita sinal negativo), com ▶ para pré-ouvir; o deslocamento de tom é aplicado a
+  todas as camadas, ressonâncias e grãos da textura. O botão de pré-ouvir vira um ícone visível de
+  parar (×) enquanto toca e interrompe a prévia ao ser tocado. **Sinal de troca de fase** (sino ao
   entrar em cada fase), **Som ambiente** (toca só na sessão de respiração, quando ligado e com
   volume), **Rotina** (resumo + **Editar rotina**) e a dica de que a variação de tempo por fase
   fica no editor de cada programa de respiração.
@@ -168,6 +180,10 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   exercício, descanso ou série), **Fim de série**, **Fim de descanso**, **Metrônomo no treino** e
   **Metrônomo no descanso** (ligados/desligados separadamente; um clique suave por segundo na
   etapa correspondente).
+- **Restaurar padrões** — no fim de cada aba (**Geral**, **Respiração**, **Força**), com confirmação
+  **Restaurar ajustes?**. Restaura apenas os ajustes daquela aba (também o idioma e a chave de
+  sessões incompletas na aba Geral, ou os sons e tons nas demais) e mantém programas, rotinas e
+  histórico.
 
 ## 6. Sons, ciclo de vida e acessibilidade
 

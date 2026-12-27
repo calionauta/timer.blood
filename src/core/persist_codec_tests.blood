@@ -162,6 +162,7 @@ test "persist_codec: tolerant decode ignores unknown fields and defaults missing
     assert settings.prepare_ms == 3000
     assert settings.keep_awake == true
     assert settings.resume_prompt == true
+    assert settings.partial_counts_streak == true
     assert settings.sounds.phase == true
     assert settings.sounds.set == false
     assert settings.sounds.ambient == true

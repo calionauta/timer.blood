@@ -18,14 +18,17 @@ Settings.
 - Optional natural variation per phase (0–50% amplitude) keeps sessions from feeling mechanical.
 - The player shows two concentric progress rings (current phase and whole session), an orb that
   expands and collapses with the breath, round/subtitle context, phase countdown, next phase and
-  a summary of what was completed. Breathing and strength share the same card template, ring
-  position and responsive size, with bottom-aligned shared controls clear of the system bar.
-- Shared player controls: Pause/Resume, Skip and Stop with confirmation.
+  a top-anchored summary of what was completed (status, total time, aligned stat rows and the
+  finish action). Breathing and strength share the same card template, ring position and
+  responsive size, with bottom-aligned shared controls clear of the system bar.
+- Shared player controls: Pause/Resume, Skip and Stop with a confirmation that saves the session
+  as incomplete by default or discards it without writing history.
 - Choose how each phase sounds: 10 calm, realistic synthesized nature textures (Gentle tide, Pine
   breeze, Fine rain, Calm river, Wind in leaves, Low hearth, Valley echo, Hollow wood, Mist and
   Grass wind), plus the original **Continuous tone** as an extra option. Movement
-  (inhale/exhale) and pause (holds) have independent picks, semitone offsets (−12..+12) and
-  two-second previews that toggle to a stop button while playing.
+  (inhale/exhale) and pause (holds) have independent picks and **Tone** offsets (−12..+12
+  semitones, labelled with a short hint) that shift every layer and grain of the texture; previews
+  last two seconds and toggle to a visible stop button while playing.
 
 ### Strength training
 
@@ -49,14 +52,17 @@ Settings.
   tolerates an isolated **drift**, and a gentle **new beginning** after two consecutive incomplete
   expected days. After two restarts with recent drifts, the app can suggest a lighter routine as
   a two-week trial that can be kept or reverted.
-- **History and resume:** every finished or stopped session is saved locally with date, duration
-  and totals. Individual logs can be removed, or all logs of one kind cleared, always after
-  confirmation. An interrupted session offers to resume after relaunch.
+- **History and resume:** every finished session is saved locally with date, duration and totals;
+  stopped sessions are saved as **Incomplete** when confirmed (default on) or discarded. Individual
+  logs can be removed, or all logs of one kind cleared, always after confirmation. An interrupted
+  session offers to resume after relaunch. Incomplete logs can optionally count toward the routine
+  streak, controlled by a General setting (on by default).
 
 ### Accessibility and local data
 
 - Settings are split into **General**, **Breathing** and **Strength** cards, with language, volume,
-  reduced motion, prepare lead-in, keep-screen-on, resume prompt and per-kind sound options.
+  reduced motion, prepare lead-in, keep-screen-on, resume prompt, incomplete-streak toggle,
+  per-kind sound/tone options and a confirmed **Reset to defaults** per tab.
 - Light and dark palettes use tested WCAG AA contrast for text, controls, fields and progress
   rings; selected options, switches and status use shape, weight and labels as well as color so
   the app remains usable in monochrome. See `docs/accessibility.md` for the assessment and

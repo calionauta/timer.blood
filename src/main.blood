@@ -63,7 +63,7 @@ pub enum Sheet {
     None
     Menu { breathing: bool, index: u64 }
     MenuSuperset { index: u64 }
-    StopConfirm
+    StopConfirm { save_incomplete: bool }
     DiscardConfirm
     DeleteConfirm { breathing: bool, index: u64 }
     DeleteConfirmSuperset { index: u64 }
@@ -73,6 +73,7 @@ pub enum Sheet {
     HistoryClearConfirm { kind: core.SessionKind }
     BreathSoundPicker { group: sound.BreathSoundGroup }
     RhythmDayDetail { kind: core.SessionKind, day_key: i64 }
+    ResetSettingsConfirm { tab: SettingsTab }
 }
 
 pub enum SettingsMsg {
@@ -85,6 +86,7 @@ pub enum SettingsMsg {
     PrepareEdit { edit: NumberEdit }
     KeepAwake
     ResumePrompt
+    PartialCountsStreak
     OpenBreathSoundPicker { group: sound.BreathSoundGroup }
     SelectBreathSound { group: sound.BreathSoundGroup, style: sound.BreathSoundStyle }
     PreviewBreathSound { key: str, style: sound.BreathSoundStyle, semitones: i64 }
@@ -111,6 +113,8 @@ pub enum Msg {
     HomeTab { tab: HomeTab }
     HomePane { kind: core.SessionKind, pane: HomePane }
     SettingsTab { tab: SettingsTab }
+    AskResetSettings { tab: SettingsTab }
+    ConfirmResetSettings { tab: SettingsTab }
     OpenSettings
     OpenNewBreath
     OpenNewStrength
@@ -143,6 +147,7 @@ pub enum Msg {
     StrengthTap
     ExtendRest
     AskStop
+    StopSaveToggle
     ConfirmStop
     ConfirmDiscard
     AskDeleteHistory { kind: core.SessionKind, id: u64 }
@@ -189,6 +194,7 @@ pub struct State {
     pub breath_tone_req: u32 = 0u32
     pub breath_tone_phase: Option<core.BreathState> = .None
     pub preview_req: u32 = 0u32
+    pub discard_stop_log: bool = false
     pub preview_key: str = ""
     pub breath_tones: sound.BreathSoundChoice = sound.BreathSoundChoice {}
     pub rhythms: core.RhythmSettings = core.RhythmSettings {}
@@ -220,60 +226,62 @@ priv fn reset_home(mut s: State) {
     s.stack.reset(.Home)
 }
 
+priv fn record_breath_finished(mut s: State, now_ms: u64) {
+    if !(s.breath_player.session.state is .Done) || s.breath_player.logged { return }
+    s.breath_player.logged = true
+    let bp = s.breath_player
+    if !bp.stopped || !s.discard_stop_log {
+        let p = bp.session.program
+        let name = if !bp.session.routine.is_empty() {
+            if bp.session.routine_name.len() > 0u64 { bp.session.routine_name.clone() } else { copy(s.settings.lang).superset.clone() }
+        } else {
+            p.name.clone()
+        }
+        s.history.add(core.HistoryEntry {
+            kind: .Breathing
+            name: name
+            finished_at_ms: now_ms
+            elapsed_ms: bp.session.elapsed_ms(now_ms)
+            completed: !bp.stopped
+            rounds_done: breath_player_rounds_done(bp)
+            rounds_total: breath_player_rounds_total(bp)
+        })
+    }
+    s.discard_stop_log = false
+    clear_resume(mut s)
+}
+
+priv fn record_strength_finished(mut s: State, now_ms: u64) {
+    if !(s.strength_player.session.state is .Done) || s.strength_player.logged { return }
+    s.strength_player.logged = true
+    let sp = s.strength_player
+    if !sp.stopped || !s.discard_stop_log {
+        s.history.add(core.HistoryEntry {
+            kind: .Strength
+            name: match sp.session.program.name {
+                .Some(n) => n.clone()
+                .None => ""
+            }
+            finished_at_ms: now_ms
+            elapsed_ms: sp.session.summary.elapsed_ms
+            completed: !sp.stopped
+            sets_completed: sp.session.summary.sets_completed
+            reps_total: sp.session.summary.reps_total
+            skipped_count: sp.session.summary.skipped_count
+            exercises_total: sp.session.program.items.len()
+        })
+    }
+    s.discard_stop_log = false
+    clear_resume(mut s)
+}
+
 priv fn record_finished_sessions(mut s: State, now_ms: u64) {
     match current_screen(s) {
-        .BreathPlayer => {
-            if s.breath_player.session.state is .Done && !s.breath_player.logged {
-                s.breath_player.logged = true
-                let p = s.breath_player.session.program
-                let name = if !s.breath_player.session.routine.is_empty() {
-                    if s.breath_player.session.routine_name.len() > 0u64 {
-                        s.breath_player.session.routine_name.clone()
-                    } else {
-                        copy(s.settings.lang).superset.clone()
-                    }
-                } else {
-                    p.name.clone()
-                }
-                let entry = core.HistoryEntry {
-                    kind: .Breathing
-                    name: name
-                    finished_at_ms: now_ms
-                    elapsed_ms: s.breath_player.session.elapsed_ms(now_ms)
-                    completed: !s.breath_player.stopped
-                    rounds_done: breath_player_rounds_done(s.breath_player)
-                    rounds_total: breath_player_rounds_total(s.breath_player)
-                }
-                s.history.add(entry)
-                clear_resume(mut s)
-            }
-        },
-        .StrengthPlayer => {
-            if s.strength_player.session.state is .Done && !s.strength_player.logged {
-                s.strength_player.logged = true
-                let sp = s.strength_player
-                let entry = core.HistoryEntry {
-                    kind: .Strength
-                    name: match sp.session.program.name {
-                        .Some(n) => n.clone()
-                        .None => ""
-                    }
-                    finished_at_ms: now_ms
-                    elapsed_ms: sp.session.summary.elapsed_ms
-                    completed: !sp.stopped
-                    sets_completed: sp.session.summary.sets_completed
-                    reps_total: sp.session.summary.reps_total
-                    skipped_count: sp.session.summary.skipped_count
-                    exercises_total: sp.session.program.items.len()
-                }
-                s.history.add(entry)
-                clear_resume(mut s)
-            }
-        },
+        .BreathPlayer => record_breath_finished(mut s, now_ms),
+        .StrengthPlayer => record_strength_finished(mut s, now_ms),
         _ => {},
     }
 }
-
 
 priv fn play_cues(s: State, cues: Vec<core.Cue>, mut phone: venule.Cmds<Msg>) {
     if s.settings.volume == 0u64 { return }
@@ -965,6 +973,37 @@ priv fn breath_tone_key(tone: sound.BreathPhaseTone) -> str {
     }
 }
 
+priv fn reset_settings_tab(mut s: State, tab: SettingsTab) {
+    let defaults = core.Settings {}
+    match tab {
+        .General => {
+            s.settings.lang = defaults.lang
+            s.settings.volume = defaults.volume
+            s.settings.sounds.complete = defaults.sounds.complete
+            s.settings.prepare_ms = defaults.prepare_ms
+            s.settings.reduce_motion = defaults.reduce_motion
+            s.settings.keep_awake = defaults.keep_awake
+            s.settings.resume_prompt = defaults.resume_prompt
+            s.settings.partial_counts_streak = defaults.partial_counts_streak
+        },
+        .Breathing => {
+            s.settings.sounds.phase = defaults.sounds.phase
+            s.settings.sounds.phase_bell = defaults.sounds.phase_bell
+            s.settings.sounds.ambient = defaults.sounds.ambient
+            s.breath_tones = sound.BreathSoundChoice {}
+        },
+        .Strength => {
+            s.settings.sounds.action_bell = defaults.sounds.action_bell
+            s.settings.sounds.set = defaults.sounds.set
+            s.settings.sounds.rest = defaults.sounds.rest
+            s.settings.sounds.countdown = defaults.sounds.countdown
+            s.settings.sounds.metronome_work = defaults.sounds.metronome_work
+            s.settings.sounds.metronome_rest = defaults.sounds.metronome_rest
+        },
+    }
+    s.settings_draft = NumberDraft {}
+}
+
 priv fn set_settings(mut s: State, mut phone: venule.Cmds<Msg>, move msg: SettingsMsg) {
     let keep_draft = match msg {
         .VolumeEdit { .. } | .PrepareEdit { .. } | .OffsetSemitonesEdit { .. } => true,
@@ -1072,6 +1111,9 @@ priv fn set_settings(mut s: State, mut phone: venule.Cmds<Msg>, move msg: Settin
             s.settings.resume_prompt = !s.settings.resume_prompt
             if !s.settings.resume_prompt { clear_resume(mut s) }
         },
+        .PartialCountsStreak => {
+            s.settings.partial_counts_streak = !s.settings.partial_counts_streak
+        },
     }
 }
 
@@ -1104,6 +1146,15 @@ impl venule.App<Msg> for State {
                 stop_preview(mut s, mut phone)
                 s.settings_tab = tab
                 s.settings_draft = NumberDraft {}
+                s.sheet = .None
+            },
+            .AskResetSettings { tab } => {
+                stop_preview(mut s, mut phone)
+                s.sheet = .ResetSettingsConfirm { tab }
+            },
+            .ConfirmResetSettings { tab } => {
+                stop_preview(mut s, mut phone)
+                reset_settings_tab(mut s, tab)
                 s.sheet = .None
             },
             .OpenSettings => { stop_preview(mut s, mut phone); s.stack.push(.Settings); s.settings_draft = NumberDraft {}; s.sheet = .None },
@@ -1344,7 +1395,7 @@ impl venule.App<Msg> for State {
                                 s.breath_player = BreathPlayerState {}
                                 leave_screen(mut s)
                             } else {
-                                s.sheet = .StopConfirm
+                                s.sheet = .StopConfirm { save_incomplete: true }
                             }
                         },
                         .StrengthPlayer => {
@@ -1352,7 +1403,7 @@ impl venule.App<Msg> for State {
                                 s.strength_player = StrengthPlayerState {}
                                 leave_screen(mut s)
                             } else {
-                                s.sheet = .StopConfirm
+                                s.sheet = .StopConfirm { save_incomplete: true }
                             }
                         },
                     }
@@ -1530,13 +1581,26 @@ impl venule.App<Msg> for State {
                     update_snapshot(mut s, now)
                 }
             },
-            .AskStop => { s.sheet = .StopConfirm },
+            .AskStop => { s.sheet = .StopConfirm { save_incomplete: true } },
+            .StopSaveToggle => {
+                match s.sheet {
+                    .StopConfirm { save_incomplete } => {
+                        s.sheet = .StopConfirm { save_incomplete: !save_incomplete }
+                    },
+                    _ => {},
+                }
+            },
             .ConfirmStop => {
+                let save_incomplete = match s.sheet {
+                    .StopConfirm { save_incomplete } => save_incomplete,
+                    _ => true,
+                }
                 s.sheet = .None
                 match current_screen(s) {
                     .BreathPlayer => {
                         if !(s.breath_player.session.state is .Done) && !s.breath_player.stopped {
                             s.breath_player.now_ms = now
+                            s.discard_stop_log = !save_incomplete
                             let events = s.breath_player.session.stop_at(now)
                             s.breath_player.stopped = true
                             app_breath_plan(mut s, events, .Stopped, now, mut phone)
@@ -1546,6 +1610,7 @@ impl venule.App<Msg> for State {
                     .StrengthPlayer => {
                         if !(s.strength_player.session.state is .Done) && !s.strength_player.stopped {
                             s.strength_player.now_ms = now
+                            s.discard_stop_log = !save_incomplete
                             let events = s.strength_player.session.stop_at(now)
                             s.strength_player.stopped = true
                             app_strength_plan(mut s, events, .Stopped, now, mut phone)

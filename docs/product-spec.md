@@ -13,8 +13,9 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
 3. Keep it quiet: synthesized cues/ambient bed with per-category switches and volume.
 4. Pick up where you left off: Home offers a saved session snapshot after relaunch.
-5. Review what was done: every finished or stopped session is appended to a local history log,
-   shown under its own Breathing or Strength tab.
+5. Review what was done: every completed session is appended to a local history log, and stopping
+   an active session asks (default on) whether to save it as an incomplete log instead of
+   discarding it; logs are shown under their own Breathing or Strength tab.
 
 ## Breathing
 
@@ -47,9 +48,13 @@ phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `Breath
 inhale/exhale, pause for holds; defaults `GentleTide` / `HollowWood`): 10 realistic layered
 filtered-noise/formant/grain nature textures plus `OrganicWave` ("Continuous tone"), the original
 pitched wash kept as an extra option. Each phase also has a semitone offset (-12..+12; defaults
-inhale 0, exhale -2, hold full 0, hold empty -4). Settings previews a
+inhale 0, exhale -2, hold full 0, hold empty -4), labelled **Tone** above each control with a short
+hint that the number is in semitones (negative lowers, positive raises). Every texture layer,
+resonant band and event grain shifts with the offset, and layer energy is compensated so a lower
+tone perceptibly darkens the whole mix rather than only thinning its lows. Settings previews a
 phase or style for 2 s; tapping the same preview button again stops it and the icon switches
-between play and stop while a preview is active. Preview state is cleared when playback finishes
+between play and stop (an X mark, since the Android host symbol set has no `stop.fill`) while a
+preview is active. Preview state is cleared when playback finishes
 or fails, on style pick, picker open, offset edit, tab change, leaving Settings, sheet close or
 Back. The picker marks the selected style explicitly (visible and accessible). Ambient bed plays only on the breathing player when enabled and volume > 0.
 
@@ -74,7 +79,13 @@ Pause/Resume, Skip and Stop rows, so all bottom controls stay in the same positi
 without scrolling at normal text size. At larger text sizes the card scrolls inside the space
 above the pinned controls while the template order and positions remain shared by both players.
 Controls: Skip (work/rest), Complete set on manual sets, +15 s and Skip rest during rest,
-Pause/Resume, Stop with confirmation, summary (elapsed, sets, reps, skipped, finish).
+Pause/Resume, Stop with confirmation, summary (elapsed, sets, reps, skipped, finish). Both
+Breathing and Strength summaries are top-anchored rather than vertically centered: a Summary card
+shows completion status, total time as the primary figure, then aligned label/value rows (rounds
+for breathing; sets, reps and skipped when non-zero for strength), with Finish/Concluir below the
+stats; the summary scrolls on compact screens or large text. Stopping an active session opens a
+confirmation sheet with a **Save as incomplete session** switch, on by default (time and rounds/sets
+completed are kept in History); turning it off discards the session and writes no history entry.
 
 ## Supersets
 
@@ -98,15 +109,17 @@ the superset name and aggregated rounds/sets/reps.
 Home has Breathing and Strength tabs; each tab groups only its own program cards (Start, Edit,
 More: Edit/Duplicate/Delete with confirmation), new-program action, **New superset** action and
 superset cards when saved programs exist, matching "Resume session?" card, and separate Programs,
-History and Rhythm tabs inside each kind. History lists every recovered session newest first with
-name snapshot, completion state (Complete/Stopped), local date/time, compact duration, and totals:
+History and Rhythm tabs inside each kind. History lists every saved session newest first with
+name snapshot, completion state (Complete/Incomplete), local date/time, compact duration, and totals:
 rounds done of total for breathing, or exercises/sets/reps/skipped for strength. Each log has
 remove with confirmation; **Clear history** removes only the current kind after confirmation.
 
 Rhythm keeps an independent weekly routine per kind (`core.RhythmSettings`, one `KindRhythm` per
 kind): enabled weekdays with ordered local times, or an empty schedule (off). `core.analyze`
-scores only **Complete** history entries on local dates from the routine start (`started_at_ms`,
-today when unset): complete expected days build the streak, an isolated incomplete expected day is
+scores history entries on local dates from the routine start (`started_at_ms`, today when unset):
+by default saved **Incomplete** entries count as partial sessions and toward the streak; turning
+off **Incomplete sessions count for streak** in General excludes them. Complete expected days build
+the streak, an isolated incomplete expected day is
 a tolerated "drift" (shown in the two-week summary and calendar), and two consecutive incomplete
 expected days open a gentle "new beginning" (streak resets; no failure language). Manual save
 compares per-weekday expectations (`WeeklyRhythm.same_expectations`): changing expected days or
@@ -124,12 +137,17 @@ via native time picker, duplicate-time guard, live sessions/week count, unsaved-
 shared by both kinds). Settings Breathing/Strength tabs each show a routine summary and edit link.
 
 Settings are split into
-three cards (numeric fields use a full-width label above a right-aligned −/value/+ control cluster so labels wrap only between words): General (Language English/Português (Brasil), volume 0–100 numeric field (buttons step by 10), completion
+three tabs (numeric fields use a full-width label above a right-aligned −/value/+ control cluster so labels wrap only between words): General (Language English/Português (Brasil), volume 0–100 numeric field (buttons step by 10), completion
 sound, reduced motion with a one-line explanation, prepare lead-in in 1 s steps, keep screen on,
-resume prompt), Breathing (breathing phase sound, phase-change bell, ambient bed, plus a hint that per-phase time
-variation lives in each breathing program editor), and Strength (phase-change bell, warn 3 s before
-exercise/rest/set transitions with visual banner and countdown tone, set end, rest end, metronome
-during exercise, metronome during rest). Segmented choices (language, duration mode, set type)
+resume prompt, **Incomplete sessions count for streak** default on), Breathing (breathing phase
+sound, phase-change bell, ambient bed, motion/pause texture pickers, tone controls and reset;
+plus a hint that per-phase time variation lives in each breathing program editor), and Strength
+(phase-change bell, warn 3 s before exercise/rest/set transitions with visual banner and countdown
+tone, set end, rest end, metronome during exercise, metronome during rest). Each tab ends with
+**Reset to defaults**, confirmed through the shared confirmation sheet; it restores only that
+tab's settings (including the General language and the default incomplete-streak switch, or the
+Breathing/Strength sound and tone settings) and leaves programs, routines and history untouched.
+Segmented choices (language, duration mode, set type)
 highlight the active option with a filled accent background. Changes apply immediately.
 
 The app overrides Venule's default look with a WCAG AA-tested palette (`app_look`): light and dark

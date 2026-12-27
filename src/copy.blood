@@ -51,6 +51,8 @@ pub struct Copy {
     pub next_phase: str
     pub stop_confirm: str
     pub stop_confirm_body: str
+    pub save_incomplete: str
+    pub save_incomplete_hint: str
     pub resume_session: str
     pub summary: str
     pub history: str
@@ -183,8 +185,14 @@ pub struct Copy {
     pub remove_log_title: str
     pub sound_motion: str
     pub sound_pause: str
-    pub semitones_label: str
+    pub tone_label: str
     pub semitones_hint: str
+    pub reset_defaults: str
+    pub reset_settings_title: str
+    pub reset_settings_body: str
+    pub reset_action: str
+    pub partial_counts_streak: str
+    pub partial_counts_streak_hint: str
     pub preview_sound: str
     pub preview_stop: str
     pub pick_sound: str
@@ -313,10 +321,12 @@ pub fn copy(lang: core.Lang) -> Copy {
             extend_rest: "+15 s"
             skip_rest: "Skip rest"
             complete: "Complete"
-            stopped: "Stopped"
+            stopped: "Incomplete"
             next_phase: "Next up"
             stop_confirm: "End session?"
-            stop_confirm_body: "Your progress in this session will be lost."
+            stop_confirm_body: "Save this incomplete session to History?"
+            save_incomplete: "Save as incomplete session"
+            save_incomplete_hint: "Keeps the time and rounds completed so far in History."
             resume_session: "Resume session?"
             summary: "Summary"
             history: "History"
@@ -511,12 +521,18 @@ pub fn copy(lang: core.Lang) -> Copy {
             weekday_sun: "Sun"
             sound_motion: "Movement (inhale / exhale)"
             sound_pause: "Pause (hold / hold empty)"
-            semitones_label: "semitones"
-            semitones_hint: "Each phase keeps its own offset: 0 is the original pitch, negative lower, positive higher."
+            tone_label: "Tone"
+            semitones_hint: "Tone is set in semitones: 0 keeps the selected sound, negative lowers it, positive raises it."
+            reset_defaults: "Reset to defaults"
+            reset_settings_title: "Reset settings?"
+            reset_settings_body: "Restore this tab's settings to defaults? Programs, routines and history are kept."
+            reset_action: "Reset"
+            partial_counts_streak: "Incomplete sessions count for streak"
+            partial_counts_streak_hint: "Saved incomplete sessions count as partial sessions completed and toward the routine streak."
             preview_sound: "Preview"
             preview_stop: "Stop preview"
             pick_sound: "Choose sound"
-            sound_picker_hint: "Calm, organic textures. Tap a name to choose it; ▶ previews it and stops it."
+            sound_picker_hint: "Calm, organic textures. Tap a name to choose it; the button previews it and stops it."
             sound_gentle_tide: "Gentle tide"
             sound_continuous_tone: "Continuous tone"
             sound_pine_breeze: "Pine breeze"
@@ -574,10 +590,12 @@ pub fn copy(lang: core.Lang) -> Copy {
             extend_rest: "+15 s"
             skip_rest: "Pular descanso"
             complete: "Concluído"
-            stopped: "Encerrado"
+            stopped: "Incompleta"
             next_phase: "Em seguida"
             stop_confirm: "Encerrar sessão?"
-            stop_confirm_body: "O progresso desta sessão será perdido."
+            stop_confirm_body: "Salvar esta sessão incompleta no Histórico?"
+            save_incomplete: "Salvar como sessão incompleta"
+            save_incomplete_hint: "Guarda no Histórico o tempo e as voltas feitas até aqui."
             resume_session: "Retomar treino?"
             summary: "Resumo"
             history: "Histórico"
@@ -772,12 +790,18 @@ pub fn copy(lang: core.Lang) -> Copy {
             weekday_sun: "Dom"
             sound_motion: "Movimento (inspirar / expirar)"
             sound_pause: "Pausa (segurar / segurar vazio)"
-            semitones_label: "semitons"
-            semitones_hint: "Cada fase guarda seu próprio deslocamento: 0 é o som original, negativo mais grave, positivo mais agudo."
+            tone_label: "Tom"
+            semitones_hint: "O tom é ajustado em semitons: 0 mantém o som escolhido, negativo deixa mais grave, positivo mais agudo."
+            reset_defaults: "Restaurar padrões"
+            reset_settings_title: "Restaurar ajustes?"
+            reset_settings_body: "Restaurar os ajustes desta aba para os padrões? Programas, rotinas e histórico são mantidos."
+            reset_action: "Restaurar"
+            partial_counts_streak: "Sessões incompletas contam na sequência"
+            partial_counts_streak_hint: "Sessões incompletas salvas contam como sessões parciais feitas e valem para a sequência da rotina."
             preview_sound: "Ouvir"
             preview_stop: "Parar prévia"
             pick_sound: "Escolher som"
-            sound_picker_hint: "Texturas calmas e orgânicas. Toque no nome para escolher; ▶ ouve um trecho e para."
+            sound_picker_hint: "Texturas calmas e orgânicas. Toque no nome para escolher; o botão ouve um trecho e para."
             sound_gentle_tide: "Maré mansa"
             sound_continuous_tone: "Tom contínuo"
             sound_pine_breeze: "Brisa de pinheiro"
