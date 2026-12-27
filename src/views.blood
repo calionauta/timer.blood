@@ -152,6 +152,11 @@ priv fn player_body_open(mut v: venule.View<Msg>) -> ui.Group {
 }
 
 priv fn player_hero_open(mut v: venule.View<Msg>) -> ui.Group {
+    if venule.text_scale(v.ui) > 1.0 {
+        return v.ui.open_scroll("player_hero", ui.Box {
+            w: .Fill, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(0.0, 0.0),
+        })
+    }
     v.ui.open_col("player_hero", ui.Box { w: .Fill, h: .Fill, gap: 0.0, align: .Center, justify: .Center })
 }
 
@@ -213,40 +218,65 @@ priv fn player_controls(mut v: venule.View<Msg>, paused: bool, rest: bool, c: Co
 }
 
 /// Shared active-session card: identical slots, ring geometry and vertical rhythm in both players.
+priv fn player_head(
+    mut v: venule.View<Msg>, title: str, subtitle: str, look: venule.Look, scale: f32,
+) {
+    let head = v.ui.open_col("player_head", ui.Box {
+        w: .Fill, h: .Hug, min_h: 44.0 * scale, gap: 0.0, align: .Center, justify: .Center,
+    })
+    center_text(mut v, "player_title", title, 20.0, look.ink)
+    center_text(mut v, "player_subtitle", subtitle, look.small, look.muted)
+    v.ui.end(move head)
+}
+
+priv fn player_ring_stage(
+    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+) {
+    let stage = player_ring_open(mut v, progress, total_progress, orb)
+    player_ring_close(mut v, move stage)
+}
+
+priv fn player_info(
+    mut v: venule.View<Msg>, main_text: str, phase_text: str, next_text: str, warn: bool,
+    look: venule.Look, scale: f32,
+) {
+    let info = v.ui.open_col("player_info", ui.Box {
+        w: .Fill, h: .Hug, min_h: 132.0 * scale, gap: 0.0, align: .Center, justify: .Center,
+    })
+    big_text(mut v, "timer", main_text, 56.0, look.ink)
+    center_text(mut v, "phase", phase_text, 22.0, look.ink)
+    let slot = v.ui.open_col("player_next", ui.Box {
+        w: .Fill, h: .Hug, min_h: 34.0 * scale, gap: 0.0, align: .Center, justify: .Center,
+    })
+    if warn {
+        let st = v.ui.style(ui.Style {
+            font: ui.Font.sized(look.small, ui.FACE_SEMIBOLD), text_align: .Some(.Center)
+            pad: ui.Insets.xy(10.0, 4.0), radius: 10.0, bg: .Some(look.accent), color: .Some(look.on_accent)
+        })
+        v.ui.text_box("warn", next_text, .Fill, .Hug, st)
+    } else {
+        center_text(mut v, "next", next_text, look.small, look.muted)
+    }
+    v.ui.end(move slot)
+    v.ui.end(move info)
+}
+
 priv fn player_card(
     mut v: venule.View<Msg>, title: str, subtitle: str,
     progress: f32, total_progress: f32, orb: Option<OrbFrame>,
     main_text: str, phase_text: str, next_text: str, warn: bool,
 ) {
     let look = v.look
+    let scale = std.f32.max(1.0, venule.text_scale(v.ui))
     v.card { v =>
-        let head = v.ui.open_col("player_head", ui.Box {
-            w: .Fill, h: .Fixed { pt: 44.0 }, gap: 0.0, align: .Center, justify: .Center,
-        })
-        center_text(mut v, "player_title", title, 20.0, look.ink)
-        center_text(mut v, "player_subtitle", subtitle, look.small, look.muted)
-        v.ui.end(move head)
-        let stage = player_ring_open(mut v, progress, total_progress, orb)
-        player_ring_close(mut v, move stage)
-        let info = v.ui.open_col("player_info", ui.Box {
-            w: .Fill, h: .Fixed { pt: 132.0 }, gap: 0.0, align: .Center, justify: .Center,
-        })
-        big_text(mut v, "timer", main_text, 56.0, look.ink)
-        center_text(mut v, "phase", phase_text, 22.0, look.ink)
-        let slot = v.ui.open_col("player_next", ui.Box {
-            w: .Fill, h: .Fixed { pt: 34.0 }, gap: 0.0, align: .Center, justify: .Center,
-        })
-        if warn {
-            let st = v.ui.style(ui.Style {
-                font: ui.Font.sized(look.small, ui.FACE_SEMIBOLD), text_align: .Some(.Center)
-                pad: ui.Insets.xy(10.0, 4.0), radius: 10.0, bg: .Some(look.accent), color: .Some(look.on_accent)
-            })
-            v.ui.text_box("warn", next_text, .Fill, .Hug, st)
+        player_head(mut v, title, subtitle, look, scale)
+        if scale > 1.0 {
+            player_info(mut v, main_text, phase_text, next_text, warn, look, scale)
+            player_ring_stage(mut v, progress, total_progress, orb)
         } else {
-            center_text(mut v, "next", next_text, look.small, look.muted)
+            player_ring_stage(mut v, progress, total_progress, orb)
+            player_info(mut v, main_text, phase_text, next_text, warn, look, scale)
         }
-        v.ui.end(move slot)
-        v.ui.end(move info)
     }
 }
 

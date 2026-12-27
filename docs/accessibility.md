@@ -18,9 +18,10 @@ a device pass.
   knobs. Grayscale no longer depends on red versus dark grey alone.
 - **Fields and rings:** settings/editor numeric labels take the full row width above a fixed
   44/96/44 control cluster, avoiding mid-word breaks and large-text squeeze; every Venule text field is wrapped in a 1 pt `ink` 55% outline
-  (>= 3:1 against page/card surfaces in both themes); both players share the same 240 pt progress ring stack, whose rings use a solid track
-  (black in light, ink in dark) and accent filled arc, so progress remains visible in grayscale
-  without relying on alpha-blended tones. Contrast pairs are asserted in `src/app_tests.blood`.
+  (>= 3:1 against page/card surfaces in both themes); both players share the same responsive progress ring stack (up to 240 pt, shrinking on short
+  screens and placed in the same slot), whose rings use a solid track (black in light, ink in
+  dark) and accent filled arc, so progress remains visible in grayscale without relying on
+  alpha-blended tones. Contrast pairs are asserted in `src/app_tests.blood`.
 - **State beyond colour:** selected segmented tabs use a filled accent background, semibold text
   and `SELECTABLE | SELECTED` semantics; checks use checked/unchecked icons; errors and status
   have text; session phase/time/rounds remain visible as text alongside the rings.
@@ -30,7 +31,8 @@ a device pass.
 - **Labels and targets:** buttons/icons/switches/fields carry labels; icon controls and switches
   are 44 pt, fields 48 pt; canvas orb/rings are marked decorative and duplicated by text.
 - **Timing:** users start all timers explicitly; pause/resume and skip exist; rest supports +15 s;
-  warnings and completion cues are also shown as text/visual banners.
+  warnings and completion cues are also shown as text/visual banners; sound previews toggle
+  between play and stop and clear when leaving the screen or backgrounding the app.
 
 ## Criterion checklist (AA/Level A unless noted)
 
@@ -45,8 +47,8 @@ a device pass.
 | 1.3.5 Identify input purpose | N/A | No identity/personal-data inputs. |
 | 1.4.1 Use of colour | Implemented | Fill + weight + icon shapes + text labels; monochrome palette still differs by luminance/shape. |
 | 1.4.3 Contrast (minimum) | Implemented + tested | Light/dark ink, muted, accent, on-accent, danger and quiet-button pairs pass 4.5:1; disabled controls are exempt but remain labelled. |
-| 1.4.4 Resize text | Partially verified | Headless test renders compact 360x640 and text scale 2.0; real Android font-scale pass still needed. |
-| 1.4.10 Reflow | Partially verified | Settings/editors scroll vertically; compact test passes; device pass at large text needed. |
+| 1.4.4 Resize text | Partially verified | Headless tests render compact 360x640 and text scale 2.0, including both players with controls on-screen; player cards scroll at large text while controls stay pinned; real Android font-scale pass still needed. |
+| 1.4.10 Reflow | Partially verified | Settings/editors and large-text player cards scroll vertically; compact tests pass; device pass at large text needed. |
 | 1.4.11 Non-text contrast | Implemented + tested | Accent/danger fills and text, quiet buttons, icons, custom switch tracks/knobs/borders, field outlines and ring tracks/arcs pass 3:1; native Venule focus ring not device-verified. |
 | 1.4.12 Text spacing | N/A/device | Native Android text (no web stylesheet); large-text test covers layout only. |
 | 1.4.13 Content on hover/focus | N/A | No hover/focus-only content. |
@@ -54,7 +56,7 @@ a device pass.
 | 2.1.2 No keyboard trap | Device check | Sheets and screens close with Back/Cancel; no modal traps in code; verify on device. |
 | 2.1.4 Character shortcuts | N/A | No single-key shortcuts. |
 | 2.2.1 Timing adjustable | Essential/implemented | User-started timers; pause/resume, skip, +15 s rest, stop; timer durations are the app's purpose. |
-| 2.2.2 Pause, stop, hide | Implemented | Motion starts only with a user-started session, pause/stop available, reduce motion supported. |
+| 2.2.2 Pause, stop, hide | Implemented | Motion starts only with a user-started session, pause/stop available, reduce motion supported; sound previews toggle play/stop and stop on exit/background. |
 | 2.3.1 Three flashes | Implemented | No flashing content; calm tonal cues. |
 | 2.4.3 Focus order | Device check | Logical screen stack/order; verify keyboard/TalkBack traversal. |
 | 2.4.6 Headings and labels | Implemented | Titles/headings and control labels are described; tests cover labels. |

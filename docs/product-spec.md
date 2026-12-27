@@ -67,10 +67,11 @@ show a highlighted "In 3 s: next" banner in the shared next-line slot and emit 3
 tones. The empty ring stack shares the same card template, position and responsive size as
 breathing: the inner ring tracks the current phase/set (timed progress, paced reps or manual reps)
 and the larger outer ring tracks total session time. The timer/reps value, phase label (Get ready,
-Time, Reps or Rest) and next transition sit in the same fixed-height info block below the ring as
-breathing. Manual sets show the "Complete set" button in the reserved controls area above the
-shared Pause/Resume, Skip and Stop rows, so all bottom controls stay in the same position across
-states without scrolling.
+Time, Reps or Rest) and next transition sit in the same info block below the ring as breathing.
+Manual sets show the "Complete set" button in the reserved controls area above the shared
+Pause/Resume, Skip and Stop rows, so all bottom controls stay in the same position across states
+without scrolling at normal text size. At larger text sizes the card scrolls inside the space
+above the pinned controls while the template order and positions remain shared by both players.
 Controls: Skip (work/rest), Complete set on manual sets, +15 s and Skip rest during rest,
 Pause/Resume, Stop with confirmation, summary (elapsed, sets, reps, skipped, finish).
 

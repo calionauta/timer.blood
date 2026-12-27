@@ -986,12 +986,14 @@ priv fn set_settings(mut s: State, mut phone: venule.Cmds<Msg>, move msg: Settin
             .MetronomeRest => { s.settings.sounds.metronome_rest = !s.settings.sounds.metronome_rest },
         },
         .Volume { delta } => {
+            stop_preview(mut s, mut phone)
             let v = s.settings.volume.to_i64() + delta
             if v < 0 { s.settings.volume = 0u64 }
             else if v > 100 { s.settings.volume = 100u64 }
             else { s.settings.volume = v.to_u64() }
         },
         .VolumeEdit { edit } => {
+            stop_preview(mut s, mut phone)
             let key = "settings.volume"
             let canonical = number_u64_text(s.settings.volume)
             let clean = number_edit_text(s.settings_draft, key, canonical, edit, false)

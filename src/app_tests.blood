@@ -319,6 +319,29 @@ test "strength player fits compact viewport with bottom controls visible" {
     match phone.find("Stop") { .Some(r) => { assert(r.y + r.h <= 640.0); assert(r.h >= 44.0) }, .None => assert(false) }
 }
 
+test "players keep bottom controls visible at compact size and large text" {
+    let breath = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
+        venule.Simple.open<app.State, app.Msg>("", move app.State {}), 360.0, 640.0)
+    breath.set_text_size(2.0)
+    assert breath.tap("New breathing")
+    assert breath.tap("Save")
+    assert breath.tap("Start")
+    assert breath.shows("Get ready")
+    match breath.find("Stop") { .Some(r) => { assert(r.y >= 0.0); assert(r.y + r.h <= 640.0); assert(r.h >= 44.0) }, .None => assert(false) }
+    match breath.find("Pause") { .Some(r) => { assert(r.y >= 0.0); assert(r.y + r.h <= 640.0); assert(r.h >= 44.0) }, .None => assert(false) }
+
+    let strength = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
+        venule.Simple.open<app.State, app.Msg>("", move app.State {}), 360.0, 640.0)
+    strength.set_text_size(2.0)
+    assert strength.tap("Strength")
+    assert strength.tap("New strength")
+    assert strength.tap("Save")
+    assert strength.tap("Start")
+    assert strength.shows("Get ready")
+    match strength.find("Stop") { .Some(r) => { assert(r.y >= 0.0); assert(r.y + r.h <= 640.0); assert(r.h >= 44.0) }, .None => assert(false) }
+    match strength.find("Pause") { .Some(r) => { assert(r.y >= 0.0); assert(r.y + r.h <= 640.0); assert(r.h >= 44.0) }, .None => assert(false) }
+}
+
 test "breathing player fits compact viewport with shared controls visible" {
     let phone = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
         venule.Simple.open<app.State, app.Msg>("", app.State {}), 360.0, 640.0)
@@ -1116,6 +1139,12 @@ test "settings breathing: pick style, preview and edit signed semitone offsets" 
     let finished_req = phone.requests[phone.requests.len() - 1u64]
     assert phone.reply(finished_req.id, true, ["finished", "2000"], [])
     assert phone.app.state.preview_req == 0u32
+    assert phone.shows("Preview Inhale")
+    assert phone.tap("Preview Inhale")
+    assert phone.shows("Stop preview Inhale")
+    assert phone.tap("General")
+    assert phone.app.state.preview_req == 0u32
+    assert phone.tap("Breathing")
     assert phone.shows("Preview Inhale")
     assert phone.tap("Gentle tide")
     assert phone.shows("● Gentle tide · Selected")
