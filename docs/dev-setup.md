@@ -63,9 +63,9 @@ snapshots older than 24 h.
    elapsed and ring progress should continue from the saved point. Repeat on strength with a
    skipped set and an extended rest (`+15 s`); resume should keep the extra rest and skipped count.
 4e. Settings → Breathing: tap each collapsed phase (Inhale, Hold, Exhale, Hold empty) to expand
-   its own sound and tone (only one open at a time), scroll the grouped 21-option picker to the
-   last ambient sound, preview several styles (check the stop icon is visible while playing and
-   previews cancel on pick/sheet close/tab change), select independent sounds for different
+   its own sound and tone (only one open at a time), scroll the grouped 21-option full-screen picker to
+   the last ambient sound, preview several styles (check the stop icon is visible while playing and
+   previews cancel on pick/Back/tab change), select independent sounds for different
    phases, adjust tone by ±1 semitone and confirm the pitch center change is audible even on
    nature/ambient textures, then verify phase sound uses the chosen style/offset in a breathing
    session. Check Rhythm appears before Sound and Reset to defaults confirms per tab.

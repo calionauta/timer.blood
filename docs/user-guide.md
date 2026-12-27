@@ -169,8 +169,8 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   **Som das fases da respiração** (som contínuo por fase), **Sinal de troca de fase** (sino ao
   entrar em cada fase) e quatro linhas expansíveis, uma para cada fase (**Inspirar**, **Segurar**,
   **Expirar**, **Segurar vazio**), resumindo o som e o tom escolhidos; toque em qualquer ponto da
-  linha — inclusive no resumo — para abrir os detalhes (só uma fica aberta por vez). Cada fase escolhe seu próprio som numa lista agrupada e
-  rolável com 21 opções: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de
+  linha — inclusive no resumo — para abrir os detalhes (só uma fica aberta por vez). Cada fase escolhe seu próprio som numa tela cheia de lista agrupada e
+  rolável com 21 opções, com o botão voltar no topo: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de
   pinheiro, Chuva fina, Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco,
   Névoa, Vento nas gramas), **Tom contínuo**, o som contínuo original mantido como opção extra, e
   10 sons ambientes contínuos que sugerem movimento (Maré que rola, Cachoeira, Trem noturno,

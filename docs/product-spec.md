@@ -46,8 +46,8 @@ hold empty) loops continuously and is cancelled on pause, phase change, stop, fi
 phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `BreathSoundChoice`
 (persisted in app State) give each of the four phases its own sound style and semitone offset
 (defaults: inhale `GentleTide` 0, hold full `HollowWood` 0, exhale `GentleTide` -2, hold empty
-`HollowWood` -4). The sound list has 21 calm options, grouped and scrollable inside the picker
-sheet: 10 realistic layered filtered-noise/formant/grain nature textures, `OrganicWave`
+`HollowWood` -4). The sound list has 21 calm options, grouped and scrollable on the full-screen
+picker page (native Back header): 10 realistic layered filtered-noise/formant/grain nature textures, `OrganicWave`
 ("Continuous tone"), and 10 diverse continuous ambient-style sounds that suggest movement (Ocean
 swell, Waterfall, Night train, Drifting boat, Window fan, Open road, Distant storm, Flight cabin,
 Meadow wind, Mill wheel). There is no separate ambient toggle: ambient sounds are chosen from the
@@ -60,7 +60,7 @@ energy is compensated so a lower tone darkens the mix. Settings previews a phase
 2 s; tapping the same preview button again stops it and the icon switches between play and stop
 (an X mark, since the Android host symbol set has no `stop.fill`) while a preview is active.
 Preview state is cleared when playback finishes or fails, on style pick, picker open, offset edit,
-tab change, leaving Settings, sheet close or Back. The picker marks the selected style explicitly
+tab change, leaving Settings, picker Back or app Back. The picker marks the selected style explicitly
 (visible and accessible).
 
 ## Strength

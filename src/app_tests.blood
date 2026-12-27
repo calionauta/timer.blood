@@ -419,13 +419,15 @@ test "ambient styles live in the sound list instead of an ambient toggle" {
     assert !phone.shows("Ambient sound")
     assert phone.tap(phase_row_label("Inhale", "Gentle tide", 0))
     assert phone.tap("Gentle tide")
+    assert phone.shows("Inhale · Sound")
+    assert !phone.shows("Cancel")
     let tries = 0u64
     while !phone.shows("○ Mill wheel") && tries < 8u64 {
         assert swipe_sound_list(mut phone, -300.0)
         tries += 1u64
     }
     assert phone.shows("○ Mill wheel")
-    assert phone.tap("Cancel")
+    assert phone.tap("Back")
     assert phone.tap("Back")
     assert phone.tap("New breathing")
     assert phone.tap("Save")
@@ -1250,8 +1252,10 @@ test "settings breathing: phase details, sound picker scroll, preview and signed
     assert phone.app.state.breath_tones.hold_full is sound.BreathSoundStyle.HollowWood
     assert phone.app.state.breath_tones.hold_empty is sound.BreathSoundStyle.HollowWood
     assert phone.tap("Fine rain")
+    assert phone.shows("Inhale · Sound")
     assert phone.shows("● Fine rain · Selected")
-    assert phone.tap("Cancel")
+    assert phone.tap("Back")
+    assert phone.shows("Inhale · Tone")
     assert phone.tap("Increase Inhale")
     assert phone.app.state.breath_tones.inhale_semitones == 1i64
     assert phone.tap(phase_row_label("Inhale", "Fine rain", 1))

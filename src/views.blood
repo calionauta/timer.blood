@@ -490,6 +490,7 @@ priv fn screen_title(sc: Screen, c: Copy) -> str {
         .RhythmEditor => c.edit_routine.clone()
         .BreathPlayer => c.breathing.clone()
         .StrengthPlayer => c.strength.clone()
+        .SoundPicker { tone } => "${breath_tone_label(tone, c)} · ${c.sound.clone()}",
     }
 }
 
@@ -556,6 +557,7 @@ priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
             .RhythmEditor => draw_rhythm_editor(s, mut v, c),
             .BreathPlayer => draw_breath_player(s, mut v, c),
             .StrengthPlayer => draw_strength_player(s, mut v, c),
+            .SoundPicker { tone } => draw_breath_sound_picker(s, tone, mut v, c),
         }
     }
 }
@@ -1779,6 +1781,22 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     v.ui.end(move body)
 }
 
+priv fn draw_breath_sound_picker(s: State, tone: sound.BreathPhaseTone, mut v: venule.View<Msg>, c: Copy) {
+    let current = s.breath_tones.style_for(tone)
+    let preview_semitones = s.breath_tones.semitones_for(tone)
+    v.page { v =>
+        v.note(c.sound_picker_hint)
+        v.note(c.sound_group_textures)
+        for style in sound.texture_styles() {
+            sound_picker_row(s, tone, style, current, preview_semitones, mut v, c)
+        }
+        v.note(c.sound_group_ambient)
+        for style in sound.ambient_styles() {
+            sound_picker_row(s, tone, style, current, preview_semitones, mut v, c)
+        }
+    }
+}
+
 priv fn sound_picker_row(
     s: State, tone: sound.BreathPhaseTone, style: sound.BreathSoundStyle,
     current: sound.BreathSoundStyle, preview_semitones: i64, mut v: venule.View<Msg>, c: Copy,
@@ -1828,7 +1846,6 @@ priv fn sheet_title(s: State, c: Copy) -> str {
         .ProgramPicker { .. } => c.choose_program.clone(),
         .HistoryDeleteConfirm { .. } => c.remove_log_title.clone(),
         .HistoryClearConfirm { .. } => c.clear_history_title.clone(),
-        .BreathSoundPicker { tone } => breath_tone_label(tone, c),
         .RhythmDayDetail { .. } => c.rhythm.clone(),
         .ResetSettingsConfirm { .. } => c.reset_settings_title.clone(),
         .None => "",
@@ -1930,25 +1947,6 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
                 let label = match kind { .Breathing => c.breathing.clone(), .Strength => c.strength.clone() }
                 v.note("${n} · ${label}")
                 v.danger_button(c.clear_history, Msg.ClearHistory { kind })
-                v.quiet_button(c.cancel, Msg.CloseSheet)
-            },
-            .BreathSoundPicker { tone } => {
-                let current = s.breath_tones.style_for(tone)
-                let preview_semitones = s.breath_tones.semitones_for(tone)
-                v.text(c.sound_picker_hint)
-                let list_h = std.f32.max(160.0, std.f32.min(420.0, v.ui.vp().h * 0.42))
-                let scroll = v.ui.open_scroll("breath_sound_scroll", ui.Box {
-                    w: .Fill, h: .Fixed { pt: list_h }, gap: 4.0, align: .Start,
-                })
-                v.note(c.sound_group_textures)
-                for style in sound.texture_styles() {
-                    sound_picker_row(s, tone, style, current, preview_semitones, mut v, c)
-                }
-                v.note(c.sound_group_ambient)
-                for style in sound.ambient_styles() {
-                    sound_picker_row(s, tone, style, current, preview_semitones, mut v, c)
-                }
-                v.ui.end(move scroll)
                 v.quiet_button(c.cancel, Msg.CloseSheet)
             },
             .RhythmDayDetail { kind, day_key } => {

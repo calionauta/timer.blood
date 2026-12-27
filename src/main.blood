@@ -30,6 +30,7 @@ pub enum Screen {
     RhythmEditor
     BreathPlayer
     StrengthPlayer
+    SoundPicker { tone: sound.BreathPhaseTone }
 }
 
 @derive(Copy, Eq, std.Json)
@@ -71,7 +72,6 @@ pub enum Sheet {
     ProgramPicker { entry_index: u64 }
     HistoryDeleteConfirm { kind: core.SessionKind, id: u64 }
     HistoryClearConfirm { kind: core.SessionKind }
-    BreathSoundPicker { tone: sound.BreathPhaseTone }
     RhythmDayDetail { kind: core.SessionKind, day_key: i64 }
     ResetSettingsConfirm { tab: SettingsTab }
 }
@@ -217,6 +217,7 @@ pub fn current_screen(s: State) -> Screen {
         .RhythmEditor => .RhythmEditor,
         .BreathPlayer => .BreathPlayer,
         .StrengthPlayer => .StrengthPlayer,
+        .SoundPicker { tone } => .SoundPicker { tone },
     }
 }
 
@@ -1034,13 +1035,18 @@ priv fn set_settings(mut s: State, mut phone: venule.Cmds<Msg>, move msg: Settin
         },
         .OpenBreathSoundPicker { tone } => {
             stop_preview(mut s, mut phone)
-            s.sheet = .BreathSoundPicker { tone }
+            s.sheet = .None
+            s.stack.push(.SoundPicker { tone })
         },
         .SelectBreathSound { tone, style } => {
             stop_preview(mut s, mut phone)
             s.breath_tones = s.breath_tones.set_tone_style(tone, style)
             s.settings_draft = NumberDraft {}
             s.sheet = .None
+            match current_screen(s) {
+                .SoundPicker { .. } => { leave_screen(mut s) },
+                _ => {},
+            }
             changed = true
         },
         .PreviewBreathSound { key, style, semitones } => {
@@ -1363,6 +1369,7 @@ impl venule.App<Msg> for State {
                     match current_screen(s) {
                         .Home => {},
                         .Settings => { leave_screen(mut s) },
+                        .SoundPicker { .. } => { leave_screen(mut s) },
                         .BreathEditor => {
                             if breath_editor_dirty(s.breath_editor) {
                                 s.sheet = .DiscardConfirm
