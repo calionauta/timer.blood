@@ -6,7 +6,8 @@ test headlessly and build the APK; it cannot run the app on screen.
 ## Prerequisites
 
 - Blood 0.0.23 installed under `$HOME/.blood` (Venule's `scripts/venule` fetches pinned Venule
-  0.0.3 with `npx` when there is no local install; `bash scripts/venule doctor` prints what it
+  0.0.3 with `npx` when there is no local install, and defaults `BLOOD_TOOLCHAIN` to `0.0.23`
+  so a newer global default does not break the pin; `bash scripts/venule doctor` prints what it
   found).
 - `bandage` on `PATH` (from `anveld-dev/bandage` releases; used by `verify-all.sh` and CI).
 - JDK 17, `zip`/`unzip`.
@@ -34,7 +35,7 @@ Core/sound tests live in `src/core/` and `src/sound/`.
 
 `State` in `src/main.blood` is `std.Json`; Venule's `Simple` wrapper autosaves it, including the
 home tab and the `core.History` workout log (`src/core/history.blood`). `App.forget`
-clears live players, ambient requests, sheet and transient flags in the saved copy and sends
+clears live players, preview state, sheet and transient flags in the saved copy and sends
 player screens back to Home. An interrupted session is kept as a `resume` snapshot (`has_resume`)
 and offered on Home after relaunch; it records step, current progress, total elapsed time,
 extended rest and strength counters so resume keeps rings/history accurate. `App.start` drops
@@ -49,7 +50,7 @@ snapshots older than 24 h.
 3. Strength: centered inner/outer rings with time/reps inside, bottom controls visible without
    scrolling, manual tap set, paced reps, rest `+15 s`, item rest, summary; verify touch targets.
    Check that active segmented choices (language, duration mode, set type) are visually clear.
-4. Listen to cues and ambient; check the continuous per-phase breathing bed starts/stops on
+4. Listen to cues and per-phase textures/ambient sounds; check the continuous breathing bed starts/stops on
    phase change, pause/resume, stop/finish and the phase-sound switch; check the strength
    metronome toggles independently for exercise and rest (one click per second, no drift, no
    duplicate after pause/resume). Toggle each sound switch; volume 0 mutes all.
@@ -61,12 +62,14 @@ snapshots older than 24 h.
 4d. Start a breathing session, advance to a later phase, background the app and resume: total
    elapsed and ring progress should continue from the saved point. Repeat on strength with a
    skipped set and an extended rest (`+15 s`); resume should keep the extra rest and skipped count.
-4e. Settings → Breathing: switch motion/pause textures, preview several of the 11 styles
-   (10 realistic nature textures + Continuous tone) and
-   tone offsets (check cancel on pick/sheet close and that the stop icon is visible while
-   playing), type a negative tone, confirm the selected realistic texture gets audibly darker
-   versus 0, verify phase sound uses the chosen style/offset after starting a breathing session,
-   and check Reset to defaults on each settings tab after confirmation.
+4e. Settings → Breathing: tap each collapsed phase (Inhale, Hold, Exhale, Hold empty) to expand
+   its own sound and tone (only one open at a time), scroll the grouped 21-option picker to the
+   last ambient sound, preview several styles (check the stop icon is visible while playing and
+   previews cancel on pick/sheet close/tab change), select independent sounds for different
+   phases, adjust tone by ±1 semitone and confirm the pitch center change is audible even on
+   nature/ambient textures, then verify phase sound uses the chosen style/offset in a breathing
+   session. Check Rhythm appears before Sound and Reset to defaults confirms per tab.
+   Also check the Settings top status shows Auto-saved and briefly flashes Saved after changes.
 4f. Rhythm tab per kind: build a schedule with multiple times/day, check sessions/week, duplicate
    time ignored, save/cancel guard, calendar week/month navigation + Today jump, day detail,
    history remove/clear confirmations, streak/tolerance and lighter trial keep/revert on device.

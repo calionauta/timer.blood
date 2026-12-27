@@ -13,7 +13,7 @@ pub enum CueKind {
 
 /// Continuous breathing-phase timbre. One voice per phase so a phase can
 /// later pick its own style without changing playback callers.
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub enum BreathPhaseTone {
     Inhale
     HoldFull
@@ -36,18 +36,22 @@ pub enum BreathSoundStyle {
     HollowWood
     Mist
     GrassWind
-}
-
-@derive(Copy, Eq, std.Json)
-pub enum BreathSoundGroup {
-    Motion
-    Pause
+    AmbientOceanSwell
+    AmbientWaterfall
+    AmbientNightTrain
+    AmbientBoatDrift
+    AmbientWindowFan
+    AmbientOpenRoad
+    AmbientDistantStorm
+    AmbientAirCabin
+    AmbientMeadowWind
+    AmbientMillWheel
 }
 
 pub const MIN_SEMITONES: i64 = -12i64
 pub const MAX_SEMITONES: i64 = 12i64
 
-/// Two calm organic textures (movement and pause), each phase with its own offset.
+/// One sound style and semitone offset per breathing phase.
 @derive(Copy, Eq, std.Json)
 pub struct BreathSoundChoice {
     pub inhale: BreathSoundStyle = .GentleTide
@@ -73,13 +77,41 @@ pub fn style_key(style: BreathSoundStyle) -> str {
         .HollowWood => "hollow_wood"
         .Mist => "mist"
         .GrassWind => "grass_wind"
+        .AmbientOceanSwell => "ambient_ocean_swell"
+        .AmbientWaterfall => "ambient_waterfall"
+        .AmbientNightTrain => "ambient_night_train"
+        .AmbientBoatDrift => "ambient_boat_drift"
+        .AmbientWindowFan => "ambient_window_fan"
+        .AmbientOpenRoad => "ambient_open_road"
+        .AmbientDistantStorm => "ambient_distant_storm"
+        .AmbientAirCabin => "ambient_air_cabin"
+        .AmbientMeadowWind => "ambient_meadow_wind"
+        .AmbientMillWheel => "ambient_mill_wheel"
     }
 }
 
-pub fn sound_styles() -> [BreathSoundStyle; 11] {
+pub fn texture_styles() -> [BreathSoundStyle; 11] {
     [
         .GentleTide, .PineBreeze, .FineRain, .CalmRiver, .WindLeaves,
         .LowHearth, .ValleyEcho, .HollowWood, .Mist, .GrassWind, .OrganicWave,
+    ]
+}
+
+pub fn ambient_styles() -> [BreathSoundStyle; 10] {
+    [
+        .AmbientOceanSwell, .AmbientWaterfall, .AmbientNightTrain, .AmbientBoatDrift,
+        .AmbientWindowFan, .AmbientOpenRoad, .AmbientDistantStorm, .AmbientAirCabin,
+        .AmbientMeadowWind, .AmbientMillWheel,
+    ]
+}
+
+pub fn sound_styles() -> [BreathSoundStyle; 21] {
+    [
+        .GentleTide, .PineBreeze, .FineRain, .CalmRiver, .WindLeaves,
+        .LowHearth, .ValleyEcho, .HollowWood, .Mist, .GrassWind, .OrganicWave,
+        .AmbientOceanSwell, .AmbientWaterfall, .AmbientNightTrain, .AmbientBoatDrift,
+        .AmbientWindowFan, .AmbientOpenRoad, .AmbientDistantStorm, .AmbientAirCabin,
+        .AmbientMeadowWind, .AmbientMillWheel,
     ]
 }
 
@@ -112,12 +144,13 @@ pub fn BreathSoundChoice.set_tone_semitones(mut c: BreathSoundChoice, tone: Brea
     c
 }
 
-pub fn BreathSoundChoice.style_for_group(c: BreathSoundChoice, group: BreathSoundGroup) -> BreathSoundStyle {
-    match group { .Motion => c.inhale, .Pause => c.hold_full }
-}
-
-pub fn BreathSoundChoice.set_group_style(mut c: BreathSoundChoice, group: BreathSoundGroup, style: BreathSoundStyle) -> BreathSoundChoice {
-    match group { .Motion => { c.inhale = style; c.exhale = style }, .Pause => { c.hold_full = style; c.hold_empty = style } }
+pub fn BreathSoundChoice.set_tone_style(mut c: BreathSoundChoice, tone: BreathPhaseTone, style: BreathSoundStyle) -> BreathSoundChoice {
+    match tone {
+        .Inhale => { c.inhale = style },
+        .HoldFull => { c.hold_full = style },
+        .Exhale => { c.exhale = style },
+        .HoldEmpty => { c.hold_empty = style },
+    }
     c
 }
 
@@ -128,10 +161,10 @@ pub struct Buffer {
 }
 
 pub const SAMPLE_RATE: u32 = 48000u32
-pub const AMBIENT_MS: u64 = 8000
+pub const LOOP_MS: u64 = 8000
 /// Peak ceiling for every rendered buffer (about -10.5 dBFS, below the -6 dBFS ceiling).
 pub const TARGET_PEAK: f32 = 0.30
-/// Continuous phase beds sit slightly below the ambient bed so both can play together.
+/// Continuous phase beds sit slightly below the cue peaks so they stay calm.
 pub const PHASE_PEAK: f32 = 0.24
 /// Shortest attack/release ramp used anywhere (card floor is 8 ms).
 pub const MIN_EDGE_MS: u64 = 12u64
@@ -298,135 +331,6 @@ pub fn render(kind: CueKind) -> Buffer {
     finalize_cue(move buf, TARGET_PEAK)
 }
 
-@derive(Copy)
-priv struct WaveRecipe {
-    cycles: [u64; 16]
-    amps: [f32; 16]
-    swell_mid: f32
-    swell_depth: f32
-    swell_phase: f32
-    peak: f32
-}
-
-/// Seamless additive bed: every partial has an integer number of cycles over the
-/// loop and the slow swell is periodic, so the wrap is continuous by construction.
-priv fn wave_loop(r: WaveRecipe) -> Buffer {
-    let n = ms_to_frames(AMBIENT_MS)
-    let nf = n.to_f32()
-    let buf = Buffer {
-        sample_rate: SAMPLE_RATE
-        samples: Vec.filled(n, 0.0)
-    }
-    let p: u64 = 0
-    while p < 16u64 {
-        let k = r.cycles[p]
-        let amp = r.amps[p]
-        if amp > 0.0 && k > 0u64 {
-            let phase0 = ((p * 37u64 + 11u64) % 97u64).to_f32() / 97.0
-            let q: u64 = 0
-            let i: u64 = 0
-            while i < n {
-                buf.samples[i] += audio.fast_sin01(q.to_f32() / nf + phase0) * amp
-                q += k
-                if q >= n { q -= n }
-                i += 1u64
-            }
-        }
-        p += 1u64
-    }
-    let i: u64 = 0
-    while i < n {
-        let swell = r.swell_mid - r.swell_depth * audio.fast_sin01(i.to_f32() / nf + r.swell_phase)
-        buf.samples[i] *= swell
-        i += 1u64
-    }
-    // Integer-cycle partials sum to zero DC; finish_texture subtracts a constant
-    // residual (periodic over the loop) and normalizes without touching the seam.
-    finish_texture(move buf, r.peak)
-}
-
-const AMBIENT_RECIPE: WaveRecipe = WaveRecipe {
-    cycles: [
-        880, 1319, 1761, 2091, 2639, 3520,
-        1231, 1451, 1687, 1933, 2179, 2417, 2671, 2911, 3169, 3407,
-    ]
-    amps: [
-        0.50, 0.34, 0.28, 0.20, 0.16, 0.10,
-        0.055, 0.050, 0.045, 0.040, 0.036, 0.032, 0.028, 0.024, 0.020, 0.018,
-    ]
-    swell_mid: 0.55
-    swell_depth: 0.45
-    swell_phase: 0.25
-    peak: TARGET_PEAK
-}
-
-// The four phase beds deliberately occupy different registers and brightness:
-// inhale bright/airy, hold full warm/steady, exhale low/deep, hold empty soft/sparse.
-const INHALE_RECIPE: WaveRecipe = WaveRecipe {
-    cycles: [
-        3520, 4186, 4699, 5274, 5873, 6272,
-        3733, 4001, 4317, 4643, 4967, 5279, 5591, 5917, 6151, 6401,
-    ]
-    amps: [
-        0.50, 0.34, 0.27, 0.20, 0.14, 0.10,
-        0.060, 0.054, 0.048, 0.043, 0.038, 0.034, 0.030, 0.026, 0.022, 0.018,
-    ]
-    swell_mid: 0.84
-    swell_depth: 0.16
-    swell_phase: 0.10
-    peak: PHASE_PEAK
-}
-
-const HOLD_FULL_RECIPE: WaveRecipe = WaveRecipe {
-    cycles: [
-        1397, 1760, 2093, 2349, 2637, 3136,
-        1511, 1627, 1763, 1891, 2017, 2179, 2309, 2441, 2579, 2713,
-    ]
-    amps: [
-        0.52, 0.32, 0.24, 0.16, 0.10, 0.05,
-        0.040, 0.036, 0.032, 0.028, 0.025, 0.022, 0.019, 0.017, 0.015, 0.013,
-    ]
-    swell_mid: 0.95
-    swell_depth: 0.05
-    swell_phase: 0.35
-    peak: PHASE_PEAK * 0.92
-}
-
-const EXHALE_RECIPE: WaveRecipe = WaveRecipe {
-    cycles: [
-        699, 880, 1047, 1175, 1397, 1568,
-        733, 787, 851, 913, 967, 1021, 1087, 1139, 1201, 1261,
-    ]
-    amps: [
-        0.54, 0.34, 0.26, 0.16, 0.09, 0.05,
-        0.042, 0.038, 0.034, 0.030, 0.027, 0.024, 0.021, 0.018, 0.016, 0.014,
-    ]
-    swell_mid: 0.76
-    swell_depth: 0.24
-    swell_phase: 0.55
-    peak: PHASE_PEAK
-}
-
-const HOLD_EMPTY_RECIPE: WaveRecipe = WaveRecipe {
-    cycles: [
-        2794, 3136, 3520, 4186, 4699, 5274,
-        2917, 3089, 3301, 3499, 3719, 3931, 4177, 4409, 4637, 4853,
-    ]
-    amps: [
-        0.34, 0.20, 0.14, 0.08, 0.04, 0.025,
-        0.012, 0.011, 0.010, 0.009, 0.008, 0.007, 0.006, 0.005, 0.004, 0.003,
-    ]
-    swell_mid: 0.90
-    swell_depth: 0.10
-    swell_phase: 0.78
-    peak: PHASE_PEAK * 0.30
-}
-
-/// Seamless 8 s ambient breathing bed.
-pub fn ambient_loop() -> Buffer {
-    wave_loop(AMBIENT_RECIPE)
-}
-
 /// Continuous seamless 8 s bed for one breathing phase. The caller loops it for
 /// the whole phase and cancels it on pause, phase change, stop or finish.
 pub fn phase_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
@@ -458,7 +362,7 @@ const CONTINUOUS_SPEC: TextureSpec = TextureSpec {
 priv fn continuous_loop(semitones: i64) -> Buffer {
     let r = CONTINUOUS_SPEC
     let factor = std.f64.pow(2.0, semitones.to_f64() / 12.0)
-    let n = ms_to_frames(AMBIENT_MS)
+    let n = ms_to_frames(LOOP_MS)
     let nf = n.to_f32()
     let buf = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n, 0.0) }
     let p: u64 = 0
@@ -758,6 +662,44 @@ priv fn finish_texture(move buf: Buffer, peak: f32) -> Buffer {
     buf
 }
 
+/// Every pitched/ambient texture keeps a clear, soft tuning layer whose pitch
+/// moves with semitones; broadband noise alone shifts too little to hear at ±1.
+priv fn tuning_cycles(style: BreathSoundStyle) -> u64 {
+    match style {
+        .GentleTide => 1760u64, .PineBreeze => 1976u64, .FineRain => 2349u64, .CalmRiver => 2093u64,
+        .WindLeaves => 1568u64, .LowHearth => 1318u64, .ValleyEcho => 1397u64, .HollowWood => 1397u64,
+        .Mist => 2637u64, .GrassWind => 1760u64,
+        .AmbientOceanSwell => 1568u64, .AmbientWaterfall => 2093u64, .AmbientNightTrain => 1397u64,
+        .AmbientBoatDrift => 1760u64, .AmbientWindowFan => 1976u64, .AmbientOpenRoad => 1568u64,
+        .AmbientDistantStorm => 1568u64, .AmbientAirCabin => 1318u64, .AmbientMeadowWind => 1760u64,
+        .AmbientMillWheel => 2093u64, .OrganicWave => 1760u64,
+    }
+}
+
+priv fn add_tuning_layer(mut buf: Buffer, n: u64, style: BreathSoundStyle, factor: f32) {
+    if style is .OrganicWave { return }
+    let raw = tuning_cycles(style).to_f64() * factor.to_f64()
+    let base = if raw < 1.0 { 1u64 } else { raw.round().to_u64() }
+    let amps: [f32; 3] = [0.075, 0.024, 0.0075]
+    let phases: [f32; 3] = [0.13, 0.41, 0.72]
+    let nf = n.to_f32()
+    let p: u64 = 0
+    while p < 3u64 {
+        let k = base * (p + 1u64)
+        let amp = amps[p]
+        let phase0 = phases[p]
+        let q: u64 = 0
+        let i: u64 = 0
+        while i < buf.samples.len() {
+            buf.samples[i] += audio.fast_sin01(q.to_f32() / nf + phase0) * amp
+            q += k
+            while q >= n { q -= n }
+            i += 1u64
+        }
+        p += 1u64
+    }
+}
+
 /// Realistic calm textures are layered filtered noise, resonant bands and sparse
 /// soft grains. Each layer's filter and any event pitch shifts with semitones.
 priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
@@ -765,7 +707,7 @@ priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
         return continuous_loop(semitones)
     }
     let factor = std.f64.pow(2.0, semitones.to_f64() / 12.0).to_f32()
-    let n = ms_to_frames(AMBIENT_MS)
+    let n = ms_to_frames(LOOP_MS)
     let fade = ms_to_frames(180u64)
     let raw = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n + fade, 0.0) }
     match style {
@@ -825,8 +767,62 @@ priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
             add_noise_layer(mut raw, noise_layer(102, .BandPass, 1200.0, 2.00, 0.26, 2, 0.55, 0.12, 4, 0.24, 0.60), n, factor)
             add_noise_layer(mut raw, noise_layer(103, .HighPass, 3800.0, 0.75, 0.20, 3, 0.62, 0.38, 7, 0.28, 0.20), n, factor)
         },
-        _ => {},
+        .AmbientOceanSwell => {
+            add_noise_layer(mut raw, noise_layer(111, .LowPass, 170.0, 0.75, 0.58, 1, 0.72, 0.10, 3, 0.16, 0.40), n, factor)
+            add_noise_layer(mut raw, noise_layer(112, .BandPass, 520.0, 1.30, 0.28, 1, 0.78, 0.30, 4, 0.20, 0.65), n, factor)
+            add_noise_layer(mut raw, noise_layer(113, .HighPass, 2600.0, 0.80, 0.075, 1, 0.82, 0.20, 5, 0.24, 0.55), n, factor)
+        },
+        .AmbientWaterfall => {
+            add_noise_layer(mut raw, noise_layer(121, .LowPass, 280.0, 0.75, 0.34, 1, 0.22, 0.18, 3, 0.08, 0.45), n, factor)
+            add_noise_layer(mut raw, noise_layer(122, .BandPass, 850.0, 0.90, 0.36, 1, 0.18, 0.55, 4, 0.12, 0.20), n, factor)
+            add_noise_layer(mut raw, noise_layer(123, .HighPass, 2100.0, 0.75, 0.18, 1, 0.24, 0.35, 5, 0.14, 0.70), n, factor)
+        },
+        .AmbientNightTrain => {
+            add_noise_layer(mut raw, noise_layer(131, .LowPass, 110.0, 0.75, 0.42, 1, 0.22, 0.15, 8, 0.18, 0.40), n, factor)
+            add_noise_layer(mut raw, noise_layer(132, .BandPass, 310.0, 1.60, 0.30, 8, 0.24, 0.20, 16, 0.20, 0.60), n, factor)
+            add_noise_layer(mut raw, noise_layer(133, .HighPass, 1700.0, 0.80, 0.085, 8, 0.34, 0.55, 16, 0.26, 0.15), n, factor)
+        },
+        .AmbientBoatDrift => {
+            add_noise_layer(mut raw, noise_layer(141, .LowPass, 210.0, 0.80, 0.32, 1, 0.44, 0.55, 4, 0.18, 0.20), n, factor)
+            add_noise_layer(mut raw, noise_layer(142, .BandPass, 620.0, 2.20, 0.26, 1, 0.60, 0.15, 5, 0.24, 0.65), n, factor)
+            add_noise_layer(mut raw, noise_layer(143, .HighPass, 2500.0, 0.75, 0.060, 1, 0.48, 0.30, 4, 0.20, 0.45), n, factor)
+            add_bubbles(mut raw, n, 18u64, 1411u64, factor)
+        },
+        .AmbientWindowFan => {
+            add_noise_layer(mut raw, noise_layer(151, .LowPass, 420.0, 0.80, 0.34, 4, 0.62, 0.10, 2, 0.10, 0.35), n, factor)
+            add_noise_layer(mut raw, noise_layer(152, .BandPass, 980.0, 1.40, 0.26, 4, 0.72, 0.30, 3, 0.16, 0.55), n, factor)
+            add_noise_layer(mut raw, noise_layer(153, .HighPass, 2800.0, 0.75, 0.070, 4, 0.78, 0.55, 3, 0.20, 0.20), n, factor)
+        },
+        .AmbientOpenRoad => {
+            add_noise_layer(mut raw, noise_layer(161, .LowPass, 240.0, 0.80, 0.34, 2, 0.52, 0.35, 4, 0.20, 0.10), n, factor)
+            add_noise_layer(mut raw, noise_layer(162, .BandPass, 680.0, 2.00, 0.24, 2, 0.68, 0.20, 3, 0.22, 0.50), n, factor)
+            add_noise_layer(mut raw, noise_layer(163, .HighPass, 2300.0, 0.75, 0.070, 2, 0.74, 0.60, 5, 0.24, 0.75), n, factor)
+        },
+        .AmbientDistantStorm => {
+            add_noise_layer(mut raw, noise_layer(171, .LowPass, 130.0, 0.75, 0.44, 1, 0.50, 0.15, 2, 0.14, 0.35), n, factor)
+            add_noise_layer(mut raw, noise_layer(172, .BandPass, 480.0, 1.20, 0.28, 2, 0.44, 0.45, 5, 0.20, 0.60), n, factor)
+            add_noise_layer(mut raw, noise_layer(173, .LowPass, 1900.0, 0.80, 0.075, 1, 0.38, 0.30, 7, 0.24, 0.20), n, factor)
+            add_rain_drops(mut raw, n, 55u64, 1711u64, factor)
+        },
+        .AmbientAirCabin => {
+            add_noise_layer(mut raw, noise_layer(181, .BandPass, 140.0, 1.20, 0.38, 1, 0.16, 0.25, 2, 0.08, 0.50), n, factor)
+            add_noise_layer(mut raw, noise_layer(182, .BandPass, 420.0, 1.80, 0.26, 3, 0.26, 0.55, 4, 0.12, 0.15), n, factor)
+            add_noise_layer(mut raw, noise_layer(183, .HighPass, 1800.0, 0.75, 0.085, 3, 0.34, 0.35, 5, 0.16, 0.70), n, factor)
+        },
+        .AmbientMeadowWind => {
+            add_noise_layer(mut raw, noise_layer(191, .LowPass, 380.0, 0.75, 0.30, 2, 0.46, 0.25, 3, 0.14, 0.60), n, factor)
+            add_noise_layer(mut raw, noise_layer(192, .BandPass, 1050.0, 1.70, 0.28, 2, 0.58, 0.15, 5, 0.22, 0.30), n, factor)
+            add_noise_layer(mut raw, noise_layer(193, .HighPass, 3400.0, 0.75, 0.140, 3, 0.66, 0.40, 8, 0.26, 0.75), n, factor)
+        },
+        .AmbientMillWheel => {
+            add_noise_layer(mut raw, noise_layer(201, .LowPass, 180.0, 0.80, 0.32, 4, 0.42, 0.10, 8, 0.16, 0.30), n, factor)
+            add_noise_layer(mut raw, noise_layer(202, .BandPass, 560.0, 1.80, 0.26, 4, 0.56, 0.35, 8, 0.22, 0.60), n, factor)
+            add_noise_layer(mut raw, noise_layer(203, .HighPass, 2700.0, 0.75, 0.070, 4, 0.64, 0.55, 8, 0.26, 0.15), n, factor)
+            add_wood_knocks(mut raw, n, 8u64, 2011u64, factor)
+        },
+        .OrganicWave => {},
     }
+    add_tuning_layer(mut raw, n, style, factor)
     let looped = wrap_loop(raw, n)
     finish_texture(move looped, PHASE_PEAK)
 }

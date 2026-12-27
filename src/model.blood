@@ -386,7 +386,6 @@ pub fn cue_settings(settings: core.Settings) -> core.CueSettings {
         breath_cues: settings.sounds.phase_bell
         countdown_cues: settings.sounds.countdown
         strength_cues: settings.sounds.action_bell && (settings.sounds.set || settings.sounds.rest)
-        ambient: settings.sounds.ambient
         volume: settings.volume
     }
 }

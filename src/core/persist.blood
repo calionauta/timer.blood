@@ -15,7 +15,7 @@ pub enum PersistError {
     UnsupportedVersion
 }
 
-/// Per-category sound switches plus the ambient bed toggle.
+/// Per-category sound switches.
 @derive(Copy, Eq, std.Json)
 pub struct SoundToggles {
     pub phase: bool = true
@@ -25,7 +25,6 @@ pub struct SoundToggles {
     pub rest: bool = true
     pub countdown: bool = true
     pub complete: bool = true
-    pub ambient: bool = true
     pub metronome_work: bool = false
     pub metronome_rest: bool = false
 }

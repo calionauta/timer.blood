@@ -11,7 +11,7 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
    progress and optional natural variation between rounds.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
-3. Keep it quiet: synthesized cues/ambient bed with per-category switches and volume.
+3. Keep it quiet: synthesized cues and per-phase textures/ambient-style beds with per-category switches and volume.
 4. Pick up where you left off: Home offers a saved session snapshot after relaunch.
 5. Review what was done: every completed session is appended to a local history log, and stopping
    an active session asks (default on) whether to save it as an incomplete log instead of
@@ -44,19 +44,24 @@ ring stack. While a
 phase runs, one seamless 8 s synthesized bed (distinct texture per inhale, hold full, exhale and
 hold empty) loops continuously and is cancelled on pause, phase change, stop, finish or when
 phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `BreathSoundChoice`
-(persisted in app State) route one of 11 calm textures per phase group (motion for
-inhale/exhale, pause for holds; defaults `GentleTide` / `HollowWood`): 10 realistic layered
-filtered-noise/formant/grain nature textures plus `OrganicWave` ("Continuous tone"), the original
-pitched wash kept as an extra option. Each phase also has a semitone offset (-12..+12; defaults
-inhale 0, exhale -2, hold full 0, hold empty -4), labelled **Tone** above each control with a short
-hint that the number is in semitones (negative lowers, positive raises). Every texture layer,
-resonant band and event grain shifts with the offset, and layer energy is compensated so a lower
-tone perceptibly darkens the whole mix rather than only thinning its lows. Settings previews a
-phase or style for 2 s; tapping the same preview button again stops it and the icon switches
-between play and stop (an X mark, since the Android host symbol set has no `stop.fill`) while a
-preview is active. Preview state is cleared when playback finishes
-or fails, on style pick, picker open, offset edit, tab change, leaving Settings, sheet close or
-Back. The picker marks the selected style explicitly (visible and accessible). Ambient bed plays only on the breathing player when enabled and volume > 0.
+(persisted in app State) give each of the four phases its own sound style and semitone offset
+(defaults: inhale `GentleTide` 0, hold full `HollowWood` 0, exhale `GentleTide` -2, hold empty
+`HollowWood` -4). The sound list has 21 calm options, grouped and scrollable inside the picker
+sheet: 10 realistic layered filtered-noise/formant/grain nature textures, `OrganicWave`
+("Continuous tone"), and 10 diverse continuous ambient-style beds that suggest movement (Ocean
+swell, Waterfall, Night train, Drifting boat, Window fan, Open road, Distant storm, Flight cabin,
+Meadow wind, Mill wheel). There is no separate ambient toggle: ambient sounds are chosen from the
+same per-phase sound list. Each phase expands its own details in Settings (one at a time;
+collapsed rows summarize sound and tone), with tone in semitones (-12..+12), labelled **Tone**
+with a short hint (negative lowers, positive raises). Every texture layer, resonant band and event
+grain shifts with the offset, and a soft tonal pitch layer in every non-continuous texture shifts
+with it too so a one-semitone step stays perceptible instead of hiding in broadband noise; layer
+energy is compensated so a lower tone darkens the mix. Settings previews a phase or style for
+2 s; tapping the same preview button again stops it and the icon switches between play and stop
+(an X mark, since the Android host symbol set has no `stop.fill`) while a preview is active.
+Preview state is cleared when playback finishes or fails, on style pick, picker open, offset edit,
+tab change, leaving Settings, sheet close or Back. The picker marks the selected style explicitly
+(visible and accessible).
 
 ## Strength
 
@@ -136,14 +141,17 @@ extra practice on free days) and links to the routine editor (weekday switches, 
 via native time picker, duplicate-time guard, live sessions/week count, unsaved-change guard,
 shared by both kinds). Settings Breathing/Strength tabs each show a routine summary and edit link.
 
-Settings are split into
-three tabs (numeric fields use a full-width label above a right-aligned −/value/+ control cluster so labels wrap only between words): General (Language English/Português (Brasil), volume 0–100 numeric field (buttons step by 10), completion
-sound, reduced motion with a one-line explanation, prepare lead-in in 1 s steps, keep screen on,
-resume prompt, **Incomplete sessions count for streak** default on), Breathing (breathing phase
-sound, phase-change bell, ambient bed, motion/pause texture pickers, tone controls and reset;
-plus a hint that per-phase time variation lives in each breathing program editor), and Strength
-(phase-change bell, warn 3 s before exercise/rest/set transitions with visual banner and countdown
-tone, set end, rest end, metronome during exercise, metronome during rest). Each tab ends with
+Settings are split into three tabs (numeric fields use a full-width label above a right-aligned
+−/value/+ control cluster so labels wrap only between words; a top status row shows a check icon
+with **Auto-saved on this device**, flashing **Saved** briefly after each persisted change):
+General (Language English/Português (Brasil), volume 0–100 numeric field (buttons step by 10),
+completion sound, reduced motion with a one-line explanation, prepare lead-in in 1 s steps, keep
+screen on, resume prompt, **Incomplete sessions count for streak** default on), Breathing (Rhythm
+card before the Sound card; breathing phase sound, phase-change bell, the four per-phase sound
+disclosures with sound picker and tone controls, and reset; plus a hint that per-phase time
+variation lives in each breathing program editor), and Strength (Rhythm card before the Sound
+card; phase-change bell, warn 3 s before exercise/rest/set transitions with visual banner and
+countdown tone, set end, rest end, metronome during exercise, metronome during rest). Each tab ends with
 **Reset to defaults**, confirmed through the shared confirmation sheet; it restores only that
 tab's settings (including the General language and the default incomplete-streak switch, or the
 Breathing/Strength sound and tone settings) and leaves programs, routines and history untouched.
@@ -159,7 +167,9 @@ assessment and remaining device checks.
 ## Persistence and platform
 
 Venule's `Simple` wrapper saves app State as JSON; the library, settings, history log, routine
-schedules (including the lighter-trial state) and rhythm view state persist locally. `App.forget` strips live sessions before save and returns player screens to
+schedules (including the lighter-trial state) and rhythm view state persist locally. Settings
+shows the autosave status at the top (persistent **Auto-saved on this device** plus a brief
+**Saved** flash after changes). `App.forget` strips live sessions before save and returns player screens to
 Home. Active sessions are stored as a resume snapshot with program id, step, current-step
 progress, total active elapsed time, extended-rest time and strength set/reps/skipped counters;
 Resume restores all of them accurately (or clears the snapshot if the program was deleted or it

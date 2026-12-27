@@ -3,6 +3,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# This package pins Blood 0.0.23; keep the pinned toolchain even if a newer default is installed.
+export BLOOD_TOOLCHAIN="${BLOOD_TOOLCHAIN:-0.0.23}"
 if [ -x node_modules/.bin/venule ]; then
     exec node_modules/.bin/venule "$@"
 fi

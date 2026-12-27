@@ -33,6 +33,11 @@ a device pass.
 - **Timing:** users start all timers explicitly; pause/resume and skip exist; rest supports +15 s;
   warnings and completion cues are also shown as text/visual banners; sound previews toggle
   between play and stop and clear when leaving the screen or backgrounding the app.
+- **Settings feedback and sound picker:** the Settings top row shows a check icon with
+  **Auto-saved on this device** and briefly **Saved** after persisted changes (not colour-only).
+  Per-phase sound rows use labelled expand buttons with sound+tone summaries; the picker is a
+  grouped list in a fixed-height independently scrollable sheet, so all 21 options and Cancel
+  stay reachable on compact screens without hiding the sheet actions.
 
 ## Criterion checklist (AA/Level A unless noted)
 
@@ -48,7 +53,7 @@ a device pass.
 | 1.4.1 Use of colour | Implemented | Fill + weight + icon shapes + text labels; monochrome palette still differs by luminance/shape. |
 | 1.4.3 Contrast (minimum) | Implemented + tested | Light/dark ink, muted, accent, on-accent, danger and quiet-button pairs pass 4.5:1; disabled controls are exempt but remain labelled. |
 | 1.4.4 Resize text | Partially verified | Headless tests render compact 360x640 and text scale 2.0, including both players with controls on-screen; player cards scroll at large text while controls stay pinned; real Android font-scale pass still needed. |
-| 1.4.10 Reflow | Partially verified | Settings/editors and large-text player cards scroll vertically; compact tests pass; device pass at large text needed. |
+| 1.4.10 Reflow | Partially verified | Settings/editors, the sound picker list and large-text player cards scroll vertically; compact tests pass; device pass at large text needed. |
 | 1.4.11 Non-text contrast | Implemented + tested | Accent/danger fills and text, quiet buttons, icons, custom switch tracks/knobs/borders, field outlines and ring tracks/arcs pass 3:1; native Venule focus ring not device-verified. |
 | 1.4.12 Text spacing | N/A/device | Native Android text (no web stylesheet); large-text test covers layout only. |
 | 1.4.13 Content on hover/focus | N/A | No hover/focus-only content. |

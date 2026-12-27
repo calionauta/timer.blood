@@ -6,7 +6,6 @@ pub struct CueSettings {
     pub breath_cues: bool = true
     pub countdown_cues: bool = true
     pub strength_cues: bool = true
-    pub ambient: bool = true
     pub volume: u64 = 80
 }
 
@@ -73,11 +72,6 @@ priv fn cue_enabled(s: CueSettings, category: CueCategory) -> bool {
         .Strength => s.strength_cues,
         .Complete => true,
     }
-}
-
-/// True when the ambient bed should play: enabled and not muted.
-pub fn ambient_active(s: CueSettings) -> bool {
-    s.ambient && s.volume > 0
 }
 
 /// Maps session events to ordered cues. Remembers when each category last

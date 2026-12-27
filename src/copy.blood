@@ -148,7 +148,6 @@ pub struct Copy {
     pub metronome_rest: str
     pub warn_in: str
     pub sound_complete: str
-    pub sound_ambient: str
     pub resume_prompt: str
     pub error_save: str
     pub error_load: str
@@ -183,8 +182,9 @@ pub struct Copy {
     pub history_clear_body: str
     pub remove_log: str
     pub remove_log_title: str
-    pub sound_motion: str
-    pub sound_pause: str
+    pub sound_details_hint: str
+    pub auto_saved: str
+    pub saved_now: str
     pub tone_label: str
     pub semitones_hint: str
     pub reset_defaults: str
@@ -197,6 +197,8 @@ pub struct Copy {
     pub preview_stop: str
     pub pick_sound: str
     pub sound_picker_hint: str
+    pub sound_group_textures: str
+    pub sound_group_ambient: str
     pub sound_gentle_tide: str
     pub sound_continuous_tone: str
     pub sound_pine_breeze: str
@@ -208,6 +210,16 @@ pub struct Copy {
     pub sound_hollow_wood: str
     pub sound_mist: str
     pub sound_grass_wind: str
+    pub sound_ambient_ocean: str
+    pub sound_ambient_waterfall: str
+    pub sound_ambient_night_train: str
+    pub sound_ambient_boat: str
+    pub sound_ambient_fan: str
+    pub sound_ambient_road: str
+    pub sound_ambient_storm: str
+    pub sound_ambient_cabin: str
+    pub sound_ambient_meadow: str
+    pub sound_ambient_mill: str
     pub rhythm: str
     pub rhythm_empty_title: str
     pub rhythm_empty_body: str
@@ -422,7 +434,6 @@ pub fn copy(lang: core.Lang) -> Copy {
             metronome_rest: "Metronome during rest"
             warn_in: "In"
             sound_complete: "Completion"
-            sound_ambient: "Ambient sound"
             resume_prompt: "Ask to resume"
             error_save: "Could not save data"
             error_load: "Could not read saved data"
@@ -519,10 +530,11 @@ pub fn copy(lang: core.Lang) -> Copy {
             weekday_fri: "Fri"
             weekday_sat: "Sat"
             weekday_sun: "Sun"
-            sound_motion: "Movement (inhale / exhale)"
-            sound_pause: "Pause (hold / hold empty)"
+            sound_details_hint: "Tap a phase to choose its own sound and tone."
+            auto_saved: "Auto-saved on this device"
+            saved_now: "Saved"
             tone_label: "Tone"
-            semitones_hint: "Tone is set in semitones: 0 keeps the selected sound, negative lowers it, positive raises it."
+            semitones_hint: "Tone is set in semitones: each step shifts the texture and its tonal center; 0 keeps the sound, negative lowers it, positive raises it."
             reset_defaults: "Reset to defaults"
             reset_settings_title: "Reset settings?"
             reset_settings_body: "Restore this tab's settings to defaults? Programs, routines and history are kept."
@@ -532,7 +544,9 @@ pub fn copy(lang: core.Lang) -> Copy {
             preview_sound: "Preview"
             preview_stop: "Stop preview"
             pick_sound: "Choose sound"
-            sound_picker_hint: "Calm, organic textures. Tap a name to choose it; the button previews it and stops it."
+            sound_picker_hint: "Calm textures and moving ambient beds. Tap a name to choose it; the button previews it and stops it."
+            sound_group_textures: "Textures"
+            sound_group_ambient: "Ambient sounds"
             sound_gentle_tide: "Gentle tide"
             sound_continuous_tone: "Continuous tone"
             sound_pine_breeze: "Pine breeze"
@@ -544,6 +558,16 @@ pub fn copy(lang: core.Lang) -> Copy {
             sound_hollow_wood: "Hollow wood"
             sound_mist: "Mist"
             sound_grass_wind: "Grass wind"
+            sound_ambient_ocean: "Ocean swell"
+            sound_ambient_waterfall: "Waterfall"
+            sound_ambient_night_train: "Night train"
+            sound_ambient_boat: "Drifting boat"
+            sound_ambient_fan: "Window fan"
+            sound_ambient_road: "Open road"
+            sound_ambient_storm: "Distant storm"
+            sound_ambient_cabin: "Flight cabin"
+            sound_ambient_meadow: "Meadow wind"
+            sound_ambient_mill: "Mill wheel"
             of: "of"
         }
         .PtBr => Copy {
@@ -691,7 +715,6 @@ pub fn copy(lang: core.Lang) -> Copy {
             metronome_rest: "Metrônomo no descanso"
             warn_in: "Em"
             sound_complete: "Conclusão"
-            sound_ambient: "Som ambiente"
             resume_prompt: "Perguntar ao retomar"
             error_save: "Não foi possível salvar os dados"
             error_load: "Não foi possível ler os dados salvos"
@@ -788,10 +811,11 @@ pub fn copy(lang: core.Lang) -> Copy {
             weekday_fri: "Sex"
             weekday_sat: "Sáb"
             weekday_sun: "Dom"
-            sound_motion: "Movimento (inspirar / expirar)"
-            sound_pause: "Pausa (segurar / segurar vazio)"
+            sound_details_hint: "Toque numa fase para escolher o som e o tom dela."
+            auto_saved: "Salvo automaticamente neste aparelho"
+            saved_now: "Salvo"
             tone_label: "Tom"
-            semitones_hint: "O tom é ajustado em semitons: 0 mantém o som escolhido, negativo deixa mais grave, positivo mais agudo."
+            semitones_hint: "O tom é ajustado em semitons: cada passo desloca a textura e seu centro tonal; 0 mantém o som, negativo deixa mais grave, positivo mais agudo."
             reset_defaults: "Restaurar padrões"
             reset_settings_title: "Restaurar ajustes?"
             reset_settings_body: "Restaurar os ajustes desta aba para os padrões? Programas, rotinas e histórico são mantidos."
@@ -801,7 +825,9 @@ pub fn copy(lang: core.Lang) -> Copy {
             preview_sound: "Ouvir"
             preview_stop: "Parar prévia"
             pick_sound: "Escolher som"
-            sound_picker_hint: "Texturas calmas e orgânicas. Toque no nome para escolher; o botão ouve um trecho e para."
+            sound_picker_hint: "Texturas calmas e sons ambientes em movimento. Toque no nome para escolher; o botão ouve um trecho e para."
+            sound_group_textures: "Texturas"
+            sound_group_ambient: "Sons ambientes"
             sound_gentle_tide: "Maré mansa"
             sound_continuous_tone: "Tom contínuo"
             sound_pine_breeze: "Brisa de pinheiro"
@@ -813,6 +839,16 @@ pub fn copy(lang: core.Lang) -> Copy {
             sound_hollow_wood: "Tronco oco"
             sound_mist: "Névoa"
             sound_grass_wind: "Vento nas gramas"
+            sound_ambient_ocean: "Maré que rola"
+            sound_ambient_waterfall: "Cachoeira"
+            sound_ambient_night_train: "Trem noturno"
+            sound_ambient_boat: "Barco à deriva"
+            sound_ambient_fan: "Ventilador"
+            sound_ambient_road: "Estrada aberta"
+            sound_ambient_storm: "Tempestade ao longe"
+            sound_ambient_cabin: "Cabine de voo"
+            sound_ambient_meadow: "Vento no campo"
+            sound_ambient_mill: "Roda-d'água"
             of: "de"
         }
     }

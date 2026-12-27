@@ -92,9 +92,9 @@ Controles inferiores: **Pausar** / **Retomar**, **Pular** e **Encerrar** (pede c
 possível salvar a sessão como incompleta, padrão sim, ou descartar sem gravar histórico). No fim,
 **Resumo** fica ancorado no topo: título e situação, tempo total em destaque, voltas em linha e
 **Concluir** abaixo das estatísticas (a tela rola em aparelhos compactos ou texto grande). Durante cada
-fase toca uma das 11 texturas suaves (10 realistas e o Tom contínuo), uma escolha para movimento e
-outra para pausa, interrompida ao pausar, trocar de fase, encerrar ou desligar **Fases da
-respiração**.
+fase toca a textura escolhida para ela (cada fase tem som e tom próprios; 10 texturas realistas,
+Tom contínuo e 10 sons ambientes), interrompida ao pausar, trocar de fase, encerrar ou desligar
+**Fases da respiração**.
 
 ## 3. Criar um programa de força
 
@@ -153,7 +153,7 @@ Em cada aba, **Novo super set** combina programas já salvos daquele tipo (respi
 ## 5. Ajustes
 
 Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), **Respiração** e
-**Força**.
+**Força**. As abas Respiração e Força mostram **Rotina** antes de **Som**.
 
 - **Geral** — **Idioma** (English ou Português (Brasil), aplica na hora), **Volume** (campo
   numérico 0–100; os botões − / + andam de 10 em 10 e 0 desliga tudo), som de **Conclusão**, **Reduzir movimento** (explicado na tela: deixa o
@@ -162,21 +162,29 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   ligada** (mantém a tela ativa durante a sessão) e **Perguntar ao retomar** (oferece retomar
   sessão interrompida ao reabrir o app) e **Sessões incompletas contam na sequência** (padrão
   ligado; sessões incompletas salvas valem como parciais feitas para a sequência da rotina).
-- **Respiração** — **Fases da respiração** (som contínuo por fase), com dois seletores de
-  textura: **movimento (inspirar/expirar)** e **pausa (segurar/segurar vazio)**, cada um com 11
-  sons suaves: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de pinheiro, Chuva fina,
-  Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco, Névoa, Vento nas gramas)
-  e **Tom contínuo**, o som contínuo original mantido como opção extra; novos programas começam
-  com Maré mansa no movimento e Tronco oco na pausa (preferências já salvas com Tom contínuo são
-  preservadas). Toque no nome para escolher ou no ▶ para ouvir cerca de 2 s; enquanto toca, o botão vira um ícone de parar (×) e interrompe a prévia. Cada fase tem **Tom**, com aviso na tela de que o número é em semitons, de -12 a +12 (0 =
-  original; padrões Inspirar 0, Expirar -2, Segurar 0, Segurar vazio -4), editável por − / + ou
-  digitando (aceita sinal negativo), com ▶ para pré-ouvir; o deslocamento de tom é aplicado a
-  todas as camadas, ressonâncias e grãos da textura. O botão de pré-ouvir vira um ícone visível de
-  parar (×) enquanto toca e interrompe a prévia ao ser tocado. **Sinal de troca de fase** (sino ao
-  entrar em cada fase), **Som ambiente** (toca só na sessão de respiração, quando ligado e com
-  volume), **Rotina** (resumo + **Editar rotina**) e a dica de que a variação de tempo por fase
-  fica no editor de cada programa de respiração.
-- **Força** — **Rotina** (resumo + **Editar rotina**), **Sinal de troca de ação** (sino ao trocar exercício, descanso ou série), **Avisar 3 s antes da troca** (aviso visual e som 3, 2, 1 antes de trocar
+- No topo de **Ajustes**, um selo com visto mostra **Salvo automaticamente neste aparelho** e
+  pisca **Salvo** por alguns instantes depois de cada mudança persistida.
+- **Respiração** — a seção **Rotina** (resumo + **Editar rotina**) aparece antes de **Som**.
+  **Fases da respiração** (som contínuo por fase), **Sinal de troca de fase** (sino ao entrar em
+  cada fase) e quatro linhas expansíveis, uma para cada fase (**Inspirar**, **Segurar**,
+  **Expirar**, **Segurar vazio**), resumindo o som e o tom escolhidos; toque na fase para abrir os
+  detalhes (só uma fica aberta por vez). Cada fase escolhe seu próprio som numa lista agrupada e
+  rolável com 21 opções: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de
+  pinheiro, Chuva fina, Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco,
+  Névoa, Vento nas gramas), **Tom contínuo**, o som contínuo original mantido como opção extra, e
+  10 sons ambientes contínuos que sugerem movimento (Maré que rola, Cachoeira, Trem noturno,
+  Barco à deriva, Ventilador, Estrada aberta, Tempestade ao longe, Cabine de voo, Vento no campo,
+  Roda d'água). Não existe mais chave separada de **Som ambiente**: os sons ambientes ficam na
+  mesma lista. Novos programas começam com Maré mansa em Inspirar/Expirar e Tronco oco em
+  Segurar/Segurar vazio (preferências já salvas são preservadas). Toque no nome para escolher ou
+  no ▶ para ouvir cerca de 2 s; enquanto toca, o botão vira um ícone visível de parar (×) e
+  interrompe a prévia. Cada fase tem **Tom**, com aviso na tela de que o número é em semitons, de
+  -12 a +12 (0 = original; padrões Inspirar 0, Expirar -2, Segurar 0, Segurar vazio -4), editável
+  por − / + ou digitando (aceita sinal negativo), com ▶ para pré-ouvir; o deslocamento desloca
+  todas as camadas, ressonâncias, grãos e o centro tonal suave da textura, para que até meio tom
+  seja perceptível. O botão de pré-ouvir interrompe a prévia ao ser tocado. A dica de que a
+  variação de tempo por fase fica no editor de cada programa de respiração continua na tela.
+- **Força** — **Rotina** (resumo + **Editar rotina**) antes de **Som**; **Sinal de troca de ação** (sino ao trocar exercício, descanso ou série), **Avisar 3 s antes da troca** (aviso visual e som 3, 2, 1 antes de trocar
   exercício, descanso ou série), **Fim de série**, **Fim de descanso**, **Metrônomo no treino** e
   **Metrônomo no descanso** (ligados/desligados separadamente; um clique suave por segundo na
   etapa correspondente).
@@ -187,7 +195,8 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
 
 ## 6. Sons, ciclo de vida e acessibilidade
 
-- Cues e camas contínuas são sintetizados no aparelho e não bloqueiam a sessão se falharem.
+- Cues e texturas contínuas (naturais e ambientes) são sintetizados no aparelho e não bloqueiam a
+  sessão se falharem.
 - A paleta usa pares de alto contraste (texto >= 4,5:1 e componentes >= 3:1) testados para tema
   claro e escuro, inclusive em escala de cinza/monocromática; botões ativos, interruptores,
   escolhas segmentadas, campos com contorno, anéis de progresso e avisos de erro usam

@@ -131,10 +131,6 @@ test "cue_plan: disabled categories and volume zero produce empty plans" {
     ]
     assert plan_breath(mut muted2, muted_events, .Running, 1000) == []
 
-    // Ambient bed follows its own toggle and muting.
-    assert ambient_active(CueSettings {})
-    assert !ambient_active(CueSettings { ambient: false })
-    assert !ambient_active(CueSettings { volume: 0 })
 }
 
 test "cue_plan: volume passes through to every cue and clamps at 100" {

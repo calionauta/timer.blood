@@ -43,9 +43,9 @@ test "synth: non-silence" {
         assert b.samples.len() > 0u64
         assert peak_abs(b) > 0.05
     }
-    let ambient = ambient_loop()
-    assert ambient.samples.len() > 0u64
-    assert peak_abs(ambient) > 0.05
+    let looped = phase_loop(.GentleTide, 0)
+    assert looped.samples.len() > 0u64
+    assert peak_abs(looped) > 0.05
 }
 
 test "synth: peak ceiling" {
@@ -55,7 +55,7 @@ test "synth: peak ceiling" {
         assert peak_abs(b) <= ceiling
         assert peak_abs(b) <= 0.5012
     }
-    assert peak_abs(ambient_loop()) <= ceiling
+    assert peak_abs(phase_loop(.AmbientOceanSwell, 0)) <= ceiling
 }
 
 test "synth: near-zero edges" {
@@ -76,7 +76,7 @@ test "synth: DC near zero" {
         let b = render(kind)
         assert mean_of(b).abs() < 1.0e-3
     }
-    assert mean_of(ambient_loop()).abs() < 1.0e-3
+    assert mean_of(phase_loop(.AmbientMillWheel, 0)).abs() < 1.0e-3
 }
 
 priv fn assert_loop_seam(a: Buffer) {
@@ -96,7 +96,7 @@ priv fn assert_loop_seam(a: Buffer) {
 }
 
 test "synth: loop seam continuity" {
-    let a = ambient_loop()
+    let a = phase_loop(.GentleTide, 0)
     assert a.samples.len() == 384000u64
     assert_loop_seam(a)
     for style in sound_styles() {
@@ -116,10 +116,6 @@ test "synth: expected durations" {
         assert b.sample_rate == 48000u32
         assert b.samples.len() == cue_duration_ms(kind) * 48u64
     }
-    let ambient = ambient_loop()
-    assert ambient.sample_rate == 48000u32
-    assert ambient.duration_ms() == 8000
-    assert ambient.samples.len() == 384000u64
     for style in sound_styles() {
         let loop_buf = phase_loop(style, 0)
         assert loop_buf.sample_rate == 48000u32
@@ -150,7 +146,7 @@ test "synth: determinism across two calls" {
     for kind in all_kinds() {
         assert same_samples(render(kind), render(kind))
     }
-    assert same_samples(ambient_loop(), ambient_loop())
+    assert same_samples(phase_loop(.AmbientWaterfall, 0), phase_loop(.AmbientWaterfall, 0))
     for style in sound_styles() {
         assert same_samples(phase_loop(style, -2), phase_loop(style, -2))
     }
@@ -187,8 +183,12 @@ test "synth: continuous phase beds are non-silent, bounded and distinct" {
 }
 
 test "synth: per-phase sound choice defaults and routes each phase" {
-    assert sound_styles().len() == 11u64
+    assert texture_styles().len() == 11u64
+    assert ambient_styles().len() == 10u64
+    assert sound_styles().len() == 21u64
     assert sound_styles()[10u64] is .OrganicWave
+    assert sound_styles()[11u64] is .AmbientOceanSwell
+    assert sound_styles()[20u64] is .AmbientMillWheel
     let choice = BreathSoundChoice {}
     assert choice.inhale is .GentleTide
     assert choice.exhale is .GentleTide
@@ -199,14 +199,14 @@ test "synth: per-phase sound choice defaults and routes each phase" {
     assert choice.semitones_for(.Exhale) == -2i64
     assert choice.semitones_for(.HoldEmpty) == -4i64
     let custom = choice
-    custom = custom.set_group_style(.Motion, .FineRain)
-    custom = custom.set_group_style(.Pause, .CalmRiver)
+    custom = custom.set_tone_style(.Inhale, .FineRain)
+    custom = custom.set_tone_style(.HoldFull, .CalmRiver)
+    custom = custom.set_tone_style(.Exhale, .PineBreeze)
+    custom = custom.set_tone_style(.HoldEmpty, .AmbientWaterfall)
     assert custom.style_for(.Inhale) is .FineRain
-    assert custom.style_for(.Exhale) is .FineRain
+    assert custom.style_for(.Exhale) is .PineBreeze
     assert custom.style_for(.HoldFull) is .CalmRiver
-    assert custom.style_for(.HoldEmpty) is .CalmRiver
-    assert custom.style_for_group(.Motion) is .FineRain
-    assert custom.style_for_group(.Pause) is .CalmRiver
+    assert custom.style_for(.HoldEmpty) is .AmbientWaterfall
     assert clamp_semitones(-20i64) == -12i64
     assert clamp_semitones(20i64) == 12i64
     assert clamp_semitones(5i64) == 5i64
@@ -237,5 +237,51 @@ test "synth: semitones lower or raise every texture's brightness" {
         assert !same_samples(high, base)
         assert brightness(low) < brightness(base)
         assert brightness(base) < brightness(high)
+    }
+}
+
+
+/// Narrow-bin magnitude at a frequency that completes `cycles` over the 8 s loop.
+priv fn cycle_energy(b: Buffer, cycles: u64) -> f64 {
+    let n = b.samples.len()
+    let step = 16u64
+    let advance = (cycles * step) % n
+    let q = 0u64
+    let sin_sum: f64 = 0.0
+    let cos_sum: f64 = 0.0
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        let phase = q.to_f64() / n.to_f64()
+        let s = audio.fast_sin01(phase.to_f32()).to_f64()
+        let c = audio.fast_sin01(phase.to_f32() + 0.25).to_f64()
+        let x = b.samples[i].to_f64()
+        sin_sum += x * s
+        cos_sum += x * c
+        q += advance
+        while q >= n { q -= n }
+        i += step
+        count += 1u64
+    }
+    let scale = 2.0 / count.to_f64()
+    let a = sin_sum * scale
+    let bb = cos_sum * scale
+    (a * a + bb * bb).sqrt()
+}
+
+test "synth: every texture carries an audible pitch that moves with semitones" {
+    let ratio = 1.0594630943592953
+    for style in sound_styles() {
+        if style is .OrganicWave { continue }
+        let base = phase_loop(style, 0)
+        let shifted = phase_loop(style, 1)
+        let k0 = tuning_cycles(style)
+        let k1 = (k0.to_f64() * ratio).round().to_u64()
+        let here0 = cycle_energy(base, k0)
+        let there0 = cycle_energy(base, k1)
+        let here1 = cycle_energy(shifted, k1)
+        let there1 = cycle_energy(shifted, k0)
+        assert here0 > there0 * 2.0
+        assert here1 > there1 * 2.0
     }
 }

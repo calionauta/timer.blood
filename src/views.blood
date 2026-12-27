@@ -1168,6 +1168,103 @@ priv fn breath_style_name(style: sound.BreathSoundStyle, c: Copy) -> str {
         .HollowWood => c.sound_hollow_wood.clone(),
         .Mist => c.sound_mist.clone(),
         .GrassWind => c.sound_grass_wind.clone(),
+        .AmbientOceanSwell => c.sound_ambient_ocean.clone(),
+        .AmbientWaterfall => c.sound_ambient_waterfall.clone(),
+        .AmbientNightTrain => c.sound_ambient_night_train.clone(),
+        .AmbientBoatDrift => c.sound_ambient_boat.clone(),
+        .AmbientWindowFan => c.sound_ambient_fan.clone(),
+        .AmbientOpenRoad => c.sound_ambient_road.clone(),
+        .AmbientDistantStorm => c.sound_ambient_storm.clone(),
+        .AmbientAirCabin => c.sound_ambient_cabin.clone(),
+        .AmbientMeadowWind => c.sound_ambient_meadow.clone(),
+        .AmbientMillWheel => c.sound_ambient_mill.clone(),
+    }
+}
+
+priv fn breath_tone_label(tone: sound.BreathPhaseTone, c: Copy) -> str {
+    match tone {
+        .Inhale => c.inhale.clone(),
+        .HoldFull => c.hold_full.clone(),
+        .Exhale => c.exhale.clone(),
+        .HoldEmpty => c.hold_empty.clone(),
+    }
+}
+
+priv fn settings_tone_key(tone: sound.BreathPhaseTone) -> str {
+    match tone {
+        .Inhale => "inhale",
+        .HoldFull => "hold_full",
+        .Exhale => "exhale",
+        .HoldEmpty => "hold_empty",
+    }
+}
+
+priv fn autosave_status(mut v: venule.View<Msg>, s: State, c: Copy) {
+    let look = v.look
+    let active = s.settings_saved_until_ms > 0u64 && v.now_ms <= s.settings_saved_until_ms.to_i64()
+    if active {
+        v.after("settings_saved ${s.saved_seq}", 2000u64, Msg.ClearSavedFeedback { seq: s.saved_seq })
+    }
+    let tint = if active { look.accent } else { look.muted }
+    let row = v.ui.open_row("autosave", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Center, justify: .End })
+    v.ui.system_symbol("autosave icon", "checkmark.circle.fill", 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: tint })
+    v.ui.decorative()
+    v.ui.text_box("autosave label", if active { c.saved_now.clone() } else { c.auto_saved.clone() }, .Hug, .Hug, v.ui.style(ui.Style {
+        font: ui.Font.sized(look.small, if active { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }),
+        color: .Some(tint),
+    }))
+    v.ui.end(move row)
+}
+
+priv fn draw_breath_phase_sound(s: State, tone: sound.BreathPhaseTone, mut v: venule.View<Msg>, c: Copy) {
+    let look = v.look
+    let d = s.settings_draft
+    let style = s.breath_tones.style_for(tone)
+    let semis = s.breath_tones.semitones_for(tone)
+    let name = breath_tone_label(tone, c)
+    let open = match s.sound_detail_phase { .Some(which) => which == tone, .None => false }
+    let row_style = v.ui.style(ui.Style { bg: .Some(if open { look.accent.with_alpha(0.06) } else { ui.Color.clear() }), radius: 8.0 })
+    let block = v.ui.open_col("phase sound ${settings_tone_key(tone)}", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.xy(0.0, 6.0), style: row_style })
+    v.row { v =>
+        v.text_button(name, Msg.SettingsMsg { msg: SettingsMsg.ToggleBreathPhaseDetail { tone } })
+        v.space()
+        v.styled("${breath_style_name(style, c)} · ${signed_text(semis)}", ui.Style {
+            font: ui.Font.sized(look.small, ui.FACE_REGULAR), color: .Some(look.muted)
+        })
+    }
+    if open {
+        v.row { v =>
+            v.text(c.pick_sound)
+            v.space()
+            v.text_button(breath_style_name(style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { tone } })
+        }
+        let key = "settings.${settings_tone_key(tone)}_semitones"
+        sound_offset_control(mut v, key.clone(), "${name.clone()} · ${c.tone_label.clone()}", signed_text(semis), d,
+            semis > sound.MIN_SEMITONES, semis < sound.MAX_SEMITONES,
+            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone, delta: -1i64 } },
+            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone, delta: 1i64 } },
+            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone, edit } } },
+            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: key.clone(), style, semitones: semis } },
+            name, c.preview_sound, c.preview_stop.clone(),
+            s.preview_req != 0u32 && s.preview_key == key, c.decrease, c.increase)
+    }
+    v.ui.end(move block)
+}
+
+priv fn rhythm_settings_card(s: State, mut v: venule.View<Msg>, kind: core.SessionKind, c: Copy) {
+    let kr = rhythm_of(s, kind)
+    v.card { v =>
+        section_title(mut v, c.rhythm)
+        if kr.schedule.is_empty() {
+            v.note(c.rhythm_empty_body)
+            v.button(c.set_routine, Msg.OpenRhythmEditor { kind })
+        } else {
+            v.note(rhythm_schedule_summary(kr.schedule, mut v, c))
+            v.row { v =>
+                v.space()
+                v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind })
+            }
+        }
     }
 }
 
@@ -1205,6 +1302,7 @@ priv fn reset_settings_card(mut v: venule.View<Msg>, tab: SettingsTab, c: Copy) 
 priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
     let d = s.settings_draft
     v.page { v =>
+        autosave_status(mut v, s, c)
         choice_tabs(mut v, "settings_tabs", [c.general.clone(), c.breathing.clone(), c.strength.clone()], match s.settings_tab { .General => 0u64, .Breathing => 1u64, .Strength => 2u64 }, { pick =>
             Msg.SettingsTab { tab: match pick { 0u64 => .General, 1u64 => .Breathing, _ => .Strength } }
         })
@@ -1236,82 +1334,24 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                 reset_settings_card(mut v, .General, c)
             },
             .Breathing => {
+                rhythm_settings_card(s, mut v, .Breathing, c)
                 v.card { v =>
                     v.note(c.sound)
                     setting_switch(mut v, c.sound_phase, s.settings.sounds.phase, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Phase } })
                     v.note(c.phase_bed_hint)
                     setting_switch(mut v, c.phase_bell, s.settings.sounds.phase_bell, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .PhaseBell } })
                     v.note(c.phase_bell_hint)
-                    setting_switch(mut v, c.sound_ambient, s.settings.sounds.ambient, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Ambient } })
-                }
-                if s.settings.sounds.phase {
-                    v.card { v =>
-                        let motion_style = s.breath_tones.style_for_group(.Motion)
-                        let pause_style = s.breath_tones.style_for_group(.Pause)
-                        section_title(mut v, c.sound_motion)
-                        v.note(c.semitones_hint)
-                        v.row { v =>
-                            v.text(c.pick_sound)
-                            v.space()
-                            v.text_button(breath_style_name(motion_style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { group: .Motion } })
-                        }
-                        sound_offset_control(mut v, "settings.inhale_semitones", "${c.inhale.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.inhale_semitones), d,
-                            s.breath_tones.inhale_semitones > sound.MIN_SEMITONES, s.breath_tones.inhale_semitones < sound.MAX_SEMITONES,
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: -1i64 } },
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: 1i64 } },
-                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .Inhale, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.inhale_semitones", style: motion_style, semitones: s.breath_tones.inhale_semitones } },
-                            c.inhale, c.preview_sound, c.preview_stop.clone(),
-                            s.preview_req != 0u32 && s.preview_key == "settings.inhale_semitones", c.decrease, c.increase)
-                        sound_offset_control(mut v, "settings.exhale_semitones", "${c.exhale.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.exhale_semitones), d,
-                            s.breath_tones.exhale_semitones > sound.MIN_SEMITONES, s.breath_tones.exhale_semitones < sound.MAX_SEMITONES,
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: -1i64 } },
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: 1i64 } },
-                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .Exhale, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.exhale_semitones", style: motion_style, semitones: s.breath_tones.exhale_semitones } },
-                            c.exhale, c.preview_sound, c.preview_stop.clone(),
-                            s.preview_req != 0u32 && s.preview_key == "settings.exhale_semitones", c.decrease, c.increase)
-                        section_title(mut v, c.sound_pause)
-                        v.row { v =>
-                            v.text(c.pick_sound)
-                            v.space()
-                            v.text_button(breath_style_name(pause_style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { group: .Pause } })
-                        }
-                        sound_offset_control(mut v, "settings.hold_full_semitones", "${c.hold_full.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.hold_full_semitones), d,
-                            s.breath_tones.hold_full_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_full_semitones < sound.MAX_SEMITONES,
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: -1i64 } },
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: 1i64 } },
-                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .HoldFull, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.hold_full_semitones", style: pause_style, semitones: s.breath_tones.hold_full_semitones } },
-                            c.hold_full, c.preview_sound, c.preview_stop.clone(),
-                            s.preview_req != 0u32 && s.preview_key == "settings.hold_full_semitones", c.decrease, c.increase)
-                        sound_offset_control(mut v, "settings.hold_empty_semitones", "${c.hold_empty.clone()} · ${c.tone_label.clone()}", signed_text(s.breath_tones.hold_empty_semitones), d,
-                            s.breath_tones.hold_empty_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_empty_semitones < sound.MAX_SEMITONES,
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: -1i64 } },
-                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: 1i64 } },
-                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .HoldEmpty, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.hold_empty_semitones", style: pause_style, semitones: s.breath_tones.hold_empty_semitones } },
-                            c.hold_empty, c.preview_sound, c.preview_stop.clone(),
-                            s.preview_req != 0u32 && s.preview_key == "settings.hold_empty_semitones", c.decrease, c.increase)
-                    }
-                }
-                v.card { v =>
-                    section_title(mut v, c.rhythm)
-                    let kr = rhythm_of(s, .Breathing)
-                    if kr.schedule.is_empty() {
-                        v.note(c.rhythm_empty_body)
-                        v.button(c.set_routine, Msg.OpenRhythmEditor { kind: .Breathing })
-                    } else {
-                        v.note(rhythm_schedule_summary(kr.schedule, mut v, c))
-                        v.row { v =>
-                            v.space()
-                            v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind: .Breathing })
+                    if s.settings.sounds.phase {
+                        v.note(c.sound_details_hint)
+                        for tone in [sound.BreathPhaseTone.Inhale, sound.BreathPhaseTone.HoldFull, sound.BreathPhaseTone.Exhale, sound.BreathPhaseTone.HoldEmpty] {
+                            draw_breath_phase_sound(s, tone, mut v, c)
                         }
                     }
                 }
                 reset_settings_card(mut v, .Breathing, c)
             },
             .Strength => {
+                rhythm_settings_card(s, mut v, .Strength, c)
                 v.card { v =>
                     v.note(c.sound)
                     setting_switch(mut v, c.action_bell, s.settings.sounds.action_bell, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .ActionBell } })
@@ -1323,20 +1363,6 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                     v.note(c.metronome)
                     setting_switch(mut v, c.metronome_work, s.settings.sounds.metronome_work, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .MetronomeWork } })
                     setting_switch(mut v, c.metronome_rest, s.settings.sounds.metronome_rest, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .MetronomeRest } })
-                }
-                v.card { v =>
-                    section_title(mut v, c.rhythm)
-                    let kr = rhythm_of(s, .Strength)
-                    if kr.schedule.is_empty() {
-                        v.note(c.rhythm_empty_body)
-                        v.button(c.set_routine, Msg.OpenRhythmEditor { kind: .Strength })
-                    } else {
-                        v.note(rhythm_schedule_summary(kr.schedule, mut v, c))
-                        v.row { v =>
-                            v.space()
-                            v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind: .Strength })
-                        }
-                    }
                 }
                 reset_settings_card(mut v, .Strength, c)
             },
@@ -1741,6 +1767,29 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     v.ui.end(move body)
 }
 
+priv fn sound_picker_row(
+    s: State, tone: sound.BreathPhaseTone, style: sound.BreathSoundStyle,
+    current: sound.BreathSoundStyle, preview_semitones: i64, mut v: venule.View<Msg>, c: Copy,
+) {
+    let selected = style == current
+    let marker = if selected { "●" } else { "○" }
+    let name = breath_style_name(style, c)
+    let pick_label = if selected { "${marker} ${name.clone()} · ${c.selected_sound.clone()}" } else { "${marker} ${name.clone()}" }
+    let preview_key = sound.style_key(style)
+    let playing = s.preview_req != 0u32 && s.preview_key == preview_key
+    let preview_label = if playing {
+        "${c.preview_stop.clone()} ${name.clone()}"
+    } else {
+        "${c.preview_sound.clone()} ${name.clone()}"
+    }
+    v.row { v =>
+        v.quiet_button(pick_label, Msg.SettingsMsg { msg: SettingsMsg.SelectBreathSound { tone, style } })
+        // xmark, not stop.fill: the Android host symbol set has no stop.fill.
+        v.icon_button(if playing { "xmark" } else { "play.fill" }, preview_label,
+            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: preview_key.clone(), style, semitones: preview_semitones } })
+    }
+}
+
 priv fn sheet_title(s: State, c: Copy) -> str {
     match s.sheet {
         .Menu { breathing, index } => {
@@ -1767,7 +1816,7 @@ priv fn sheet_title(s: State, c: Copy) -> str {
         .ProgramPicker { .. } => c.choose_program.clone(),
         .HistoryDeleteConfirm { .. } => c.remove_log_title.clone(),
         .HistoryClearConfirm { .. } => c.clear_history_title.clone(),
-        .BreathSoundPicker { group } => match group { .Motion => c.sound_motion.clone(), .Pause => c.sound_pause.clone() },
+        .BreathSoundPicker { tone } => breath_tone_label(tone, c),
         .RhythmDayDetail { .. } => c.rhythm.clone(),
         .ResetSettingsConfirm { .. } => c.reset_settings_title.clone(),
         .None => "",
@@ -1871,32 +1920,23 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
                 v.danger_button(c.clear_history, Msg.ClearHistory { kind })
                 v.quiet_button(c.cancel, Msg.CloseSheet)
             },
-            .BreathSoundPicker { group } => {
-                let current = s.breath_tones.style_for_group(group)
-                let preview_semitones = match group {
-                    .Motion => s.breath_tones.inhale_semitones,
-                    .Pause => s.breath_tones.hold_full_semitones,
-                }
+            .BreathSoundPicker { tone } => {
+                let current = s.breath_tones.style_for(tone)
+                let preview_semitones = s.breath_tones.semitones_for(tone)
                 v.text(c.sound_picker_hint)
-                for style in sound.sound_styles() {
-                    let selected = style == current
-                    let marker = if selected { "●" } else { "○" }
-                    let name = breath_style_name(style, c)
-                    let pick_label = if selected { "${marker} ${name.clone()} · ${c.selected_sound.clone()}" } else { "${marker} ${name.clone()}" }
-                    let preview_key = sound.style_key(style)
-                    let playing = s.preview_req != 0u32 && s.preview_key == preview_key
-                    let preview_label = if playing {
-                        "${c.preview_stop.clone()} ${name.clone()}"
-                    } else {
-                        "${c.preview_sound.clone()} ${name.clone()}"
-                    }
-                    v.row { v =>
-                        v.quiet_button(pick_label, Msg.SettingsMsg { msg: SettingsMsg.SelectBreathSound { group, style } })
-                        // xmark, not stop.fill: the Android host symbol set has no stop.fill.
-                        v.icon_button(if playing { "xmark" } else { "play.fill" }, preview_label,
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: preview_key.clone(), style, semitones: preview_semitones } })
-                    }
+                let list_h = std.f32.max(160.0, std.f32.min(420.0, v.ui.vp().h * 0.42))
+                let scroll = v.ui.open_scroll("breath_sound_scroll", ui.Box {
+                    w: .Fill, h: .Fixed { pt: list_h }, gap: 4.0, align: .Start,
+                })
+                v.note(c.sound_group_textures)
+                for style in sound.texture_styles() {
+                    sound_picker_row(s, tone, style, current, preview_semitones, mut v, c)
                 }
+                v.note(c.sound_group_ambient)
+                for style in sound.ambient_styles() {
+                    sound_picker_row(s, tone, style, current, preview_semitones, mut v, c)
+                }
+                v.ui.end(move scroll)
                 v.quiet_button(c.cancel, Msg.CloseSheet)
             },
             .RhythmDayDetail { kind, day_key } => {

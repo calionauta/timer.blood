@@ -112,7 +112,6 @@ test "persist_codec: round-trips library, settings and snapshot" {
             rest: false
             countdown: true
             complete: false
-            ambient: false
             metronome_work: true
             metronome_rest: false
         }
@@ -165,7 +164,6 @@ test "persist_codec: tolerant decode ignores unknown fields and defaults missing
     assert settings.partial_counts_streak == true
     assert settings.sounds.phase == true
     assert settings.sounds.set == false
-    assert settings.sounds.ambient == true
     assert settings.sounds.metronome_work == false
     assert settings.sounds.metronome_rest == false
 

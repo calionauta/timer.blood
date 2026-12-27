@@ -21,18 +21,18 @@ Scripts that need the Android SDK source `scripts/android-env.sh` (`ANDROID_HOME
 ## Layout
 
 - `package.blood` — Venule app package (deps: `ui`, `ui.android`, `audio`); `package.lock` pins them.
-- `src/main.blood` — `venule.App` state/messages/update, persistence, audio/ambient sync, snapshots.
+- `src/main.blood` — `venule.App` state/messages/update, persistence, audio sync, snapshots.
 - `src/views.blood` — Venule views: home, settings, editors, players, sheets, canvas orb.
 - `src/editors.blood`, `src/players.blood`, `src/model.blood`, `src/copy.blood` — editor/player logic,
   summaries and English/pt-BR copy.
 - `src/core/` — pure Blood models, sessions, cue planner, validation, JSON codecs (no host access).
-- `src/sound/` — synthesized cues, ambient bed and WAV16 encoder on `audio`.
+- `src/sound/` — synthesized cues, 21 phase/ambient textures and WAV16 encoder on `audio`.
 - `src/app_tests.blood` — end-to-end UI tests via `venule.try_app`; core/sound tests live beside them.
 - `assets/` — launcher icon only. Android-only: no macOS/desktop target, no `pkg/ui` shell.
 
 ## Rules
 
 - State persists through Venule `Simple` (`State` is `std.Json`); `App.forget` clears live sessions,
-  ambient requests and transient flags before saving. Active sessions survive only as `resume` snapshot.
+  preview state and transient flags before saving. Active sessions survive only as `resume` snapshot.
 - Run `blood lint` on edited files and resolve warnings and applicable advice; keep touched functions within `bandage` complexity limits (`bandage complexity`). Never add `blood-lint.json` allow lists, weaken checks to pass, or add unjustified `bandage-ignore-next-line` comments; fix the code.
 - `dist/`, `build/` are gitignored build outputs.

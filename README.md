@@ -23,12 +23,15 @@ Settings.
   responsive size, with bottom-aligned shared controls clear of the system bar.
 - Shared player controls: Pause/Resume, Skip and Stop with a confirmation that saves the session
   as incomplete by default or discards it without writing history.
-- Choose how each phase sounds: 10 calm, realistic synthesized nature textures (Gentle tide, Pine
-  breeze, Fine rain, Calm river, Wind in leaves, Low hearth, Valley echo, Hollow wood, Mist and
-  Grass wind), plus the original **Continuous tone** as an extra option. Movement
-  (inhale/exhale) and pause (holds) have independent picks and **Tone** offsets (−12..+12
-  semitones, labelled with a short hint) that shift every layer and grain of the texture; previews
-  last two seconds and toggle to a visible stop button while playing.
+- Choose each phase's own sound and **Tone** (−12..+12 semitones) from a scrollable, grouped
+  list: 10 calm, realistic synthesized nature textures (Gentle tide, Pine breeze, Fine rain, Calm
+  river, Wind in leaves, Low hearth, Valley echo, Hollow wood, Mist and Grass wind), the original
+  **Continuous tone**, and 10 continuous ambient-style beds that suggest movement (Ocean swell,
+  Waterfall, Night train, Drifting boat, Window fan, Open road, Distant storm, Flight cabin,
+  Meadow wind, Mill wheel). Ambient sounds live in that same list instead of a separate toggle.
+  Inhale, hold full, exhale and hold empty are configured independently in collapsible rows;
+  every semitone shifts the texture's filters, grains and soft tonal center so the change stays
+  perceptible. Previews last two seconds and toggle to a visible stop button while playing.
 
 ### Strength training
 
@@ -39,8 +42,8 @@ Settings.
   the shared info block below the ring, matching breathing. Manual sets include a **Complete set**
   action.
 - Pause/Resume, Skip, Stop with confirmation, rest extension (+15 s) and finish-to-summary.
-- Optional 3-second pre-change warning (banner and 3-2-1 tones), set/rest cues, separate
-  exercise/rest metronomes and an ambient bed during breathing sessions.
+- Optional 3-second pre-change warning (banner and 3-2-1 tones), set/rest cues and separate
+  exercise/rest metronomes.
 
 ### Supersets, routines and history
 
@@ -62,7 +65,9 @@ Settings.
 
 - Settings are split into **General**, **Breathing** and **Strength** cards, with language, volume,
   reduced motion, prepare lead-in, keep-screen-on, resume prompt, incomplete-streak toggle,
-  per-kind sound/tone options and a confirmed **Reset to defaults** per tab.
+  per-kind sound/tone options and a confirmed **Reset to defaults** per tab. Rhythm appears before
+  Sound in both training tabs. A top status row shows **Auto-saved on this device** and briefly
+  flashes **Saved** after each change.
 - Light and dark palettes use tested WCAG AA contrast for text, controls, fields and progress
   rings; selected options, switches and status use shape, weight and labels as well as color so
   the app remains usable in monochrome. See `docs/accessibility.md` for the assessment and
@@ -74,7 +79,7 @@ Settings.
 
 - **Platform:** Android only, packaged as an APK.
 - **Language and UI:** Blood 0.0.23 with Venule 0.0.3 (`ui`, `ui.android`, `audio`).
-- **Audio:** cues, ambient beds and breathing textures are synthesized on device in Blood — no
+- **Audio:** cues, per-phase nature/ambient textures and breathing loops are synthesized on device in Blood — no
   bundled recordings, sample packs or external audio libraries.
 - **Persistence:** Venule `Simple` state with JSON codecs and saved resume snapshots.
 
@@ -103,12 +108,12 @@ still need a device pass.
 
 | Path | Contents |
 |---|---|
-| `src/main.blood` | Venule app state, messages, update loop, audio/ambient sync and snapshots |
+| `src/main.blood` | Venule app state, messages, update loop, audio sync and snapshots |
 | `src/views.blood` | Screens, sheets, settings and breathing/strength canvas visuals |
 | `src/editors.blood`, `src/players.blood`, `src/model.blood`, `src/copy.blood` | Editor/player helpers, summaries and English/pt-BR copy |
 | `src/superset_editor.blood` | Shared superset editor and validation state |
 | `src/core/` | Pure session logic, models, routine analysis, cue planner, history and JSON codecs |
-| `src/sound/` | Cue/ambient synthesis, phase textures and WAV16 encoding |
+| `src/sound/` | Cue synthesis, 21 phase/ambient textures and WAV16 encoding |
 | `src/app_tests.blood` | End-to-end UI tests via `venule.try_app` |
 | `scripts/` | Venule wrapper, Android SDK setup/checks and build/verification scripts |
 | `docs/` | User guide (pt-BR), product spec, dev setup, accessibility and decisions |
