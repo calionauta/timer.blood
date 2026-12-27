@@ -254,17 +254,21 @@ pub fn strength_player_cadence_progress(s: StrengthPlayerState) -> f32 {
                     let r = s.session.reps_done.to_f32() / target.to_f32()
                     if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
                 } else {
-                    let planned = target * pace
-                    let rem = s.session.remaining_ms(s.now_ms)
-                    if rem >= planned { return 0.0 }
-                    let r = 1.0 - rem.to_f32() / planned.to_f32()
-                    if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                    paced_rep_progress(s, target, pace)
                 }
             },
             _ => 0.0,
         },
         _ => 0.0,
     }
+}
+
+priv fn paced_rep_progress(s: StrengthPlayerState, target: u64, pace: u64) -> f32 {
+    let planned = target * pace
+    let rem = s.session.remaining_ms(s.now_ms)
+    if rem >= planned { return 0.0 }
+    let r = 1.0 - rem.to_f32() / planned.to_f32()
+    if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
 }
 
 priv fn sp_timed_progress(s: StrengthPlayerState) -> f32 {
@@ -291,11 +295,7 @@ pub fn strength_player_progress(s: StrengthPlayerState) -> f32 {
                             let r = s.session.reps_done.to_f32() / target.to_f32()
                             return if r > 1.0 { 1.0 } else { r }
                         }
-                        let planned = target * pace
-                        let rem = s.session.remaining_ms(s.now_ms)
-                        if rem >= planned { return 0.0 }
-                        let r = 1.0 - rem.to_f32() / planned.to_f32()
-                        if r < 0.0 { 0.0 } else if r > 1.0 { 1.0 } else { r }
+                        paced_rep_progress(s, target, pace)
                     },
                     .None => {
                         let r = s.session.reps_done.to_f32() / target.to_f32()

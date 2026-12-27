@@ -8,6 +8,7 @@ test headlessly and build the APK; it cannot run the app on screen.
 - Blood 0.0.23 installed under `$HOME/.blood` (Venule's `scripts/venule` fetches pinned Venule
   0.0.3 with `npx` when there is no local install; `bash scripts/venule doctor` prints what it
   found).
+- `bandage` on `PATH` (from `anveld-dev/bandage` releases; used by `verify-all.sh` and CI).
 - JDK 17, `zip`/`unzip`.
 - Android SDK platform 36, build-tools 36.0.0 and NDK `28.2.13676358` under
   `$HOME/services/android-sdk`. Provision idempotently:
@@ -20,6 +21,7 @@ test headlessly and build the APK; it cannot run the app on screen.
 bash scripts/venule doctor              # prerequisites
 bash scripts/venule check               # app check
 bash scripts/venule test                # all tests (add a substring to filter)
+bandage --fail-on warn                  # static analysis (dead code, dupes, complexity)
 bash scripts/build-android.sh           # dist/timer-blood.apk
 bash scripts/check-android-apk.sh       # APK signature/package/ABI/activity checks
 bash scripts/verify-all.sh              # full Linux host gate

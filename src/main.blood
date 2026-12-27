@@ -362,6 +362,7 @@ priv fn restore_strength(mut s: State, snap: core.SessionSnapshot, now_ms: u64) 
     }
     session.summary.sets_completed = sets
     session.summary.reps_total = reps
+    // bandage-ignore-next-line code-duplication -- distinct concrete session types (BreathSession vs StrengthSession) share identical pause/resume fast-forward sequence
     if !(session.state is .Done) && snap.progress_ms > 0u64 {
         let _tick = session.tick(now_ms + snap.progress_ms)
         if !(session.state is .Done) {

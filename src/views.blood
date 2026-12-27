@@ -121,28 +121,6 @@ priv fn center_text(mut v: venule.View<Msg>, key: str, text: str, pt: f32, color
     v.ui.text_box(key, text, .Fill, .Hug, st)
 }
 
-priv fn back_row(mut v: venule.View<Msg>, c: Copy) {
-    v.row { v =>
-        v.icon_button("chevron.left", c.back, Msg.Back)
-        v.space()
-    }
-}
-
-priv fn summary_line(mut v: venule.View<Msg>, label: str, value: str) {
-    v.row { v =>
-        v.text(label)
-        v.note(value)
-    }
-}
-
-priv fn stepper(mut v: venule.View<Msg>, label: str, value: str, dec_msg: Msg, inc_msg: Msg, dec_prefix: str, inc_prefix: str) {
-    v.row { v =>
-        v.text("${label}: ${value}")
-        v.icon_button("minus", "${dec_prefix} ${label}", dec_msg.clone())
-        v.icon_button("plus", "${inc_prefix} ${label}", inc_msg.clone())
-    }
-}
-
 priv fn stepper_bounded(
     mut v: venule.View<Msg>, label: str, value: str, can_dec: bool, can_inc: bool,
     dec_msg: Msg, inc_msg: Msg, dec_prefix: str, inc_prefix: str,
