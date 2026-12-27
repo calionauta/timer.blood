@@ -71,25 +71,6 @@ pub fn superset_editor_kind(lib: core.Library, kind: core.SessionKind) -> Vec<st
     ids
 }
 
-priv fn ss_program_exists(lib: core.Library, kind: core.SessionKind, id: str) -> bool {
-    match kind {
-        .Breathing => {
-            let i = 0u64
-            while i < lib.breathing.len() {
-                if lib.breathing[i].id == id { return true }
-                i += 1u64
-            }
-        },
-        .Strength => {
-            let i = 0u64
-            while i < lib.strength.len() {
-                if lib.strength[i].id == id { return true }
-                i += 1u64
-            }
-        },
-    }
-    false
-}
 
 pub fn superset_editor_new(kind: core.SessionKind, lib: core.Library) -> SupersetEditorState {
     let st = SupersetEditorState { kind: kind }

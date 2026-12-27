@@ -60,6 +60,22 @@ pub struct BreathSoundChoice {
     pub hold_empty_semitones: i64 = -4i64
 }
 
+pub fn style_key(style: BreathSoundStyle) -> str {
+    match style {
+        .GentleTide => "gentle_tide"
+        .OrganicWave => "continuous_tone"
+        .PineBreeze => "pine_breeze"
+        .FineRain => "fine_rain"
+        .CalmRiver => "calm_river"
+        .WindLeaves => "wind_leaves"
+        .LowHearth => "low_hearth"
+        .ValleyEcho => "valley_echo"
+        .HollowWood => "hollow_wood"
+        .Mist => "mist"
+        .GrassWind => "grass_wind"
+    }
+}
+
 pub fn sound_styles() -> [BreathSoundStyle; 11] {
     [
         .GentleTide, .PineBreeze, .FineRain, .CalmRiver, .WindLeaves,
@@ -324,24 +340,9 @@ priv fn wave_loop(r: WaveRecipe) -> Buffer {
         buf.samples[i] *= swell
         i += 1u64
     }
-    // Integer-cycle partials sum to zero DC; subtract any tiny residual with a constant
-    // (a constant is itself periodic, so the seam stays continuous), then normalize.
-    let dc = mean_of(buf)
-    let j: u64 = 0
-    while j < n {
-        buf.samples[j] -= dc.to_f32()
-        j += 1u64
-    }
-    let pk = peak_abs(buf)
-    if pk > 0.0 {
-        let g = r.peak / pk
-        let m: u64 = 0
-        while m < n {
-            buf.samples[m] *= g
-            m += 1u64
-        }
-    }
-    buf
+    // Integer-cycle partials sum to zero DC; finish_texture subtracts a constant
+    // residual (periodic over the loop) and normalizes without touching the seam.
+    finish_texture(move buf, r.peak)
 }
 
 const AMBIENT_RECIPE: WaveRecipe = WaveRecipe {
@@ -486,22 +487,7 @@ priv fn continuous_loop(semitones: i64) -> Buffer {
         buf.samples[i] *= swell
         i += 1u64
     }
-    let dc = mean_of(buf)
-    let j: u64 = 0
-    while j < n {
-        buf.samples[j] -= dc.to_f32()
-        j += 1u64
-    }
-    let pk = peak_abs(buf)
-    if pk > 0.0 {
-        let g = r.peak / pk
-        let m: u64 = 0
-        while m < n {
-            buf.samples[m] *= g
-            m += 1u64
-        }
-    }
-    buf
+    finish_texture(move buf, r.peak)
 }
 
 @derive(Copy, Eq)

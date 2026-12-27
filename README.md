@@ -17,22 +17,24 @@ Settings.
   name, prepare lead-in and either a fixed number of rounds or a total duration.
 - Optional natural variation per phase (0–50% amplitude) keeps sessions from feeling mechanical.
 - The player shows two concentric progress rings (current phase and whole session), an orb that
-  expands and collapses with the breath, phase countdown, next phase, round progress and a
-  summary of what was completed.
+  expands and collapses with the breath, round/subtitle context, phase countdown, next phase and
+  a summary of what was completed. Breathing and strength share the same card template, ring
+  position and responsive size, with bottom-aligned shared controls clear of the system bar.
 - Shared player controls: Pause/Resume, Skip and Stop with confirmation.
 - Choose how each phase sounds: 10 calm, realistic synthesized nature textures (Gentle tide, Pine
   breeze, Fine rain, Calm river, Wind in leaves, Low hearth, Valley echo, Hollow wood, Mist and
   Grass wind), plus the original **Continuous tone** as an extra option. Movement
   (inhale/exhale) and pause (holds) have independent picks, semitone offsets (−12..+12) and
-  two-second previews.
+  two-second previews that toggle to a stop button while playing.
 
 ### Strength training
 
 - Create ordered workouts from exercises with sets of time or reps, optional names, rest between
   sets and an optional rest after each exercise.
 - Timed sets count down; rep sets can be counted manually or paced automatically.
-- During a set the rings show the current set progress and total session time, with time or reps
-  centered inside. Manual sets include a **Complete set** action.
+- During a set the rings show the current set progress and total session time; time or reps sit in
+  the shared info block below the ring, matching breathing. Manual sets include a **Complete set**
+  action.
 - Pause/Resume, Skip, Stop with confirmation, rest extension (+15 s) and finish-to-summary.
 - Optional 3-second pre-change warning (banner and 3-2-1 tones), set/rest cues, separate
   exercise/rest metronomes and an ambient bed during breathing sessions.

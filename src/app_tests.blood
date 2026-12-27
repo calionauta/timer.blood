@@ -267,6 +267,36 @@ test "strength outer ring tracks whole session while inner ring resets" {
     assert rest_total > rest_phase
 }
 
+test "breathing and strength players share the same template geometry" {
+    let breath = venule.try_app<app.State, app.Msg>(app.State {})
+    assert breath.tap("New breathing")
+    assert breath.tap("Save")
+    assert breath.tap("Start")
+    assert breath.shows("Get ready")
+    let bp = match breath.find("Pause") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let bs = match breath.find("Skip") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let bt = match breath.find("Stop") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let bg = match breath.find("Get ready") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+
+    let strength = venule.try_app<app.State, app.Msg>(app.State {})
+    assert strength.tap("Strength")
+    assert strength.tap("New strength")
+    assert strength.tap("Save")
+    assert strength.tap("Start")
+    assert strength.shows("Get ready")
+    let sp = match strength.find("Pause") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let ss = match strength.find("Skip") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let st = match strength.find("Stop") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+    let sg = match strength.find("Get ready") { .Some(r) => r, .None => { assert(false); ui.Rect { x: 0.0, y: -1.0, w: 0.0, h: 0.0 } } }
+
+    assert std.f32.abs(bp.y - sp.y) < 0.01
+    assert std.f32.abs(bs.y - ss.y) < 0.01
+    assert std.f32.abs(bt.y - st.y) < 0.01
+    assert std.f32.abs(bg.y - sg.y) < 0.01
+    assert std.f32.abs(bp.h - sp.h) < 0.01
+    assert std.f32.abs(bt.w - st.w) < 0.01
+}
+
 test "strength player fits compact viewport with bottom controls visible" {
     let phone = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
         venule.Simple.open<app.State, app.Msg>("", app.State {}), 360.0, 640.0)
@@ -458,7 +488,8 @@ test "manual reps show live count and action button" {
     let phone = venule.try_app<app.State, app.Msg>(move st)
     assert phone.shows("Timer Blood")
     assert phone.tap("Start")
-    assert phone.shows("3 Reps")
+    assert phone.shows("Reps")
+    assert phone.shows("3")
     assert phone.shows("Complete set")
     assert phone.tap("Complete set")
     assert phone.shows("Summary")
@@ -1075,6 +1106,17 @@ test "settings breathing: pick style, preview and edit signed semitone offsets" 
     let sounds_before = sound_requests(phone)
     assert phone.tap("Preview Inhale")
     assert sound_requests(phone) == sounds_before + 1u64
+    assert phone.shows("Stop preview Inhale")
+    assert phone.tap("Stop preview Inhale")
+    assert phone.app.state.preview_req == 0u32
+    assert sound_requests(phone) == sounds_before + 1u64
+    assert phone.shows("Preview Inhale")
+    assert phone.tap("Preview Inhale")
+    assert sound_requests(phone) == sounds_before + 2u64
+    let finished_req = phone.requests[phone.requests.len() - 1u64]
+    assert phone.reply(finished_req.id, true, ["finished", "2000"], [])
+    assert phone.app.state.preview_req == 0u32
+    assert phone.shows("Preview Inhale")
     assert phone.tap("Gentle tide")
     assert phone.shows("● Gentle tide · Selected")
     assert phone.shows("○ Pine breeze")
@@ -1082,6 +1124,12 @@ test "settings breathing: pick style, preview and edit signed semitone offsets" 
     let sheet_sounds = sound_requests(phone)
     assert phone.tap("Preview Fine rain")
     assert sound_requests(phone) == sheet_sounds + 1u64
+    assert phone.shows("Stop preview Fine rain")
+    assert phone.tap("Stop preview Fine rain")
+    assert phone.app.state.preview_req == 0u32
+    assert phone.shows("Preview Fine rain")
+    assert phone.tap("Preview Fine rain")
+    assert sound_requests(phone) == sheet_sounds + 2u64
     assert phone.tap("○ Fine rain")
     assert phone.app.state.breath_tones.inhale is sound.BreathSoundStyle.FineRain
     assert phone.app.state.breath_tones.exhale is sound.BreathSoundStyle.FineRain

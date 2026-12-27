@@ -87,7 +87,7 @@ pub enum SettingsMsg {
     ResumePrompt
     OpenBreathSoundPicker { group: sound.BreathSoundGroup }
     SelectBreathSound { group: sound.BreathSoundGroup, style: sound.BreathSoundStyle }
-    PreviewBreathSound { style: sound.BreathSoundStyle, semitones: i64 }
+    PreviewBreathSound { key: str, style: sound.BreathSoundStyle, semitones: i64 }
     OffsetSemitones { tone: sound.BreathPhaseTone, delta: i64 }
     OffsetSemitonesEdit { tone: sound.BreathPhaseTone, edit: NumberEdit }
 }
@@ -189,6 +189,7 @@ pub struct State {
     pub breath_tone_req: u32 = 0u32
     pub breath_tone_phase: Option<core.BreathState> = .None
     pub preview_req: u32 = 0u32
+    pub preview_key: str = ""
     pub breath_tones: sound.BreathSoundChoice = sound.BreathSoundChoice {}
     pub rhythms: core.RhythmSettings = core.RhythmSettings {}
     pub breath_rhythm_view: RhythmView = RhythmView {}
@@ -503,6 +504,18 @@ priv fn start_superset(mut s: State, index: u64, now_ms: u64, mut phone: venule.
     }
 }
 
+priv fn resume_superset(s: State, snap: core.SessionSnapshot, kind: core.SessionKind) -> Option<core.SupersetProgram> {
+    let sidx = match core.find_superset(s.library, snap.program_id.clone()) {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let sp = s.library.supersets[sidx].clone()
+    if sp.kind != kind || superset_validation(sp, s.library) is .Some(_) {
+        return .None
+    }
+    .Some(sp)
+}
+
 priv fn restore_breath(mut s: State, snap: core.SessionSnapshot, now_ms: u64) -> bool {
     let session = match snapshot_program(s.library, snap) {
         .Some(idx) => {
@@ -510,13 +523,9 @@ priv fn restore_breath(mut s: State, snap: core.SessionSnapshot, now_ms: u64) ->
             core.BreathSession.new(move program, 0u64)
         },
         .None => {
-            let sidx = match core.find_superset(s.library, snap.program_id.clone()) {
-                .Some(i) => i,
+            let sp = match resume_superset(s, snap, .Breathing) {
+                .Some(v) => v,
                 .None => return false,
-            }
-            let sp = s.library.supersets[sidx].clone()
-            if !(sp.kind is .Breathing) || superset_validation(sp, s.library) is .Some(_) {
-                return false
             }
             let blocks = match try core.resolve_breath_blocks(s.library, sp.clone()) {
                 .Err(_) => return false,
@@ -559,13 +568,9 @@ priv fn restore_strength(mut s: State, snap: core.SessionSnapshot, now_ms: u64) 
     let program = match snapshot_program(s.library, snap) {
         .Some(idx) => s.library.strength[idx].clone(),
         .None => {
-            let sidx = match core.find_superset(s.library, snap.program_id.clone()) {
-                .Some(i) => i,
+            let sp = match resume_superset(s, snap, .Strength) {
+                .Some(v) => v,
                 .None => return false,
-            }
-            let sp = s.library.supersets[sidx].clone()
-            if !(sp.kind is .Strength) || superset_validation(sp, s.library) is .Some(_) {
-                return false
             }
             match resolve_strength_superset(s, sp) {
                 .Some(p) => p,
@@ -857,6 +862,7 @@ priv fn stop_preview(mut s: State, mut phone: venule.Cmds<Msg>) {
         phone.raw.cancel(s.preview_req)
         s.preview_req = 0u32
     }
+    s.preview_key = ""
 }
 
 priv fn rhythm_storage(s: State, kind: core.SessionKind) -> core.KindRhythm {
@@ -929,13 +935,6 @@ priv fn rhythm_editor_put_time(mut s: State, weekday: u8, index: u64, add: bool,
         return
     }
     s.rhythm_editor.draft = draft.with_day(weekday, times)
-}
-
-priv fn rhythm_view_for(s: State, kind: core.SessionKind) -> RhythmView {
-    match kind {
-        .Breathing => s.breath_rhythm_view.clone(),
-        .Strength => s.strength_rhythm_view.clone(),
-    }
 }
 
 priv fn set_rhythm_view(mut s: State, kind: core.SessionKind, view: RhythmView) {
@@ -1013,21 +1012,28 @@ priv fn set_settings(mut s: State, mut phone: venule.Cmds<Msg>, move msg: Settin
             s.breath_tones = s.breath_tones.set_group_style(group, style)
             s.sheet = .None
         },
-        .PreviewBreathSound { style, semitones } => {
-            if s.preview_req != 0u32 { phone.raw.cancel(s.preview_req); s.preview_req = 0u32 }
-            if s.settings.volume > 0u64 {
+        .PreviewBreathSound { key, style, semitones } => {
+            let same = s.preview_req != 0u32 && s.preview_key == key
+            stop_preview(mut s, mut phone)
+            if !same && s.settings.volume > 0u64 {
                 let data = sound.wav16(sound.preview_loop(style, semitones))
                 if data.len() > 0u64 {
                     let vol = s.settings.volume.to_f32() / 100.0
-                    s.preview_req = phone.raw.play_sound_bytes(data, false, vol)
+                    let req = phone.raw.play_sound_bytes(data, false, vol)
+                    if req != 0u32 {
+                        s.preview_req = req
+                        s.preview_key = key
+                    }
                 }
             }
         },
         .OffsetSemitones { tone, delta } => {
+            stop_preview(mut s, mut phone)
             let v = s.breath_tones.semitones_for(tone) + delta
             s.breath_tones = s.breath_tones.set_tone_semitones(tone, v)
         },
         .OffsetSemitonesEdit { tone, edit } => {
+            stop_preview(mut s, mut phone)
             let key = breath_tone_key(tone)
             let canonical = signed_text(s.breath_tones.semitones_for(tone))
             let clean = signed_edit_text(s.settings_draft, key, canonical, edit)
@@ -1093,11 +1099,12 @@ impl venule.App<Msg> for State {
                 s.sheet = .None
             },
             .SettingsTab { tab } => {
+                stop_preview(mut s, mut phone)
                 s.settings_tab = tab
                 s.settings_draft = NumberDraft {}
                 s.sheet = .None
             },
-            .OpenSettings => { s.stack.push(.Settings); s.settings_draft = NumberDraft {}; s.sheet = .None },
+            .OpenSettings => { stop_preview(mut s, mut phone); s.stack.push(.Settings); s.settings_draft = NumberDraft {}; s.sheet = .None },
             .OpenNewBreath => {
                 let ed = BreathEditorState {}
                 let d = core.BreathingProgram {}
@@ -1290,6 +1297,7 @@ impl venule.App<Msg> for State {
                 s.sheet = .None
             },
             .Back => {
+                stop_preview(mut s, mut phone)
                 if !(s.sheet is .None) {
                     s.sheet = .None
                 } else {
@@ -1577,13 +1585,13 @@ impl venule.App<Msg> for State {
             },
             .OpenRhythmDay { kind, day_key } => { s.sheet = .RhythmDayDetail { kind, day_key } },
             .RhythmRange { kind, mode } => {
-                let view = rhythm_view_for(s, kind)
+                let view = rhythm_view_of(s, kind)
                 view.mode = mode
                 view.offset = 0i64
                 set_rhythm_view(mut s, kind, view)
             },
             .RhythmShift { kind, delta } => {
-                let view = rhythm_view_for(s, kind)
+                let view = rhythm_view_of(s, kind)
                 view.offset += delta
                 set_rhythm_view(mut s, kind, view)
             },
@@ -1623,6 +1631,7 @@ impl venule.App<Msg> for State {
                 s.sheet = .None
             },
             .Background => {
+                stop_preview(mut s, mut phone)
                 s.background = true
                 match current_screen(s) {
                     .BreathPlayer => {
@@ -1649,6 +1658,17 @@ impl venule.App<Msg> for State {
         sync_ambient(mut s, mut phone)
         sync_breath_tone(mut s, mut phone)
         sync_awake(mut s, mut phone)
+    }
+
+    fn reply(mut s: Self, reply: venule.Reply, mut _phone: venule.Cmds<Msg>) -> bool {
+        if s.preview_req != 0u32 && reply.id == s.preview_req {
+            if !reply.more {
+                s.preview_req = 0u32
+                s.preview_key = ""
+            }
+            return true
+        }
+        false
     }
 
     fn event(s: Self, event: venule.PhoneEvent) -> Option<Msg> {
@@ -1678,6 +1698,7 @@ impl venule.App<Msg> for State {
         s.breath_tone_req = 0u32
         s.breath_tone_phase = .None
         s.preview_req = 0u32
+        s.preview_key = ""
         s.awake = false
         s.background = false
         s.sheet = .None

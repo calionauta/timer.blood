@@ -591,28 +591,7 @@ pub fn strength_error_text(e: core.StrengthError, c: Copy) -> str {
 /// Total planned duration of the draft: time sets, paced reps and rests count;
 /// manual reps sets have no timer and contribute 0.
 pub fn strength_estimate_ms(s: StrengthEditorState) -> u64 {
-    let p = strength_editor_program(s)
-    let steps = core.expand(p)
-    let total: u64 = 0u64
-    for step in steps {
-        match step {
-            .Work { spec, .. } => {
-                match spec {
-                    .Time { duration_ms } => { total += duration_ms },
-                    .Reps { target, pace_ms } => {
-                        match pace_ms {
-                            .Some(pace) => { total += target * pace },
-                            .None => {},
-                        }
-                    },
-                }
-            },
-            .Rest { duration_ms } => { total += duration_ms },
-            .ItemRest { duration_ms } => { total += duration_ms },
-            _ => {},
-        }
-    }
-    total
+    core.strength_program_estimate_ms(strength_editor_program(s))
 }
 
 pub fn strength_has_manual_reps(s: StrengthEditorState) -> bool {

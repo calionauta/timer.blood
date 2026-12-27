@@ -186,6 +186,7 @@ pub struct Copy {
     pub semitones_label: str
     pub semitones_hint: str
     pub preview_sound: str
+    pub preview_stop: str
     pub pick_sound: str
     pub sound_picker_hint: str
     pub sound_gentle_tide: str
@@ -513,8 +514,9 @@ pub fn copy(lang: core.Lang) -> Copy {
             semitones_label: "semitones"
             semitones_hint: "Each phase keeps its own offset: 0 is the original pitch, negative lower, positive higher."
             preview_sound: "Preview"
+            preview_stop: "Stop preview"
             pick_sound: "Choose sound"
-            sound_picker_hint: "Calm, organic textures. Tap a name to choose it; ▶ previews it."
+            sound_picker_hint: "Calm, organic textures. Tap a name to choose it; ▶ previews it and stops it."
             sound_gentle_tide: "Gentle tide"
             sound_continuous_tone: "Continuous tone"
             sound_pine_breeze: "Pine breeze"
@@ -773,8 +775,9 @@ pub fn copy(lang: core.Lang) -> Copy {
             semitones_label: "semitons"
             semitones_hint: "Cada fase guarda seu próprio deslocamento: 0 é o som original, negativo mais grave, positivo mais agudo."
             preview_sound: "Ouvir"
+            preview_stop: "Parar prévia"
             pick_sound: "Escolher som"
-            sound_picker_hint: "Texturas calmas e orgânicas. Toque no nome para escolher; ▶ ouve um trecho."
+            sound_picker_hint: "Texturas calmas e orgânicas. Toque no nome para escolher; ▶ ouve um trecho e para."
             sound_gentle_tide: "Maré mansa"
             sound_continuous_tone: "Tom contínuo"
             sound_pine_breeze: "Brisa de pinheiro"

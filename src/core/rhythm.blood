@@ -78,21 +78,6 @@ priv fn sort_times(times: Vec<RhythmTime>) -> Vec<RhythmTime> {
     out
 }
 
-priv fn clean_day(d: RhythmDay) -> Option<RhythmDay> {
-    if d.weekday > 6u8 { return .None }
-    let cleaned: Vec<RhythmTime> = []
-    for raw in d.times {
-        let t = RhythmTime.clean(raw)
-        let dup = false
-        for seen in cleaned.view_of() {
-            if RhythmTime.same(seen, t) { dup = true; break }
-        }
-        if !dup { cleaned.push(t) }
-    }
-    let sorted = sort_times(cleaned.clone())
-    if sorted.len() == 0u64 { return .None }
-    .Some(RhythmDay { weekday: d.weekday, times: sorted })
-}
 
 /// Returns a clean weekly rhythm: valid weekdays 0..6, sorted, one time list per day.
 pub fn WeeklyRhythm.normalized(w: WeeklyRhythm) -> WeeklyRhythm {

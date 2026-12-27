@@ -28,15 +28,17 @@ prepare lead-in. Editor uses stacked numeric fields (full-width label above trai
 total-duration steps, 1 s prepare steps) and shows both round total, calculated rounds and effective total duration.
 
 Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
-two concentric rings centered on screen: the inner ring fills with elapsed phase time and the
+two concentric rings centered in the shared player card: the inner ring fills with elapsed phase time and the
 larger outer ring tracks total session time (prepare plus the actual varied rounds). Exhale
 shrinks the orb linearly to full disappearance at the phase deadline so hold empty starts empty; reduced motion shows no orb
 during hold empty and a static orb in other phases while both rings keep tracking progress. The player also shows phase
-label, seconds, next-phase preview, current round, rounds done and rounds left. Its controls are
-centered with the content (Pause/Resume, Skip, Stop with confirmation sheet) using the same shared
-player-controls component as strength, with a bottom safety margin clear of the system navigation
-bar. The breathing and strength rings use one shared ring-stack component sized responsively
-(240 pt maximum, shrinking on short screens while staying identical between both players). While a
+label, seconds, next-phase preview, current round, rounds done and rounds left. Both active players
+use the same card template and vertical slots: fixed-height title/subtitle head, shared ring-stack
+component at the same position and responsive size (240 pt maximum, shrinking on short screens),
+fixed-height timer/phase/next info block below the ring, and a reserved bottom controls area so
+Pause/Resume, Skip and Stop stay aligned across breathing and strength (with a bottom safety margin
+clear of the system navigation bar). The orb is drawn only on breathing; strength uses the empty
+ring stack. While a
 phase runs, one seamless 8 s synthesized bed (distinct texture per inhale, hold full, exhale and
 hold empty) loops continuously and is cancelled on pause, phase change, stop, finish or when
 phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `BreathSoundChoice`
@@ -45,8 +47,10 @@ inhale/exhale, pause for holds; defaults `GentleTide` / `HollowWood`): 10 realis
 filtered-noise/formant/grain nature textures plus `OrganicWave` ("Continuous tone"), the original
 pitched wash kept as an extra option. Each phase also has a semitone offset (-12..+12; defaults
 inhale 0, exhale -2, hold full 0, hold empty -4). Settings previews a
-phase or style for 2 s and cancels any active preview on style pick, picker open or sheet close;
-the picker marks the selected style explicitly (visible and accessible). Ambient bed plays only on the breathing player when enabled and volume > 0.
+phase or style for 2 s; tapping the same preview button again stops it and the icon switches
+between play and stop while a preview is active. Preview state is cleared when playback finishes
+or fails, on style pick, picker open, offset edit, tab change, leaving Settings, sheet close or
+Back. The picker marks the selected style explicitly (visible and accessible). Ambient bed plays only on the breathing player when enabled and volume > 0.
 
 ## Strength
 
@@ -59,12 +63,14 @@ estimated duration (marked when manual reps are not counted).
 Strength session: lead-in prepare countdown (from Settings), then Work (timed countdown, manual
 complete-set action, or paced rep counter), Rest, optional item rest, done. When the Strength
 warning is enabled, the last 3 s before any timed transition (prepare, set, paced reps, rest)
-show a highlighted "In 3 s: next" banner and emit 3/2/1 countdown tones. A centered empty ring
-stack shows the inner ring tracking the current phase/set (timed progress, paced reps or manual
-reps) and the larger outer ring tracking total session time; the current time or rep count sits
-centered inside the ring. Manual sets also show the "Complete set" button. The player uses a
-fixed-height centered layout with the responsive ring stack and bottom controls kept in view and
-clear of the system bar without scrolling, matching breathing.
+show a highlighted "In 3 s: next" banner in the shared next-line slot and emit 3/2/1 countdown
+tones. The empty ring stack shares the same card template, position and responsive size as
+breathing: the inner ring tracks the current phase/set (timed progress, paced reps or manual reps)
+and the larger outer ring tracks total session time. The timer/reps value, phase label (Get ready,
+Time, Reps or Rest) and next transition sit in the same fixed-height info block below the ring as
+breathing. Manual sets show the "Complete set" button in the reserved controls area above the
+shared Pause/Resume, Skip and Stop rows, so all bottom controls stay in the same position across
+states without scrolling.
 Controls: Skip (work/rest), Complete set on manual sets, +15 s and Skip rest during rest,
 Pause/Resume, Stop with confirmation, summary (elapsed, sets, reps, skipped, finish).
 

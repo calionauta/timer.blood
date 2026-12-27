@@ -140,12 +140,25 @@ struct RingStage { stack: ui.Group, slot: ui.Group }
 /// The 240 pt design size shrinks on shorter phones to keep the controls and their safe margin visible.
 priv fn player_ring_pt(mut v: venule.View<Msg>) -> f32 {
     let vp = v.ui.vp()
-    let by_h = if vp.h >= 820.0 { 240.0 }
-        else if vp.h >= 760.0 { 216.0 }
-        else if vp.h >= 680.0 { 192.0 }
-        else if vp.h >= 600.0 { 168.0 }
-        else { 144.0 }
-    std.f32.max(120.0, std.f32.min(by_h, vp.w - 64.0))
+    std.f32.max(104.0, std.f32.min(std.f32.min(240.0, vp.h - 540.0), vp.w - 64.0))
+}
+
+priv fn player_body_open(mut v: venule.View<Msg>) -> ui.Group {
+    let look = v.look
+    v.ui.open_col("player", ui.Box {
+        w: .Fill, h: .Fill, gap: 8.0, align: .Center, justify: .Start,
+        pad: ui.Insets { left: look.edge, right: look.edge, top: 4.0, bottom: 28.0 },
+    })
+}
+
+priv fn player_hero_open(mut v: venule.View<Msg>) -> ui.Group {
+    v.ui.open_col("player_hero", ui.Box { w: .Fill, h: .Fill, gap: 0.0, align: .Center, justify: .Center })
+}
+
+priv fn player_controls_open(mut v: venule.View<Msg>) -> ui.Group {
+    v.ui.open_col("player_controls", ui.Box {
+        w: .Fill, h: .Hug, min_h: 164.0, gap: 8.0, align: .Center, justify: .End,
+    })
 }
 
 /// Shared player ring component: strength and breathing use the same stack, ring geometry and optional center orb.
@@ -183,12 +196,6 @@ priv fn player_ring_close(mut v: venule.View<Msg>, move stage: RingStage) {
     v.ui.end(move stage.slot)
 }
 
-priv fn player_ring_view(
-    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>,
-) {
-    let stage = player_ring_open(mut v, progress, total_progress, orb)
-    player_ring_close(mut v, move stage)
-}
 
 /// Shared Pause/Skip/Stop controls (plus optional rest-only actions) for both players.
 priv fn player_controls(mut v: venule.View<Msg>, paused: bool, rest: bool, c: Copy) {
@@ -202,6 +209,44 @@ priv fn player_controls(mut v: venule.View<Msg>, paused: bool, rest: bool, c: Co
     v.row { v =>
         v.quiet_button(c.skip, Msg.Skip)
         v.danger_button(c.stop, Msg.AskStop)
+    }
+}
+
+/// Shared active-session card: identical slots, ring geometry and vertical rhythm in both players.
+priv fn player_card(
+    mut v: venule.View<Msg>, title: str, subtitle: str,
+    progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+    main_text: str, phase_text: str, next_text: str, warn: bool,
+) {
+    let look = v.look
+    v.card { v =>
+        let head = v.ui.open_col("player_head", ui.Box {
+            w: .Fill, h: .Fixed { pt: 44.0 }, gap: 0.0, align: .Center, justify: .Center,
+        })
+        center_text(mut v, "player_title", title, 20.0, look.ink)
+        center_text(mut v, "player_subtitle", subtitle, look.small, look.muted)
+        v.ui.end(move head)
+        let stage = player_ring_open(mut v, progress, total_progress, orb)
+        player_ring_close(mut v, move stage)
+        let info = v.ui.open_col("player_info", ui.Box {
+            w: .Fill, h: .Fixed { pt: 132.0 }, gap: 0.0, align: .Center, justify: .Center,
+        })
+        big_text(mut v, "timer", main_text, 56.0, look.ink)
+        center_text(mut v, "phase", phase_text, 22.0, look.ink)
+        let slot = v.ui.open_col("player_next", ui.Box {
+            w: .Fill, h: .Fixed { pt: 34.0 }, gap: 0.0, align: .Center, justify: .Center,
+        })
+        if warn {
+            let st = v.ui.style(ui.Style {
+                font: ui.Font.sized(look.small, ui.FACE_SEMIBOLD), text_align: .Some(.Center)
+                pad: ui.Insets.xy(10.0, 4.0), radius: 10.0, bg: .Some(look.accent), color: .Some(look.on_accent)
+            })
+            v.ui.text_box("warn", next_text, .Fill, .Hug, st)
+        } else {
+            center_text(mut v, "next", next_text, look.small, look.muted)
+        }
+        v.ui.end(move slot)
+        v.ui.end(move info)
     }
 }
 
@@ -242,19 +287,7 @@ priv fn choice_tabs(mut v: venule.View<Msg>, key: str, labels: [str], taken: u64
     v.ui.end(move row)
 }
 
-priv fn back_row(mut v: venule.View<Msg>, c: Copy) {
-    v.row { v =>
-        v.icon_button("chevron.left", c.back, Msg.Back)
-        v.space()
-    }
-}
 
-priv fn summary_line(mut v: venule.View<Msg>, label: str, value: str) {
-    v.row { v =>
-        v.text(label)
-        v.note(value)
-    }
-}
 
 priv fn number_name(label: str) -> str {
     let raw = std.bytes.of_str(label)
@@ -264,6 +297,45 @@ priv fn number_name(label: str) -> str {
     }
     while end > 0u64 && raw[end - 1u64] == 32u8 { end -= 1u64 }
     label[0u64..end]
+}
+
+/// Shared outlined numeric field used by settings/editors and signed sound offsets.
+priv fn number_field(
+    mut v: venule.View<Msg>, key: str, field_label: str, value: str, draft: NumberDraft,
+    decimal: bool, text_mode: bool, changed: (move NumberEdit) -> Msg,
+) {
+    let look = v.look
+    let edge = look.ink.with_alpha(0.55)
+    let box = v.ui.open_stack("value ${key}", ui.Box {
+        w: .Fixed { pt: 96.0 }, h: .Hug,
+        style: v.ui.style(ui.Style { radius: look.radius, border_w: 1.0, border: .Some(edge) }),
+    })
+    let shown: str = if draft.key == key { draft.text.clone() } else { value.clone() }
+    let bytes = std.bytes.of_str(shown)
+    let field_text = ui.TextField {
+        value: shown.clone(), rev: std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
+        selection: ui.FieldSelection { anchor: shown.len, caret: shown.len }
+    }
+    let field_style = v.ui.style(ui.Style {
+        font: ui.Font.sized(look.text, ui.FACE_REGULAR), pad: ui.Insets.xy(10.0, 12.0)
+        radius: look.radius, color: .Some(look.ink), text_align: .Some(.Center)
+    })
+    venule.text_field(mut v.ui, key.clone(), field_label, field_text,
+        if text_mode { .Text } else if decimal { .Decimal } else { .Number },
+        ui.FieldSpec { h: .Fixed { pt: 48.0 }, style: field_style }) { move change =>
+        changed(NumberEdit {
+            start: change.selection.start(), end: change.selection.end()
+            kind: match change.operation {
+                .Backspace => .Backspace
+                .ForwardDelete => .ForwardDelete
+                .Select | .Undo | .Redo => .Keep
+                _ => .Replace
+            }
+            text: change.text.clone()
+        })
+    }
+    if v.ui.decl.len() > 0u64 { v.ui.decl.w[v.ui.decl.len() - 1u64] = .Fill }
+    v.ui.end(move box)
 }
 
 /// Stacked settings numeric field: full-width label above a right-aligned
@@ -289,37 +361,7 @@ priv fn number_control(
     let name = number_name(label)
     if can_dec { v.icon_button("minus", "${dec_prefix} ${name}", dec_msg.clone()) }
     else { disabled_icon(mut v, "minus") }
-    let edge = look.ink.with_alpha(0.55)
-    let box = v.ui.open_stack("value ${key}", ui.Box {
-        w: .Fixed { pt: 96.0 }, h: .Hug,
-        style: v.ui.style(ui.Style { radius: look.radius, border_w: 1.0, border: .Some(edge) }),
-    })
-    let shown: str = if draft.key == key { draft.text.clone() } else { value.clone() }
-    let bytes = std.bytes.of_str(shown)
-    let field_text = ui.TextField {
-        value: shown.clone(), rev: std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
-        selection: ui.FieldSelection { anchor: shown.len, caret: shown.len }
-    }
-    let field_style = v.ui.style(ui.Style {
-        font: ui.Font.sized(look.text, ui.FACE_REGULAR), pad: ui.Insets.xy(10.0, 12.0)
-        radius: look.radius, color: .Some(look.ink), text_align: .Some(.Center)
-    })
-    venule.text_field(mut v.ui, key.clone(), label.clone(), field_text,
-        if decimal { .Decimal } else { .Number },
-        ui.FieldSpec { h: .Fixed { pt: 48.0 }, style: field_style }) { move change =>
-        changed(NumberEdit {
-            start: change.selection.start(), end: change.selection.end()
-            kind: match change.operation {
-                .Backspace => .Backspace
-                .ForwardDelete => .ForwardDelete
-                .Select | .Undo | .Redo => .Keep
-                _ => .Replace
-            }
-            text: change.text.clone()
-        })
-    }
-    if v.ui.decl.len() > 0u64 { v.ui.decl.w[v.ui.decl.len() - 1u64] = .Fill }
-    v.ui.end(move box)
+    number_field(mut v, key, label.clone(), value, draft, decimal, false, changed)
     if can_inc { v.icon_button("plus", "${inc_prefix} ${name}", inc_msg.clone()) }
     else { disabled_icon(mut v, "plus") }
     v.ui.end(move controls)
@@ -628,7 +670,7 @@ priv fn rhythm_of(s: State, kind: core.SessionKind) -> core.KindRhythm {
     s.rhythms.for_kind(kind)
 }
 
-priv fn rhythm_view_of(s: State, kind: core.SessionKind) -> RhythmView {
+pub fn rhythm_view_of(s: State, kind: core.SessionKind) -> RhythmView {
     match kind {
         .Breathing => s.breath_rhythm_view.clone(),
         .Strength => s.strength_rhythm_view.clone(),
@@ -1073,47 +1115,20 @@ priv fn breath_style_name(style: sound.BreathSoundStyle, c: Copy) -> str {
 priv fn sound_offset_control(
     mut v: venule.View<Msg>, key: str, label: str, value: str, draft: NumberDraft,
     can_dec: bool, can_inc: bool, move dec_msg: Msg, move inc_msg: Msg,
-    changed: (move NumberEdit) -> Msg, move preview_msg: Msg, name: str, preview_prefix: str, dec_prefix: str, inc_prefix: str,
+    changed: (move NumberEdit) -> Msg, move preview_msg: Msg, name: str,
+    preview_prefix: str, preview_stop_prefix: str, playing: bool, dec_prefix: str, inc_prefix: str,
 ) {
     let look = v.look
     let wrapper = v.ui.open_col("offset ${key}", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Start })
     let head = v.ui.open_row("offset head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center })
     let label_style = v.ui.style(ui.Style { font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink) })
     v.ui.text_box("label", label, .Fill, .Hug, label_style)
-    v.icon_button("play.fill", "${preview_prefix} ${name}", move preview_msg)
+    v.icon_button(if playing { "stop.fill" } else { "play.fill" },
+        "${if playing { preview_stop_prefix.clone() } else { preview_prefix.clone() }} ${name}", move preview_msg)
     v.ui.end(move head)
     let controls = v.ui.open_row("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .End })
     if can_dec { v.icon_button("minus", "${dec_prefix} ${name}", move dec_msg) } else { disabled_icon(mut v, "minus") }
-    let edge = look.ink.with_alpha(0.55)
-    let box = v.ui.open_stack("value ${key}", ui.Box {
-        w: .Fixed { pt: 96.0 }, h: .Hug,
-        style: v.ui.style(ui.Style { radius: look.radius, border_w: 1.0, border: .Some(edge) }),
-    })
-    let shown: str = if draft.key == key { draft.text.clone() } else { value.clone() }
-    let bytes = std.bytes.of_str(shown)
-    let field_text = ui.TextField {
-        value: shown.clone(), rev: std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
-        selection: ui.FieldSelection { anchor: shown.len, caret: shown.len }
-    }
-    let field_style = v.ui.style(ui.Style {
-        font: ui.Font.sized(look.text, ui.FACE_REGULAR), pad: ui.Insets.xy(10.0, 12.0)
-        radius: look.radius, color: .Some(look.ink), text_align: .Some(.Center)
-    })
-    venule.text_field(mut v.ui, key.clone(), "${label} (${value})", field_text, .Text,
-        ui.FieldSpec { h: .Fixed { pt: 48.0 }, style: field_style }) { move change =>
-        changed(NumberEdit {
-            start: change.selection.start(), end: change.selection.end()
-            kind: match change.operation {
-                .Backspace => .Backspace
-                .ForwardDelete => .ForwardDelete
-                .Select | .Undo | .Redo => .Keep
-                _ => .Replace
-            }
-            text: change.text.clone()
-        })
-    }
-    if v.ui.decl.len() > 0u64 { v.ui.decl.w[v.ui.decl.len() - 1u64] = .Fill }
-    v.ui.end(move box)
+    number_field(mut v, key, "${label} (${value})", value, draft, false, true, changed)
     if can_inc { v.icon_button("plus", "${inc_prefix} ${name}", move inc_msg) } else { disabled_icon(mut v, "plus") }
     v.ui.end(move controls)
     v.ui.end(move wrapper)
@@ -1173,15 +1188,17 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: 1i64 } },
                             { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .Inhale, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: motion_style, semitones: s.breath_tones.inhale_semitones } },
-                            c.inhale, c.preview_sound, c.decrease, c.increase)
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.inhale_semitones", style: motion_style, semitones: s.breath_tones.inhale_semitones } },
+                            c.inhale, c.preview_sound, c.preview_stop.clone(),
+                            s.preview_req != 0u32 && s.preview_key == "settings.inhale_semitones", c.decrease, c.increase)
                         sound_offset_control(mut v, "settings.exhale_semitones", c.exhale, signed_text(s.breath_tones.exhale_semitones), d,
                             s.breath_tones.exhale_semitones > sound.MIN_SEMITONES, s.breath_tones.exhale_semitones < sound.MAX_SEMITONES,
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: 1i64 } },
                             { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .Exhale, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: motion_style, semitones: s.breath_tones.exhale_semitones } },
-                            c.exhale, c.preview_sound, c.decrease, c.increase)
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.exhale_semitones", style: motion_style, semitones: s.breath_tones.exhale_semitones } },
+                            c.exhale, c.preview_sound, c.preview_stop.clone(),
+                            s.preview_req != 0u32 && s.preview_key == "settings.exhale_semitones", c.decrease, c.increase)
                         section_title(mut v, c.sound_pause)
                         v.row { v =>
                             v.text(c.pick_sound)
@@ -1193,15 +1210,17 @@ priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: 1i64 } },
                             { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .HoldFull, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: pause_style, semitones: s.breath_tones.hold_full_semitones } },
-                            c.hold_full, c.preview_sound, c.decrease, c.increase)
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.hold_full_semitones", style: pause_style, semitones: s.breath_tones.hold_full_semitones } },
+                            c.hold_full, c.preview_sound, c.preview_stop.clone(),
+                            s.preview_req != 0u32 && s.preview_key == "settings.hold_full_semitones", c.decrease, c.increase)
                         sound_offset_control(mut v, "settings.hold_empty_semitones", c.hold_empty, signed_text(s.breath_tones.hold_empty_semitones), d,
                             s.breath_tones.hold_empty_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_empty_semitones < sound.MAX_SEMITONES,
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: -1i64 } },
                             Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: 1i64 } },
                             { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .HoldEmpty, edit } } },
-                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: pause_style, semitones: s.breath_tones.hold_empty_semitones } },
-                            c.hold_empty, c.preview_sound, c.decrease, c.increase)
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: "settings.hold_empty_semitones", style: pause_style, semitones: s.breath_tones.hold_empty_semitones } },
+                            c.hold_empty, c.preview_sound, c.preview_stop.clone(),
+                            s.preview_req != 0u32 && s.preview_key == "settings.hold_empty_semitones", c.decrease, c.increase)
                         v.note(c.semitones_hint)
                     }
                 }
@@ -1551,10 +1570,8 @@ priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     if !(bp.session.state is .Done) && !bp.stopped && !bp.session.paused {
         v.every("tick", 100u64, Msg.Tick)
     }
-    let body = v.ui.open_col("player", ui.Box {
-        w: .Fill, h: .Fill, gap: look.gap, align: .Center, justify: .Center,
-        pad: ui.Insets { left: look.edge, right: look.edge, top: look.gap, bottom: look.gap + 24.0 },
-    })
+    let body = player_body_open(mut v)
+    let hero = player_hero_open(mut v)
     if bp.session.state is .Done {
         v.card { v =>
             section_title(mut v, c.summary)
@@ -1570,36 +1587,30 @@ priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
             v.button(c.finish, Msg.Finish)
         }
     } else {
-        v.card { v =>
-            let head = v.ui.open_col("round_info", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 2.0 })
-            center_text(mut v, "round", breath_player_round_text(bp, c), v.look.text, v.look.muted)
-            center_text(mut v, "rounds", breath_player_rounds_count_text(bp, c), v.look.small, v.look.muted)
-            v.ui.end(move head)
-            let kind = breath_player_kind(bp.session.state)
-            let progress = breath_player_progress(bp)
-            player_ring_view(mut v, progress, breath_player_total_progress(bp),
-                .Some(orb_frame(kind, progress, bp.reduced_motion)))
-            let info = v.ui.open_col("phase_info", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 2.0 })
-            big_text(mut v, "timer", breath_player_seconds_text(bp), 64.0, look.ink)
-            center_text(mut v, "phase", breath_state_label(bp.session.state, c), 24.0, look.ink)
-            center_text(mut v, "next", breath_player_next_text(bp, c), v.look.small, v.look.muted)
-            v.ui.end(move info)
-        }
+        let kind = breath_player_kind(bp.session.state)
+        let progress = breath_player_progress(bp)
+        player_card(mut v, breath_player_round_text(bp, c), breath_player_rounds_count_text(bp, c),
+            progress, breath_player_total_progress(bp),
+            .Some(orb_frame(kind, progress, bp.reduced_motion)),
+            breath_player_seconds_text(bp), breath_state_label(bp.session.state, c),
+            breath_player_next_text(bp, c), false)
+    }
+    v.ui.end(move hero)
+    if !(bp.session.state is .Done) {
+        let controls = player_controls_open(mut v)
         player_controls(mut v, bp.session.paused, false, c)
+        v.ui.end(move controls)
     }
     v.ui.end(move body)
 }
 
 priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     let sp = s.strength_player
-    let look = v.look
     if !(sp.session.state is .Done) && !sp.stopped && !sp.session.paused {
         v.every("tick", 100u64, Msg.Tick)
     }
-    let body = v.ui.open_col("player", ui.Box {
-        w: .Fill, h: .Fill, gap: look.gap, align: .Center, justify: .Center,
-        pad: ui.Insets { left: look.edge, right: look.edge, top: look.gap, bottom: look.gap + 24.0 },
-    })
+    let body = player_body_open(mut v)
+    let hero = player_hero_open(mut v)
     if sp.session.state is .Done {
         let sm = sp.session.summary
         v.card { v =>
@@ -1624,58 +1635,44 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
             v.button(c.finish, Msg.Finish)
         }
     } else {
-        v.card { v =>
-            center_text(mut v, "item", strength_player_item_text(sp), 22.0, look.ink)
-            center_text(mut v, "set", strength_player_set_text(sp, c), v.look.text, v.look.muted)
-            let stage = player_ring_open(mut v, strength_player_progress(sp),
-                strength_player_total_progress(sp), .None)
-            let mid = v.ui.open_col("orb_middle", ui.Box {
-                w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 2.0,
-            })
-            match sp.session.state {
-                .Prepare => {
-                    center_text(mut v, "phase", c.prepare.clone(), 20.0, look.muted)
-                    big_text(mut v, "timer", strength_player_seconds_text(sp), 48.0, look.ink)
-                },
-                .WorkTime => {
-                    center_text(mut v, "phase", c.set_type_time.clone(), 20.0, look.muted)
-                    big_text(mut v, "timer", strength_player_seconds_text(sp), 48.0, look.ink)
-                },
-                .WorkReps => {
-                    let target = strength_player_reps_target(sp)
-                    if strength_player_reps_paced(sp) {
-                        center_text(mut v, "reps", "${sp.session.reps_done} / ${target}", 40.0, look.ink)
-                    } else {
-                        center_text(mut v, "reps", "${target} ${c.reps.clone()}", 40.0, look.ink)
-                    }
-                },
-                .Rest => {
-                    center_text(mut v, "phase", c.rest.clone(), 20.0, look.muted)
-                    big_text(mut v, "timer", strength_player_seconds_text(sp), 48.0, look.ink)
-                },
-                .Done => {},
-            }
-            v.ui.end(move mid)
-            player_ring_close(mut v, move stage)
-            if (sp.session.state is .WorkReps) && !strength_player_reps_paced(sp) {
-                v.button(c.complete_set.clone(), Msg.StrengthTap)
-            }
-            if s.settings.sounds.countdown && strength_player_warning_seconds(sp) > 0u64 {
-                let text = strength_player_warning_text(sp, c)
-                let st = v.ui.style(ui.Style {
-                    font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD)
-                    text_align: .Some(.Center)
-                    pad: ui.Insets.xy(12.0, 8.0)
-                    radius: 10.0
-                    bg: .Some(look.accent)
-                    color: .Some(look.on_accent)
-                })
-                v.ui.text_box("warn", text, .Fill, .Hug, st)
-            } else {
-                center_text(mut v, "next", strength_player_next_text(sp, c), v.look.small, v.look.muted)
-            }
+        let state = sp.session.state
+        let phase_text: str = match state {
+            .Prepare => c.prepare.clone(),
+            .WorkTime => c.set_type_time.clone(),
+            .WorkReps => c.reps.clone(),
+            .Rest => c.rest.clone(),
+            .Done => "",
+        }
+        let main_text: str = match state {
+            .Prepare | .WorkTime | .Rest => strength_player_seconds_text(sp),
+            .WorkReps => {
+                let target = strength_player_reps_target(sp)
+                if strength_player_reps_paced(sp) {
+                    "${sp.session.reps_done} / ${target}"
+                } else {
+                    "${target}"
+                }
+            },
+            .Done => "",
+        }
+        let warn = s.settings.sounds.countdown && strength_player_warning_seconds(sp) > 0u64
+        let next_text = if warn {
+            strength_player_warning_text(sp, c)
+        } else {
+            strength_player_next_text(sp, c)
+        }
+        player_card(mut v, strength_player_item_text(sp), strength_player_set_text(sp, c),
+            strength_player_progress(sp), strength_player_total_progress(sp), .None,
+            main_text, phase_text, next_text, warn)
+    }
+    v.ui.end(move hero)
+    if !(sp.session.state is .Done) {
+        let controls = player_controls_open(mut v)
+        if (sp.session.state is .WorkReps) && !strength_player_reps_paced(sp) {
+            v.button(c.complete_set.clone(), Msg.StrengthTap)
         }
         player_controls(mut v, sp.session.paused, sp.session.state is .Rest, c)
+        v.ui.end(move controls)
     }
     v.ui.end(move body)
 }
@@ -1808,9 +1805,17 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
                     let marker = if selected { "●" } else { "○" }
                     let name = breath_style_name(style, c)
                     let pick_label = if selected { "${marker} ${name.clone()} · ${c.selected_sound.clone()}" } else { "${marker} ${name.clone()}" }
+                    let preview_key = sound.style_key(style)
+                    let playing = s.preview_req != 0u32 && s.preview_key == preview_key
+                    let preview_label = if playing {
+                        "${c.preview_stop.clone()} ${name.clone()}"
+                    } else {
+                        "${c.preview_sound.clone()} ${name.clone()}"
+                    }
                     v.row { v =>
                         v.quiet_button(pick_label, Msg.SettingsMsg { msg: SettingsMsg.SelectBreathSound { group, style } })
-                        v.icon_button("play.fill", "${c.preview_sound.clone()} ${name}", Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style, semitones: preview_semitones } })
+                        v.icon_button(if playing { "stop.fill" } else { "play.fill" }, preview_label,
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { key: preview_key.clone(), style, semitones: preview_semitones } })
                     }
                 }
                 v.quiet_button(c.cancel, Msg.CloseSheet)

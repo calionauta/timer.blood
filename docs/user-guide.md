@@ -72,16 +72,20 @@ descanso e conclusão.
 - A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
   total; problemas de validação aparecem junto ao controle correspondente e desabilitam **Salvar**.
 
-Durante a sessão: o orbe cresce/diminui conforme a fase dentro de dois anéis concêntricos
-centralizados na tela — o interno marca a fase atual e o externo, maior e colado a ele, marca o
-tempo total da sessão (preparo mais as voltas com a variação aplicada). O orbe se contrai até sumir ao final de **Expire** e permanece vazio em
-**Segure vazio**; com **Reduzir movimento** ele fica oculto nessa fase, estático nas outras,
-e os anéis continuam marcando o progresso. Também aparecem o tempo restante, o nome da fase,
-**Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**. Controles fixos na parte inferior: **Pausar** /
-**Retomar**, **Pular** e **Encerrar** (pede confirmação), os mesmos botões da força. No fim, **Resumo** mostra tempo total e
-voltas, com **Concluir** para voltar à tela inicial. Durante cada fase toca uma onda suave e
-contínua (um timbre para inspirar, segurar, expirar e segurar vazio), interrompida ao pausar,
-trocar de fase, encerrar ou desligar **Fases da respiração**.
+Durante a sessão, respiração e força usam o mesmo modelo de tela: um cartão com título e subtítulo
+no topo, dois anéis concêntricos no mesmo componente, posição e tamanho responsivo (até 240 pt), o
+tempo/fase/próximo passo logo abaixo e os controles na mesma área inferior alinhada, com margem de
+segurança da barra do sistema. Na respiração, o orbe cresce/diminui conforme a fase dentro dos
+anéis — o interno marca a fase atual e o externo, maior e colado a ele, marca o tempo total da
+sessão (preparo mais as voltas com a variação aplicada). O orbe se contrai até sumir ao final de
+**Expire** e permanece vazio em **Segure vazio**; com **Reduzir movimento** ele fica oculto nessa
+fase, estático nas outras, e os anéis continuam marcando o progresso. Também aparecem o tempo
+restante, o nome da fase, **Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**.
+Controles inferiores: **Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confirmação). No fim,
+**Resumo** mostra tempo total e voltas, com **Concluir** para voltar à tela inicial. Durante cada
+fase toca uma das 11 texturas suaves (10 realistas e o Tom contínuo), uma escolha para movimento e
+outra para pausa, interrompida ao pausar, trocar de fase, encerrar ou desligar **Fases da
+respiração**.
 
 ## 3. Criar um programa de força
 
@@ -104,18 +108,19 @@ trocar de fase, encerrar ou desligar **Fases da respiração**.
   não entram na estimativa cronometrada.
 
 Durante a sessão: contagem **Prepare-se**, depois o item atual com fase (**Tempo**, **Descanso**
-ou repetições), número de série, tempo/contagem e próximos passos. Nos últimos 3 s antes de uma
-troca, um aviso visual destaca o próximo passo e o som de contagem dispara **3, 2, 1** (ligado
-por **Ajustes → Força → Avisar 3 s antes da troca**). No centro há dois anéis
-concêntricos no mesmo componente e tamanho da respiração (240 pt), sem elemento decorativo
-dentro: o interno marca a fase/série atual (tempo ou
-progresso das repetições) e o externo, maior e colado a ele, marca o tempo total da sessão; o
-tempo restante ou a contagem de repetições fica centralizado dentro do anel. Em **Repetições**
-manuais o alvo aparece como “3 Repetições” e o botão **Concluir série** encerra a série inteira
-(uma vez, após fazer as repetições); com ritmo automático o contador avança sozinho. Controles: **Pular** (série/descanso), **+15 s** e **Pular descanso** durante o
-descanso, **Pausar** / **Retomar**, **Encerrar** (confirmação). Os botões ficam fixos na parte
-inferior da tela, sem precisar rolar. O **Resumo** final mostra tempo total, séries, repetições e
-puladas. Em **Ajustes → Força** dá para ligar um **metrônomo** separado para a fase de
+ou **Repetições**), número de série, tempo/contagem e próximos passos. Nos últimos 3 s antes de uma
+troca, um aviso visual destaca o próximo passo na mesma linha de próximo passo e o som de contagem
+dispara **3, 2, 1** (ligado por **Ajustes → Força → Avisar 3 s antes da troca**). A tela reaproveita
+o mesmo cartão e posição da respiração: dois anéis concêntricos no mesmo componente e tamanho
+responsivo (até 240 pt), sem orbe dentro; o interno marca a fase/série atual (tempo ou progresso das
+repetições) e o externo, maior e colado a ele, marca o tempo total da sessão. O tempo restante ou a
+contagem de repetições, a fase e o próximo passo ficam no mesmo bloco abaixo do anel usado pela
+respiração. Em **Repetições** manuais, a fase mostra **Repetições** e o alvo é destacado acima do
+botão **Concluir série**, que encerra a série inteira (uma vez, após fazer as repetições); com
+ritmo automático o contador avança sozinho. Controles na mesma área inferior: **Pular**
+(série/descanso), **+15 s** e **Pular descanso** durante o descanso, **Pausar** / **Retomar**,
+**Encerrar** (confirmação), sem precisar rolar. O **Resumo** final mostra tempo total, séries,
+repetições e puladas. Em **Ajustes → Força** dá para ligar um **metrônomo** separado para a fase de
 treino/exercício e para o descanso: quando ligado, toca um clique suave a cada segundo, com a
 contagem reiniciada ao entrar em cada etapa.
 
@@ -152,7 +157,7 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco, Névoa, Vento nas gramas)
   e **Tom contínuo**, o som contínuo original mantido como opção extra; novos programas começam
   com Maré mansa no movimento e Tronco oco na pausa (preferências já salvas com Tom contínuo são
-  preservadas). Toque no nome para escolher ou no ▶ para ouvir cerca de 2 s. Cada fase tem **Deslocamento (semitons)** de -12 a +12 (0 =
+  preservadas). Toque no nome para escolher ou no ▶ para ouvir cerca de 2 s; enquanto toca, o botão vira ■ e interrompe a prévia. Cada fase tem **Deslocamento (semitons)** de -12 a +12 (0 =
   original; padrões Inspirar 0, Expirar -2, Segurar 0, Segurar vazio -4), editável por − / + ou
   digitando (aceita sinal negativo), com ▶ para pré-ouvir. **Sinal de troca de fase** (sino ao
   entrar em cada fase), **Som ambiente** (toca só na sessão de respiração, quando ligado e com

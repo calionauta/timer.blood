@@ -11,14 +11,6 @@ priv fn all_kinds() -> Vec<CueKind> {
     ]
 }
 
-priv fn all_tones() -> Vec<BreathPhaseTone> {
-    [
-        BreathPhaseTone.Inhale,
-        BreathPhaseTone.HoldFull,
-        BreathPhaseTone.Exhale,
-        BreathPhaseTone.HoldEmpty,
-    ]
-}
 
 priv fn same_samples(a: Buffer, b: Buffer) -> bool {
     if a.samples.len() != b.samples.len() {
@@ -140,27 +132,7 @@ test "synth: expected durations" {
     assert preview.samples[preview.samples.len() - 1u64] == 0.0
 }
 
-priv fn brightness(b: Buffer) -> f64 {
-    let num = 0.0
-    let den = 0.0
-    let i: u64 = 1
-    while i < b.samples.len() {
-        num += (b.samples[i] - b.samples[i - 1u64]).abs().to_f64()
-        den += b.samples[i].abs().to_f64()
-        i += 1u64
-    }
-    if den <= 0.0 { return 0.0 }
-    num / den
-}
 
-priv fn rms(b: Buffer) -> f64 {
-    let sum = 0.0
-    for x in b.samples.view_of() {
-        let f = x.to_f64()
-        sum += f * f
-    }
-    (sum / b.samples.len().to_f64()).sqrt()
-}
 
 test "synth: every organic style and phase offset is distinct" {
     let first: Option<Buffer> = .None
