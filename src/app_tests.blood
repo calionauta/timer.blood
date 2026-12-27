@@ -869,6 +869,67 @@ test "breathing phase bed loops while a phase runs and stops on pause/resume" {
     assert phone.app.state.breath_tone_playing == false
 }
 
+test "breathing phase bed hands over seamlessly and keeps identical sounds running" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.phase_bell = false
+    let p = core.BreathingProgram {}
+    p.id = "b-handoff"
+    p.name = "Handoff calm"
+    p.inhale_ms = 5000u64
+    p.exhale_ms = 5000u64
+    p.rounds = 1u64
+    st.library.breathing.push(p)
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start")
+    assert sound_requests(phone) == 1u64
+    let first_id = phone.requests[0u64].id
+    assert first_id == phone.app.state.breath_tone_req
+    assert phone.event(venule.PhoneEvent.Reply { reply: venule.Reply { id: first_id, ok: true, values: ["started", "1", "8000"], body: [], more: true } })
+    assert phone.app.state.breath_tone_started
+    phone.wait(5000u64)
+    assert phone.shows("Exhale")
+    let second = phone.app.state.breath_tone_req
+    assert second != first_id
+    assert phone.app.state.breath_tone_old_req == first_id
+    assert phone.app.state.breath_tone_started == false
+    assert phone.event(venule.PhoneEvent.Reply { reply: venule.Reply { id: first_id, ok: true, values: ["position", "250", "8000"], body: [], more: true } })
+    assert phone.app.state.breath_tone_old_req == first_id
+    assert phone.event(venule.PhoneEvent.Reply { reply: venule.Reply { id: second, ok: true, values: ["started", "2", "8000"], body: [], more: true } })
+    assert phone.app.state.breath_tone_old_req == 0u32
+    assert phone.app.state.breath_tone_started
+
+    let st2 = app.State {}
+    st2.settings.prepare_ms = 0u64
+    st2.settings.sounds.phase_bell = false
+    st2.breath_tones.inhale = sound.BreathSoundStyle.FineRain
+    st2.breath_tones.hold_full = sound.BreathSoundStyle.FineRain
+    st2.breath_tones.exhale = sound.BreathSoundStyle.FineRain
+    st2.breath_tones.hold_empty = sound.BreathSoundStyle.FineRain
+    st2.breath_tones.inhale_semitones = 0i64
+    st2.breath_tones.hold_full_semitones = 0i64
+    st2.breath_tones.exhale_semitones = 0i64
+    st2.breath_tones.hold_empty_semitones = 0i64
+    let p2 = core.BreathingProgram {}
+    p2.id = "b-same-bed"
+    p2.name = "Same bed calm"
+    p2.inhale_ms = 5000u64
+    p2.exhale_ms = 5000u64
+    p2.rounds = 1u64
+    st2.library.breathing.push(p2)
+    let phone2 = venule.try_app<app.State, app.Msg>(move st2)
+    assert phone2.tap("Start")
+    assert sound_requests(phone2) == 1u64
+    let same = phone2.app.state.breath_tone_req
+    assert phone2.event(venule.PhoneEvent.Reply { reply: venule.Reply { id: same, ok: true, values: ["started", "1", "8000"], body: [], more: true } })
+    phone2.wait(5000u64)
+    assert phone2.shows("Exhale")
+    assert phone2.app.state.breath_tone_req == same
+    assert phone2.app.state.breath_tone_old_req == 0u32
+    assert phone2.app.state.breath_tone_started
+    assert sound_requests(phone2) == 1u64
+}
+
 test "breathing phase bed follows the phase-sound setting and volume" {
     let st = app.State {}
     st.settings.prepare_ms = 0u64

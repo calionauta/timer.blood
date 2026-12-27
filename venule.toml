@@ -1,7 +1,7 @@
 [app]
 name = "timer-blood"
 display_name = "Timer Blood"
-version = "0.13.3"
+version = "0.13.4"
 icon = "assets/icon.png"
 
 [venule]
@@ -11,5 +11,5 @@ version = "0.0.3"
 application_id = "app.calionauta.timerblood"
 target_api = 36
 minimum_api = 28
-version_code = 25
+version_code = 26
 adaptive_icon_background = "#0a2420"

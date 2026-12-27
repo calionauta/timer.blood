@@ -6,6 +6,7 @@ pub fn wav16(b: Buffer) -> Vec<u8> {
     let out = std.bytes.Bytes.new()
     let n = b.samples.len()
     let data_len = n * 2u64
+    out.reserve(44u64 + data_len)
     out.push_str("RIFF")
     out.push_u32_le((36u64 + data_len).to_u32())
     out.push_str("WAVE")

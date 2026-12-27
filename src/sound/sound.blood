@@ -642,8 +642,12 @@ priv fn wrap_loop(raw: Buffer, n: u64) -> Buffer {
     let i: u64 = 0
     while i < n {
         out.samples[i] = if i < fade {
-            let w = raised_cos(i.to_f32() / fade.to_f32())
-            raw.samples[i] * w + raw.samples[n + i] * (1.0 - w)
+            // Equal-power crossfade keeps uncorrelated noise steady across the seam;
+            // a linear fade dips the loop's energy by up to 3 dB.
+            let ramp = i.to_f32() / fade.to_f32() * 0.25
+            let w = audio.fast_sin01(ramp)
+            let tail = audio.fast_sin01(0.25 + ramp)
+            raw.samples[i] * w + raw.samples[n + i] * tail
         } else {
             raw.samples[i]
         }
@@ -831,8 +835,10 @@ priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
         },
         .OrganicWave => {},
     }
-    add_tuning_layer(mut raw, n, style, factor)
+    // The tonal layer is periodic over exactly `n` frames, so wrap the noise/events
+    // first and add the tone afterward: no crossfade gain bump or phase loss on the tone.
     let looped = wrap_loop(raw, n)
+    add_tuning_layer(mut looped, n, style, factor)
     finish_texture(move looped, PHASE_PEAK)
 }
 

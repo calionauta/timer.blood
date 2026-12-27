@@ -191,6 +191,9 @@ pub struct State {
     pub strength_player: StrengthPlayerState = StrengthPlayerState {}
     pub breath_tone_playing: bool = false
     pub breath_tone_req: u32 = 0u32
+    pub breath_tone_old_req: u32 = 0u32
+    pub breath_tone_started: bool = false
+    pub breath_tone_sig: str = ""
     pub breath_tone_phase: Option<core.BreathState> = .None
     pub preview_req: u32 = 0u32
     pub discard_stop_log: bool = false
@@ -791,30 +794,54 @@ priv fn breath_voice(phase: core.BreathState) -> sound.BreathPhaseTone {
 }
 
 priv fn stop_breath_tone(mut s: State, mut phone: venule.Cmds<Msg>) {
-    if s.breath_tone_playing {
-        if s.breath_tone_req != 0u32 {
-            phone.raw.cancel(s.breath_tone_req)
-            s.breath_tone_req = 0u32
-        }
-        s.breath_tone_playing = false
-        s.breath_tone_phase = .None
+    if s.breath_tone_req != 0u32 {
+        phone.raw.cancel(s.breath_tone_req)
+        s.breath_tone_req = 0u32
     }
+    if s.breath_tone_old_req != 0u32 {
+        phone.raw.cancel(s.breath_tone_old_req)
+        s.breath_tone_old_req = 0u32
+    }
+    s.breath_tone_playing = false
+    s.breath_tone_started = false
+    s.breath_tone_sig = ""
+    s.breath_tone_phase = .None
 }
 
-/// Keeps one seamless phase loop playing from phase entry to pause/phase change/stop/finish.
+/// Keeps one seamless phase loop playing, handing over to the next loop only when
+/// the new player reports "started" so the old sound covers synthesis and prepare.
+/// When adjacent phases resolve to the same style and semitones, the loop keeps playing.
 priv fn sync_breath_tone(mut s: State, mut phone: venule.Cmds<Msg>) {
     match breath_tone_wanted(s) {
         .Some(phase) => {
-            if s.breath_tone_playing && s.breath_tone_phase == .Some(phase) { return }
-            stop_breath_tone(mut s, mut phone)
             let voice = breath_voice(phase)
             let style = s.breath_tones.style_for(voice)
             let semitones = s.breath_tones.semitones_for(voice)
+            let sig = "${sound.style_key(style)}:${semitones}"
+            if s.breath_tone_playing {
+                if s.breath_tone_sig == sig {
+                    s.breath_tone_phase = .Some(phase)
+                    return
+                }
+            }
+            let old_req = s.breath_tone_old_req
+            if s.breath_tone_req != 0u32 {
+                if s.breath_tone_started {
+                    if old_req != 0u32 && old_req != s.breath_tone_req {
+                        phone.raw.cancel(old_req)
+                    }
+                    s.breath_tone_old_req = s.breath_tone_req
+                } else {
+                    phone.raw.cancel(s.breath_tone_req)
+                }
+            }
             let data = sound.wav16(sound.phase_loop(style, semitones))
             if data.len() > 0u64 {
                 let vol = s.settings.volume.to_f32() / 100.0
                 s.breath_tone_req = phone.raw.play_sound_bytes(data, true, vol)
                 s.breath_tone_playing = true
+                s.breath_tone_started = false
+                s.breath_tone_sig = sig
                 s.breath_tone_phase = .Some(phase)
             }
         },
@@ -1744,7 +1771,7 @@ impl venule.App<Msg> for State {
         sync_awake(mut s, mut phone)
     }
 
-    fn reply(mut s: Self, reply: venule.Reply, mut _phone: venule.Cmds<Msg>) -> bool {
+    fn reply(mut s: Self, reply: venule.Reply, mut phone: venule.Cmds<Msg>) -> bool {
         if s.preview_req != 0u32 && reply.id == s.preview_req {
             if !reply.more {
                 s.preview_req = 0u32
@@ -1752,6 +1779,25 @@ impl venule.App<Msg> for State {
             }
             return true
         }
+        if s.breath_tone_req != 0u32 && reply.id == s.breath_tone_req {
+            if reply.more {
+                if reply.ok && reply.values.len() > 0u64 && reply.values[0u64] == "started" {
+                    s.breath_tone_started = true
+                    if s.breath_tone_old_req != 0u32 {
+                        let old = s.breath_tone_old_req
+                        phone.raw.cancel(old)
+                        s.breath_tone_old_req = 0u32
+                    }
+                }
+                return true
+            }
+            // Failed or ended early: forget the request without retrying every tick.
+            // Any previous loop stays tracked in breath_tone_old_req until the next change.
+            s.breath_tone_req = 0u32
+            s.breath_tone_started = false
+            return true
+        }
+        if s.breath_tone_old_req != 0u32 && reply.id == s.breath_tone_old_req { return true }
         false
     }
 
@@ -1778,6 +1824,9 @@ impl venule.App<Msg> for State {
         s.strength_player = StrengthPlayerState {}
         s.breath_tone_playing = false
         s.breath_tone_req = 0u32
+        s.breath_tone_old_req = 0u32
+        s.breath_tone_started = false
+        s.breath_tone_sig = ""
         s.breath_tone_phase = .None
         s.preview_req = 0u32
         s.preview_key = ""
