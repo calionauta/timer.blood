@@ -4,13 +4,105 @@ namespace sound
 @derive(Copy, Eq)
 pub enum CueKind {
     Tick
+    Metronome
     SetEnd
     RestEnd
     Complete
-    BreathInhale
-    BreathHoldFull
-    BreathExhale
-    BreathHoldEmpty
+    PhaseChange
+}
+
+/// Continuous breathing-phase timbre. One voice per phase so a phase can
+/// later pick its own style without changing playback callers.
+@derive(Copy, Eq)
+pub enum BreathPhaseTone {
+    Inhale
+    HoldFull
+    Exhale
+    HoldEmpty
+}
+
+/// Selectable timbre family for a breathing phase. Add variants here and
+/// map them in `phase_loop`; persisted settings can keep this enum.
+@derive(Copy, Eq, std.Json)
+pub enum BreathSoundStyle {
+    GentleTide
+    OrganicWave
+    PineBreeze
+    FineRain
+    CalmRiver
+    WindLeaves
+    LowHearth
+    ValleyEcho
+    HollowWood
+    Mist
+    GrassWind
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum BreathSoundGroup {
+    Motion
+    Pause
+}
+
+pub const MIN_SEMITONES: i64 = -12i64
+pub const MAX_SEMITONES: i64 = 12i64
+
+/// Two calm organic textures (movement and pause), each phase with its own offset.
+@derive(Copy, Eq, std.Json)
+pub struct BreathSoundChoice {
+    pub inhale: BreathSoundStyle = .GentleTide
+    pub hold_full: BreathSoundStyle = .HollowWood
+    pub exhale: BreathSoundStyle = .GentleTide
+    pub hold_empty: BreathSoundStyle = .HollowWood
+    pub inhale_semitones: i64 = 0i64
+    pub hold_full_semitones: i64 = 0i64
+    pub exhale_semitones: i64 = -2i64
+    pub hold_empty_semitones: i64 = -4i64
+}
+
+pub fn sound_styles() -> [BreathSoundStyle; 11] {
+    [
+        .GentleTide, .PineBreeze, .FineRain, .CalmRiver, .WindLeaves,
+        .LowHearth, .ValleyEcho, .HollowWood, .Mist, .GrassWind, .OrganicWave,
+    ]
+}
+
+pub fn BreathSoundChoice.style_for(c: BreathSoundChoice, tone: BreathPhaseTone) -> BreathSoundStyle {
+    match tone {
+        .Inhale => c.inhale,
+        .HoldFull => c.hold_full,
+        .Exhale => c.exhale,
+        .HoldEmpty => c.hold_empty,
+    }
+}
+
+pub fn BreathSoundChoice.semitones_for(c: BreathSoundChoice, tone: BreathPhaseTone) -> i64 {
+    match tone {
+        .Inhale => c.inhale_semitones,
+        .HoldFull => c.hold_full_semitones,
+        .Exhale => c.exhale_semitones,
+        .HoldEmpty => c.hold_empty_semitones,
+    }
+}
+
+pub fn BreathSoundChoice.set_tone_semitones(mut c: BreathSoundChoice, tone: BreathPhaseTone, value: i64) -> BreathSoundChoice {
+    let v = clamp_semitones(value)
+    match tone {
+        .Inhale => { c.inhale_semitones = v },
+        .HoldFull => { c.hold_full_semitones = v },
+        .Exhale => { c.exhale_semitones = v },
+        .HoldEmpty => { c.hold_empty_semitones = v },
+    }
+    c
+}
+
+pub fn BreathSoundChoice.style_for_group(c: BreathSoundChoice, group: BreathSoundGroup) -> BreathSoundStyle {
+    match group { .Motion => c.inhale, .Pause => c.hold_full }
+}
+
+pub fn BreathSoundChoice.set_group_style(mut c: BreathSoundChoice, group: BreathSoundGroup, style: BreathSoundStyle) -> BreathSoundChoice {
+    match group { .Motion => { c.inhale = style; c.exhale = style }, .Pause => { c.hold_full = style; c.hold_empty = style } }
+    c
 }
 
 /// Mono 48 kHz f32 PCM buffer (samples are linear amplitude, [-1.0, 1.0]).
@@ -23,6 +115,8 @@ pub const SAMPLE_RATE: u32 = 48000u32
 pub const AMBIENT_MS: u64 = 8000
 /// Peak ceiling for every rendered buffer (about -10.5 dBFS, below the -6 dBFS ceiling).
 pub const TARGET_PEAK: f32 = 0.30
+/// Continuous phase beds sit slightly below the ambient bed so both can play together.
+pub const PHASE_PEAK: f32 = 0.24
 /// Shortest attack/release ramp used anywhere (card floor is 8 ms).
 pub const MIN_EDGE_MS: u64 = 12u64
 
@@ -139,13 +233,11 @@ priv fn finalize_cue(move buf: Buffer, target_peak: f32) -> Buffer {
 pub fn cue_duration_ms(kind: CueKind) -> u64 {
     match kind {
         .Tick => 120,
+        .Metronome => 90,
         .SetEnd => 360,
         .RestEnd => 420,
         .Complete => 1200,
-        .BreathInhale => 220,
-        .BreathHoldFull => 220,
-        .BreathExhale => 220,
-        .BreathHoldEmpty => 220,
+        .PhaseChange => 380,
     }
 }
 
@@ -160,6 +252,10 @@ pub fn render(kind: CueKind) -> Buffer {
         .Tick => {
             // One soft high bell pulse for a countdown tick.
             add_bell(mut buf, 880.0, 1.0, 0, 120, MIN_EDGE_MS, 60)
+        },
+        .Metronome => {
+            // Shorter, lower click so it stays distinct from the countdown bell.
+            add_bell(mut buf, 660.0, 1.0, 0, 90, MIN_EDGE_MS, 65)
         },
         .SetEnd => {
             // Soft double-tone: the same gentle pitch twice.
@@ -177,60 +273,54 @@ pub fn render(kind: CueKind) -> Buffer {
             add_bell(mut buf, 659.25, 0.5, 60, 1140, 30, 600)
             add_bell(mut buf, 783.99, 0.5, 120, 1080, 30, 600)
         },
-        .BreathInhale => {
-            add_bell(mut buf, 392.0, 0.8, 0, 220, 25, 110)
-        },
-        .BreathHoldFull => {
-            add_bell(mut buf, 523.25, 0.8, 0, 220, 25, 110)
-        },
-        .BreathExhale => {
-            add_bell(mut buf, 329.63, 0.8, 0, 220, 25, 110)
-        },
-        .BreathHoldEmpty => {
-            add_bell(mut buf, 261.63, 0.8, 0, 220, 25, 110)
+        .PhaseChange => {
+            // Clear high glass bell, brighter and shorter than the strength end cues.
+            add_bell(mut buf, 1174.66, 1.0, 0, 380, 8, 220)
+            add_bell(mut buf, 1760.0, 0.32, 18, 330, 8, 190)
         },
     }
     finalize_cue(move buf, TARGET_PEAK)
 }
 
-/// Seamless 8 s ambient breathing bed: a filtered pad plus soft noise-like partials
-/// with one slow swell. Every partial has an integer number of cycles over the loop,
-/// so the wrap is sample-continuous by construction. Deterministic, no IO.
-pub fn ambient_loop() -> Buffer {
+@derive(Copy)
+priv struct WaveRecipe {
+    cycles: [u64; 16]
+    amps: [f32; 16]
+    swell_mid: f32
+    swell_depth: f32
+    swell_phase: f32
+    peak: f32
+}
+
+/// Seamless additive bed: every partial has an integer number of cycles over the
+/// loop and the slow swell is periodic, so the wrap is continuous by construction.
+priv fn wave_loop(r: WaveRecipe) -> Buffer {
     let n = ms_to_frames(AMBIENT_MS)
     let nf = n.to_f32()
     let buf = Buffer {
         sample_rate: SAMPLE_RATE
         samples: Vec.filled(n, 0.0)
     }
-    // Cycles per 8 s loop (freq_hz * 8): pad chord + dense low "filtered noise" partials.
-    let cycles: [u64; 16] = [
-        880, 1319, 1761, 2091, 2639, 3520,
-        1231, 1451, 1687, 1933, 2179, 2417, 2671, 2911, 3169, 3407,
-    ]
-    let amps: [f32; 16] = [
-        0.50, 0.34, 0.28, 0.20, 0.16, 0.10,
-        0.055, 0.050, 0.045, 0.040, 0.036, 0.032, 0.028, 0.024, 0.020, 0.018,
-    ]
     let p: u64 = 0
-    while p < cycles.len() {
-        let k = cycles[p]
-        let amp = amps[p]
-        let phase0 = ((p * 37u64 + 11u64) % 97u64).to_f32() / 97.0
-        let q: u64 = 0
-        let i: u64 = 0
-        while i < n {
-            buf.samples[i] += audio.fast_sin01(q.to_f32() / nf + phase0) * amp
-            q += k
-            if q >= n { q -= n }
-            i += 1u64
+    while p < 16u64 {
+        let k = r.cycles[p]
+        let amp = r.amps[p]
+        if amp > 0.0 && k > 0u64 {
+            let phase0 = ((p * 37u64 + 11u64) % 97u64).to_f32() / 97.0
+            let q: u64 = 0
+            let i: u64 = 0
+            while i < n {
+                buf.samples[i] += audio.fast_sin01(q.to_f32() / nf + phase0) * amp
+                q += k
+                if q >= n { q -= n }
+                i += 1u64
+            }
         }
         p += 1u64
     }
-    // Slow swell: 0.10 at the seam, peaking at 1.0 mid-loop; periodic over the loop.
     let i: u64 = 0
     while i < n {
-        let swell = 0.55 - 0.45 * audio.fast_sin01(i.to_f32() / nf + 0.25)
+        let swell = r.swell_mid - r.swell_depth * audio.fast_sin01(i.to_f32() / nf + r.swell_phase)
         buf.samples[i] *= swell
         i += 1u64
     }
@@ -244,7 +334,7 @@ pub fn ambient_loop() -> Buffer {
     }
     let pk = peak_abs(buf)
     if pk > 0.0 {
-        let g = TARGET_PEAK / pk
+        let g = r.peak / pk
         let m: u64 = 0
         while m < n {
             buf.samples[m] *= g
@@ -252,4 +342,502 @@ pub fn ambient_loop() -> Buffer {
         }
     }
     buf
+}
+
+const AMBIENT_RECIPE: WaveRecipe = WaveRecipe {
+    cycles: [
+        880, 1319, 1761, 2091, 2639, 3520,
+        1231, 1451, 1687, 1933, 2179, 2417, 2671, 2911, 3169, 3407,
+    ]
+    amps: [
+        0.50, 0.34, 0.28, 0.20, 0.16, 0.10,
+        0.055, 0.050, 0.045, 0.040, 0.036, 0.032, 0.028, 0.024, 0.020, 0.018,
+    ]
+    swell_mid: 0.55
+    swell_depth: 0.45
+    swell_phase: 0.25
+    peak: TARGET_PEAK
+}
+
+// The four phase beds deliberately occupy different registers and brightness:
+// inhale bright/airy, hold full warm/steady, exhale low/deep, hold empty soft/sparse.
+const INHALE_RECIPE: WaveRecipe = WaveRecipe {
+    cycles: [
+        3520, 4186, 4699, 5274, 5873, 6272,
+        3733, 4001, 4317, 4643, 4967, 5279, 5591, 5917, 6151, 6401,
+    ]
+    amps: [
+        0.50, 0.34, 0.27, 0.20, 0.14, 0.10,
+        0.060, 0.054, 0.048, 0.043, 0.038, 0.034, 0.030, 0.026, 0.022, 0.018,
+    ]
+    swell_mid: 0.84
+    swell_depth: 0.16
+    swell_phase: 0.10
+    peak: PHASE_PEAK
+}
+
+const HOLD_FULL_RECIPE: WaveRecipe = WaveRecipe {
+    cycles: [
+        1397, 1760, 2093, 2349, 2637, 3136,
+        1511, 1627, 1763, 1891, 2017, 2179, 2309, 2441, 2579, 2713,
+    ]
+    amps: [
+        0.52, 0.32, 0.24, 0.16, 0.10, 0.05,
+        0.040, 0.036, 0.032, 0.028, 0.025, 0.022, 0.019, 0.017, 0.015, 0.013,
+    ]
+    swell_mid: 0.95
+    swell_depth: 0.05
+    swell_phase: 0.35
+    peak: PHASE_PEAK * 0.92
+}
+
+const EXHALE_RECIPE: WaveRecipe = WaveRecipe {
+    cycles: [
+        699, 880, 1047, 1175, 1397, 1568,
+        733, 787, 851, 913, 967, 1021, 1087, 1139, 1201, 1261,
+    ]
+    amps: [
+        0.54, 0.34, 0.26, 0.16, 0.09, 0.05,
+        0.042, 0.038, 0.034, 0.030, 0.027, 0.024, 0.021, 0.018, 0.016, 0.014,
+    ]
+    swell_mid: 0.76
+    swell_depth: 0.24
+    swell_phase: 0.55
+    peak: PHASE_PEAK
+}
+
+const HOLD_EMPTY_RECIPE: WaveRecipe = WaveRecipe {
+    cycles: [
+        2794, 3136, 3520, 4186, 4699, 5274,
+        2917, 3089, 3301, 3499, 3719, 3931, 4177, 4409, 4637, 4853,
+    ]
+    amps: [
+        0.34, 0.20, 0.14, 0.08, 0.04, 0.025,
+        0.012, 0.011, 0.010, 0.009, 0.008, 0.007, 0.006, 0.005, 0.004, 0.003,
+    ]
+    swell_mid: 0.90
+    swell_depth: 0.10
+    swell_phase: 0.78
+    peak: PHASE_PEAK * 0.30
+}
+
+/// Seamless 8 s ambient breathing bed.
+pub fn ambient_loop() -> Buffer {
+    wave_loop(AMBIENT_RECIPE)
+}
+
+/// Continuous seamless 8 s bed for one breathing phase. The caller loops it for
+/// the whole phase and cancels it on pause, phase change, stop or finish.
+pub fn phase_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
+    texture_loop(style, clamp_semitones(semitones))
+}
+
+pub fn clamp_semitones(value: i64) -> i64 {
+    if value < MIN_SEMITONES { MIN_SEMITONES } else if value > MAX_SEMITONES { MAX_SEMITONES } else { value }
+}
+
+@derive(Copy)
+priv struct TextureSpec {
+    base_cycles: u64
+    slope: f64
+    even_gain: f64
+    stretch: f64
+    swell_cycles: u64
+    swell_depth: f32
+    swell_phase: f32
+    peak: f32
+}
+
+// The original pitched wash remains available as "Continuous tone".
+const CONTINUOUS_SPEC: TextureSpec = TextureSpec {
+    base_cycles: 1760u64, slope: 1.55, even_gain: 0.85, stretch: 0.015,
+    swell_cycles: 1u64, swell_depth: 0.16, swell_phase: 0.10, peak: PHASE_PEAK,
+}
+
+priv fn continuous_loop(semitones: i64) -> Buffer {
+    let r = CONTINUOUS_SPEC
+    let factor = std.f64.pow(2.0, semitones.to_f64() / 12.0)
+    let n = ms_to_frames(AMBIENT_MS)
+    let nf = n.to_f32()
+    let buf = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n, 0.0) }
+    let p: u64 = 0
+    while p < 16u64 {
+        let harmonic = (p + 1u64).to_f64()
+        let upper = if p >= 6u64 { 1.0 + r.stretch * ((p - 5u64).to_f64() / 11.0) } else { 1.0 }
+        let raw = (r.base_cycles.to_f64() * factor * harmonic * upper).round()
+        let k = if raw < 1.0 { 1u64 } else { raw.to_u64() }
+        let parity = if (p + 1u64) % 2u64 == 0u64 { r.even_gain } else { 1.0 }
+        let sparse = if p >= 6u64 { 0.55 } else { 1.0 }
+        let amp = (std.f64.pow(harmonic, 0.0 - r.slope) * parity * sparse * 0.60).to_f32()
+        let phase0 = ((p * 37u64 + 24u64) % 97u64).to_f32() / 97.0
+        let q: u64 = 0
+        let i: u64 = 0
+        while i < n {
+            buf.samples[i] += audio.fast_sin01(q.to_f32() / nf + phase0) * amp
+            q += k
+            while q >= n { q -= n }
+            i += 1u64
+        }
+        p += 1u64
+    }
+    let i: u64 = 0
+    while i < n {
+        let swell = 1.0 - r.swell_depth * (0.5 + 0.5 * audio.fast_sin01(r.swell_cycles.to_f32() * i.to_f32() / nf + r.swell_phase))
+        buf.samples[i] *= swell
+        i += 1u64
+    }
+    let dc = mean_of(buf)
+    let j: u64 = 0
+    while j < n {
+        buf.samples[j] -= dc.to_f32()
+        j += 1u64
+    }
+    let pk = peak_abs(buf)
+    if pk > 0.0 {
+        let g = r.peak / pk
+        let m: u64 = 0
+        while m < n {
+            buf.samples[m] *= g
+            m += 1u64
+        }
+    }
+    buf
+}
+
+@derive(Copy, Eq)
+priv enum NoiseFilter { LowPass, BandPass, HighPass }
+
+@derive(Copy)
+priv struct NoiseLayer {
+    seed: u64
+    kind: NoiseFilter
+    hz: f32
+    q: f32
+    amp: f32
+    lfo_cycles: u64
+    lfo_depth: f32
+    lfo_phase: f32
+    grain_cycles: u64
+    grain_depth: f32
+    grain_phase: f32
+}
+
+priv fn noise_layer(seed: u64, kind: NoiseFilter, hz: f32, q: f32, amp: f32,
+    lfo_cycles: u64, lfo_depth: f32, lfo_phase: f32,
+    grain_cycles: u64, grain_depth: f32, grain_phase: f32) -> NoiseLayer {
+    NoiseLayer { seed, kind, hz, q, amp, lfo_cycles, lfo_depth, lfo_phase, grain_cycles, grain_depth, grain_phase }
+}
+
+priv fn lcg_next(state: u64) -> u64 {
+    (state * 25173u64 + 13849u64) % 65536u64
+}
+
+priv fn unit_from(state: u64) -> f32 {
+    state.to_f32() / 65536.0
+}
+
+/// RBJ biquad coefficients [b0, b1, b2, a1, a2] for filtered noise layers.
+priv fn biquad_coeffs(kind: NoiseFilter, hz: f32, q: f32) -> [f32; 5] {
+    let clamped = std.f32.min(std.f32.max(hz, 30.0), 15000.0)
+    let w0 = 6.2831853 * clamped / SAMPLE_RATE.to_f32()
+    let sw = std.f32.sin(w0)
+    let cw = std.f32.cos(w0)
+    let alpha = sw / (2.0 * std.f32.max(0.25, q))
+    let inv = 1.0 / (1.0 + alpha)
+    let a1 = -2.0 * cw * inv
+    let a2 = (1.0 - alpha) * inv
+    match kind {
+        .LowPass => {
+            let b0 = (1.0 - cw) * 0.5 * inv
+            let b1 = (1.0 - cw) * inv
+            [b0, b1, b0, a1, a2]
+        },
+        .BandPass => {
+            let b0 = alpha * inv
+            [b0, 0.0, -b0, a1, a2]
+        },
+        .HighPass => {
+            let b0 = (1.0 + cw) * 0.5 * inv
+            let b1 = -(1.0 + cw) * inv
+            [b0, b1, b0, a1, a2]
+        },
+    }
+}
+
+/// Adds one continuous filtered-noise layer. Two slow periodic envelopes (a broad
+/// swell and a finer flutter) give wind, surf and rain their organic movement.
+priv fn add_noise_layer(mut buf: Buffer, layer: NoiseLayer, n: u64, factor: f32) {
+    let c = biquad_coeffs(layer.kind, layer.hz * factor, layer.q)
+    let b0 = c[0]
+    let b1 = c[1]
+    let b2 = c[2]
+    let a1 = c[3]
+    let a2 = c[4]
+    let x1: f32 = 0.0
+    let x2: f32 = 0.0
+    let y1: f32 = 0.0
+    let y2: f32 = 0.0
+    let state: u64 = (layer.seed * 7919u64 + 17u64) % 65536u64
+    let nf = n.to_f32()
+    let i: u64 = 0
+    while i < buf.samples.len() {
+        state = lcg_next(state)
+        let x = state.to_f32() / 32768.0 - 1.0
+        let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        let swell = 1.0 - layer.lfo_depth * (0.5 + 0.5 * audio.fast_sin01(layer.lfo_cycles.to_f32() * i.to_f32() / nf + layer.lfo_phase))
+        let flutter = 1.0 - layer.grain_depth * (0.5 + 0.5 * audio.fast_sin01(layer.grain_cycles.to_f32() * i.to_f32() / nf + layer.grain_phase))
+        buf.samples[i] += y * layer.amp * swell * flutter
+        x2 = x1
+        x1 = x
+        y2 = y1
+        y1 = y
+        i += 1u64
+    }
+}
+
+/// Bright short noise taps: fine rain hitting leaves and ground.
+priv fn add_rain_drops(mut buf: Buffer, n: u64, count: u64, seed: u64) {
+    let max_len = ms_to_frames(42u64)
+    let span = n - max_len
+    let state: u64 = seed
+    let k: u64 = 0
+    while k < count {
+        state = lcg_next(state)
+        let start = (state * 131u64 + k * 977u64) % span
+        state = lcg_next(state)
+        let length = ms_to_frames(8u64) + (state % ms_to_frames(34u64))
+        state = lcg_next(state)
+        let amp = 0.018 + 0.046 * unit_from(state)
+        state = lcg_next(state)
+        let hp_a = 0.20 + 0.45 * unit_from(state)
+        let hp: f32 = 0.0
+        let prev: f32 = 0.0
+        let j: u64 = 0
+        while j < length {
+            state = lcg_next(state)
+            let x = state.to_f32() / 32768.0 - 1.0
+            hp = hp_a * (hp + x - prev)
+            prev = x
+            let u = j.to_f32() / length.to_f32()
+            let env = (1.0 - u) * (1.0 - u)
+            buf.samples[start + j] += hp * env * amp
+            j += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// Warm, sparse low-passed crackles for a quiet hearth.
+priv fn add_crackles(mut buf: Buffer, n: u64, count: u64, seed: u64) {
+    let max_len = ms_to_frames(24u64)
+    let span = n - max_len
+    let state: u64 = seed
+    let k: u64 = 0
+    while k < count {
+        state = lcg_next(state)
+        let start = (state * 137u64 + k * 811u64) % span
+        state = lcg_next(state)
+        let length = ms_to_frames(4u64) + (state % ms_to_frames(20u64))
+        state = lcg_next(state)
+        let amp = 0.018 + 0.070 * unit_from(state)
+        state = lcg_next(state)
+        let lp_a = 0.14 + 0.46 * unit_from(state)
+        let lp: f32 = 0.0
+        let j: u64 = 0
+        while j < length {
+            state = lcg_next(state)
+            let x = state.to_f32() / 32768.0 - 1.0
+            lp += lp_a * (x - lp)
+            let u = j.to_f32() / length.to_f32()
+            let env = (1.0 - u) * (1.0 - u)
+            buf.samples[start + j] += lp * env * amp
+            j += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// Soft rising water bubbles under the river wash.
+priv fn add_bubbles(mut buf: Buffer, n: u64, count: u64, seed: u64, factor: f32) {
+    let max_len = ms_to_frames(140u64)
+    let span = n - max_len
+    let state: u64 = seed
+    let k: u64 = 0
+    while k < count {
+        state = lcg_next(state)
+        let start = (state * 149u64 + k * 733u64) % span
+        state = lcg_next(state)
+        let length = ms_to_frames(45u64) + (state % ms_to_frames(95u64))
+        state = lcg_next(state)
+        let amp = 0.018 + 0.042 * unit_from(state)
+        state = lcg_next(state)
+        let base_hz = 240.0 + 460.0 * unit_from(state)
+        let phase = 0.13 + 0.7 * unit_from(lcg_next(state))
+        let j: u64 = 0
+        while j < length {
+            let u = j.to_f32() / length.to_f32()
+            let hz = base_hz * factor * (0.82 + 0.42 * u)
+            let p = phase + j.to_f32() * hz / SAMPLE_RATE.to_f32()
+            let env = (1.0 - u) * (1.0 - u)
+            buf.samples[start + j] += audio.fast_sin01(p) * env * amp
+            j += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// Very soft hollow wooden resonances, like air moving through a dry trunk.
+priv fn add_wood_knocks(mut buf: Buffer, n: u64, count: u64, seed: u64, factor: f32) {
+    let max_len = ms_to_frames(180u64)
+    let span = n - max_len
+    let state: u64 = seed
+    let k: u64 = 0
+    while k < count {
+        state = lcg_next(state)
+        let start = (state * 157u64 + k * 677u64) % span
+        state = lcg_next(state)
+        let length = ms_to_frames(70u64) + (state % ms_to_frames(110u64))
+        state = lcg_next(state)
+        let amp = 0.030 + 0.045 * unit_from(state)
+        state = lcg_next(state)
+        let base_hz = 86.0 + 86.0 * unit_from(state)
+        let phase = 0.12 + 0.5 * unit_from(lcg_next(state))
+        let attack = ms_to_frames(6u64)
+        let j: u64 = 0
+        while j < length {
+            let u = j.to_f32() / length.to_f32()
+            let atk = if j < attack { raised_cos(j.to_f32() / attack.to_f32()) } else { 1.0 }
+            let env = atk * (1.0 - u) * (1.0 - u)
+            let p = phase + j.to_f32() * base_hz * factor / SAMPLE_RATE.to_f32()
+            let tone = audio.fast_sin01(p) + 0.24 * audio.fast_sin01(p * 2.0)
+            buf.samples[start + j] += tone * env * amp
+            j += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// Folds the extra crossfade tail back into the head, so filtered noise and event
+/// tails wrap without a click. Output is exactly one loop long.
+priv fn wrap_loop(raw: Buffer, n: u64) -> Buffer {
+    let fade = ms_to_frames(180u64)
+    let out = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n, 0.0) }
+    let i: u64 = 0
+    while i < n {
+        out.samples[i] = if i < fade {
+            let w = raised_cos(i.to_f32() / fade.to_f32())
+            raw.samples[i] * w + raw.samples[n + i] * (1.0 - w)
+        } else {
+            raw.samples[i]
+        }
+        i += 1u64
+    }
+    out
+}
+
+priv fn finish_texture(move buf: Buffer, peak: f32) -> Buffer {
+    let dc = mean_of(buf)
+    let i: u64 = 0
+    while i < buf.samples.len() {
+        buf.samples[i] -= dc.to_f32()
+        i += 1u64
+    }
+    let pk = peak_abs(buf)
+    if pk > 0.0 {
+        let g = peak / pk
+        let j: u64 = 0
+        while j < buf.samples.len() {
+            buf.samples[j] *= g
+            j += 1u64
+        }
+    }
+    buf
+}
+
+/// Realistic calm textures are layered filtered noise, resonant bands and sparse
+/// soft grains. Each layer's filter and any event pitch shifts with semitones.
+priv fn texture_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
+    if style is .OrganicWave {
+        return continuous_loop(semitones)
+    }
+    let factor = std.f64.pow(2.0, semitones.to_f64() / 12.0).to_f32()
+    let n = ms_to_frames(AMBIENT_MS)
+    let fade = ms_to_frames(180u64)
+    let raw = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n + fade, 0.0) }
+    match style {
+        .GentleTide => {
+            add_noise_layer(mut raw, noise_layer(11, .LowPass, 430.0, 0.75, 0.64, 1, 0.56, 0.12, 3, 0.10, 0.30), n, factor)
+            add_noise_layer(mut raw, noise_layer(12, .BandPass, 920.0, 0.70, 0.30, 1, 0.66, 0.28, 4, 0.16, 0.65), n, factor)
+            add_noise_layer(mut raw, noise_layer(13, .HighPass, 2700.0, 0.80, 0.085, 1, 0.78, 0.20, 5, 0.22, 0.40), n, factor)
+        },
+        .PineBreeze => {
+            add_noise_layer(mut raw, noise_layer(21, .LowPass, 380.0, 0.75, 0.42, 2, 0.36, 0.08, 3, 0.10, 0.52), n, factor)
+            add_noise_layer(mut raw, noise_layer(22, .BandPass, 860.0, 0.80, 0.36, 2, 0.52, 0.20, 3, 0.18, 0.35), n, factor)
+            add_noise_layer(mut raw, noise_layer(23, .HighPass, 3600.0, 0.80, 0.095, 2, 0.68, 0.36, 5, 0.24, 0.62), n, factor)
+        },
+        .FineRain => {
+            add_noise_layer(mut raw, noise_layer(31, .HighPass, 1900.0, 0.75, 0.26, 1, 0.12, 0.10, 7, 0.18, 0.55), n, factor)
+            add_noise_layer(mut raw, noise_layer(32, .BandPass, 4200.0, 0.80, 0.19, 2, 0.15, 0.35, 11, 0.22, 0.20), n, factor)
+            add_noise_layer(mut raw, noise_layer(33, .LowPass, 800.0, 0.75, 0.12, 1, 0.10, 0.60, 5, 0.12, 0.10), n, factor)
+            add_rain_drops(mut raw, n, 150u64, 3101u64)
+        },
+        .CalmRiver => {
+            add_noise_layer(mut raw, noise_layer(41, .LowPass, 300.0, 0.80, 0.20, 1, 0.22, 0.50, 3, 0.14, 0.20), n, factor)
+            add_noise_layer(mut raw, noise_layer(42, .BandPass, 620.0, 0.90, 0.38, 1, 0.34, 0.18, 4, 0.24, 0.42), n, factor)
+            add_noise_layer(mut raw, noise_layer(43, .BandPass, 1450.0, 0.80, 0.22, 2, 0.40, 0.52, 6, 0.22, 0.80), n, factor)
+            add_bubbles(mut raw, n, 28u64, 4101u64, factor)
+        },
+        .WindLeaves => {
+            add_noise_layer(mut raw, noise_layer(51, .LowPass, 420.0, 0.75, 0.42, 2, 0.55, 0.14, 3, 0.20, 0.55), n, factor)
+            add_noise_layer(mut raw, noise_layer(52, .BandPass, 1500.0, 0.80, 0.24, 2, 0.50, 0.42, 5, 0.26, 0.15), n, factor)
+            add_noise_layer(mut raw, noise_layer(53, .HighPass, 3600.0, 0.80, 0.13, 3, 0.60, 0.27, 9, 0.30, 0.73), n, factor)
+        },
+        .LowHearth => {
+            add_noise_layer(mut raw, noise_layer(61, .LowPass, 230.0, 0.75, 0.48, 1, 0.15, 0.08, 3, 0.12, 0.40), n, factor)
+            add_noise_layer(mut raw, noise_layer(62, .BandPass, 520.0, 0.90, 0.14, 1, 0.22, 0.43, 5, 0.16, 0.20), n, factor)
+            add_noise_layer(mut raw, noise_layer(63, .LowPass, 1400.0, 0.75, 0.045, 1, 0.12, 0.36, 4, 0.12, 0.70), n, factor)
+            add_crackles(mut raw, n, 26u64, 6101u64)
+        },
+        .ValleyEcho => {
+            add_noise_layer(mut raw, noise_layer(71, .BandPass, 310.0, 4.5, 0.30, 1, 0.55, 0.20, 2, 0.12, 0.50), n, factor)
+            add_noise_layer(mut raw, noise_layer(72, .BandPass, 470.0, 5.0, 0.22, 1, 0.60, 0.62, 3, 0.14, 0.15), n, factor)
+            add_noise_layer(mut raw, noise_layer(73, .BandPass, 1350.0, 0.75, 0.14, 1, 0.45, 0.35, 4, 0.18, 0.70), n, factor)
+            add_noise_layer(mut raw, noise_layer(74, .HighPass, 2800.0, 0.80, 0.045, 1, 0.52, 0.55, 5, 0.18, 0.30), n, factor)
+        },
+        .HollowWood => {
+            add_noise_layer(mut raw, noise_layer(81, .BandPass, 185.0, 4.0, 0.40, 1, 0.20, 0.12, 2, 0.10, 0.45), n, factor)
+            add_noise_layer(mut raw, noise_layer(82, .BandPass, 320.0, 3.2, 0.24, 1, 0.24, 0.40, 3, 0.12, 0.70), n, factor)
+            add_noise_layer(mut raw, noise_layer(83, .LowPass, 520.0, 0.75, 0.22, 1, 0.16, 0.30, 2, 0.08, 0.20), n, factor)
+            add_wood_knocks(mut raw, n, 6u64, 8101u64, factor)
+        },
+        .Mist => {
+            add_noise_layer(mut raw, noise_layer(91, .HighPass, 1500.0, 0.75, 0.24, 1, 0.30, 0.25, 2, 0.10, 0.50), n, factor)
+            add_noise_layer(mut raw, noise_layer(92, .BandPass, 2800.0, 0.80, 0.14, 1, 0.35, 0.55, 3, 0.12, 0.10), n, factor)
+            add_noise_layer(mut raw, noise_layer(93, .LowPass, 700.0, 0.75, 0.08, 1, 0.25, 0.10, 2, 0.10, 0.80), n, factor)
+        },
+        .GrassWind => {
+            add_noise_layer(mut raw, noise_layer(101, .LowPass, 360.0, 0.75, 0.26, 2, 0.40, 0.20, 3, 0.15, 0.70), n, factor)
+            add_noise_layer(mut raw, noise_layer(102, .BandPass, 1900.0, 0.80, 0.26, 2, 0.55, 0.12, 4, 0.24, 0.60), n, factor)
+            add_noise_layer(mut raw, noise_layer(103, .HighPass, 3800.0, 0.75, 0.24, 3, 0.62, 0.38, 7, 0.28, 0.20), n, factor)
+        },
+        _ => {},
+    }
+    let looped = wrap_loop(raw, n)
+    finish_texture(move looped, PHASE_PEAK)
+}
+
+/// Short, gently faded 2 s preview of a texture at the same offset.
+pub fn preview_loop(style: BreathSoundStyle, semitones: i64) -> Buffer {
+    let full = texture_loop(style, clamp_semitones(semitones))
+    let n = ms_to_frames(2000)
+    let out = Buffer { sample_rate: SAMPLE_RATE, samples: Vec.filled(n, 0.0) }
+    let edge = ms_to_frames(MIN_EDGE_MS)
+    let i: u64 = 0
+    while i < n {
+        let d = if i < edge { i } else if i + edge >= n { n - 1u64 - i } else { edge }
+        let w = raised_cos(d.to_f32() / edge.to_f32())
+        out.samples[i] = full.samples[i] * w
+        i += 1u64
+    }
+    out
 }

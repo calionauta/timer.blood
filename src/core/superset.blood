@@ -1,0 +1,159 @@
+namespace core
+
+/// Why a superset program was rejected before it can be saved or started.
+@derive(Copy, Eq)
+pub enum SupersetError {
+    NoEntries
+    TooManyEntries
+    MissingProgram
+    RepeatsOutOfRange
+    RestOutOfRange
+}
+
+pub const SUPERSET_MIN_REPEATS: u64 = 1
+pub const SUPERSET_MAX_REPEATS: u64 = 99
+pub const SUPERSET_MAX_ENTRIES: u64 = 50
+pub const SUPERSET_MAX_REST_MS: u64 = 3_600_000
+
+/// One block of a superset: a saved program repeated N times, with optional rest after a copy.
+@derive(Eq, std.Json)
+pub struct SupersetEntry {
+    pub program_id: str = ""
+    pub repeats: u64 = 1
+    pub rest_after_ms: u64 = 0
+}
+
+/// A reusable program that combines saved programs of one kind into a sequence of blocks.
+@derive(Eq, std.Json)
+pub struct SupersetProgram {
+    pub id: str = ""
+    pub kind: SessionKind = .Breathing
+    pub name: Option<str> = .None
+    pub entries: Vec<SupersetEntry> = []
+}
+
+/// A resolved breathing block consumed by `BreathSession`; empty id/program is never resolved.
+@derive(Eq, std.Json)
+pub struct BreathRoutineBlock {
+    pub program: BreathingProgram = BreathingProgram {}
+    pub repeats: u64 = 1
+    pub rest_ms: u64 = 0
+}
+
+pub fn find_superset(lib: Library, id: str) -> Option<u64> {
+    let i = 0u64
+    while i < lib.supersets.len() {
+        if lib.supersets[i].id == id { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+priv fn program_exists(lib: Library, kind: SessionKind, id: str) -> bool {
+    match kind {
+        .Breathing => {
+            let i = 0u64
+            while i < lib.breathing.len() {
+                if lib.breathing[i].id == id { return true }
+                i += 1u64
+            }
+            false
+        },
+        .Strength => {
+            let i = 0u64
+            while i < lib.strength.len() {
+                if lib.strength[i].id == id { return true }
+                i += 1u64
+            }
+            false
+        },
+    }
+}
+
+pub fn validate_superset(p: SupersetProgram, lib: Library) fails { SupersetError } {
+    if p.entries.is_empty() {
+        fail SupersetError.NoEntries
+    }
+    if p.entries.len() > SUPERSET_MAX_ENTRIES {
+        fail SupersetError.TooManyEntries
+    }
+    for entry in p.entries {
+        if !program_exists(lib, p.kind, entry.program_id) {
+            fail SupersetError.MissingProgram
+        }
+        if entry.repeats < SUPERSET_MIN_REPEATS || entry.repeats > SUPERSET_MAX_REPEATS {
+            fail SupersetError.RepeatsOutOfRange
+        }
+        if entry.rest_after_ms > SUPERSET_MAX_REST_MS {
+            fail SupersetError.RestOutOfRange
+        }
+    }
+}
+
+priv fn breathing_by_id(lib: Library, id: str) -> BreathingProgram fails { SupersetError } {
+    let i = 0u64
+    while i < lib.breathing.len() {
+        if lib.breathing[i].id == id { return lib.breathing[i].clone() }
+        i += 1u64
+    }
+    fail SupersetError.MissingProgram
+}
+
+priv fn strength_by_id(lib: Library, id: str) -> StrengthProgram fails { SupersetError } {
+    let i = 0u64
+    while i < lib.strength.len() {
+        if lib.strength[i].id == id { return lib.strength[i].clone() }
+        i += 1u64
+    }
+    fail SupersetError.MissingProgram
+}
+
+pub fn resolve_breath_blocks(lib: Library, p: SupersetProgram) -> Vec<BreathRoutineBlock> fails { SupersetError } {
+    let out: Vec<BreathRoutineBlock> = []
+    for entry in p.entries {
+        out.push(BreathRoutineBlock {
+            program: breathing_by_id(lib, entry.program_id)?
+            repeats: entry.repeats
+            rest_ms: entry.rest_after_ms
+        })
+    }
+    out
+}
+
+/// Flattens a strength superset into one ordinary `StrengthProgram`, reusing the strength
+/// session, player, sounds, history and resume path. Rests between copies live on the last
+/// item of each copy; the final copy never trails a rest.
+pub fn resolve_strength_program(lib: Library, p: SupersetProgram) -> StrengthProgram fails { SupersetError } {
+    let out = StrengthProgram {
+        id: p.id.clone()
+        name: p.name.clone()
+        items: []
+    }
+    let entry_count = p.entries.len()
+    let ei = 0u64
+    while ei < entry_count {
+        let entry = p.entries[ei]
+        let source = strength_by_id(lib, entry.program_id)?
+        let r = 0u64
+        while r < entry.repeats {
+            let is_last_copy = (ei + 1u64 >= entry_count) && (r + 1u64 >= entry.repeats)
+            let item_count = source.items.len()
+            let ii = 0u64
+            while ii < item_count {
+                let item = source.items[ii].clone()
+                if ii + 1u64 == item_count {
+                    item.rest_after_item_ms = if is_last_copy || entry.rest_after_ms == 0 {
+                        .None
+                    } else {
+                        .Some(entry.rest_after_ms)
+                    }
+                }
+                out.items.push(move item)
+                ii += 1u64
+            }
+            r += 1u64
+        }
+        ei += 1u64
+    }
+    out
+}

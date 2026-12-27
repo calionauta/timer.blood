@@ -7,30 +7,46 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 ## Jobs
 
 1. Run a guided breathing pattern (inhale, hold full, exhale, hold empty) by rounds or total
-   duration, with an orb pacer, elapsed/remaining ring, round progress and optional natural
-   variation between rounds.
+   duration, with an orb pacer, two progress rings (current phase and whole session), round
+   progress and optional natural variation between rounds.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
 3. Keep it quiet: synthesized cues/ambient bed with per-category switches and volume.
 4. Pick up where you left off: Home offers a saved session snapshot after relaunch.
+5. Review what was done: every finished or stopped session is appended to a local history log,
+   shown under its own Breathing or Strength tab.
 
 ## Breathing
 
-Program fields: id, name (default "Breathing"), inhale_ms, hold_full_ms, exhale_ms,
+Program fields: id, optional name (empty falls back to the localized "Breathing"), inhale_ms, hold_full_ms, exhale_ms,
 hold_empty_ms, rounds (1–999), duration_mode (Rounds | Total), total_ms (15 s–60 min), prepare_ms
 (0–60 s, default from Settings), variation { enabled, per-phase toggles, amplitude 0–50% }.
 Validation requires inhale and exhale >= 0.5 s, holds may be 0 (skipped). In Rounds mode rounds
 must be 1..999; in Total mode the app derives rounds = nearest(total_ms / round base, min 1),
 requires 1..999 rounds, and stores the matching round count. The effective total excludes the
-prepare lead-in. Editor uses 0.5 s phase steppers, 1-round steps, 15 s total-duration steps,
-1 s prepare steps, and shows both round total, calculated rounds and effective total duration.
+prepare lead-in. Editor uses stacked numeric fields (full-width label above trailing − / + controls) (0.5 s phase steps, 1-round steps, 15 s
+total-duration steps, 1 s prepare steps) and shows both round total, calculated rounds and effective total duration.
 
-Breathing session: phases count down with the orb (scale/opacity eased by phase progress) inside
-an outer ring that fills with elapsed phase time and leaves the rest as remaining time; reduced
-motion keeps a static orb and ring. The player also shows phase label, seconds, next-phase
-preview, current round, rounds done and rounds left. Controls Pause/Resume, Skip, Stop
-(confirmation sheet) and a summary (elapsed, rounds, finish). Ambient bed plays only on the
-breathing player when enabled and volume > 0.
+Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
+two concentric rings centered on screen: the inner ring fills with elapsed phase time and the
+larger outer ring tracks total session time (prepare plus the actual varied rounds). Exhale
+shrinks the orb linearly to full disappearance at the phase deadline so hold empty starts empty; reduced motion shows no orb
+during hold empty and a static orb in other phases while both rings keep tracking progress. The player also shows phase
+label, seconds, next-phase preview, current round, rounds done and rounds left. Its controls are
+centered with the content (Pause/Resume, Skip, Stop with confirmation sheet) using the same shared
+player-controls component as strength, with a bottom safety margin clear of the system navigation
+bar. The breathing and strength rings use one shared ring-stack component sized responsively
+(240 pt maximum, shrinking on short screens while staying identical between both players). While a
+phase runs, one seamless 8 s synthesized bed (distinct texture per inhale, hold full, exhale and
+hold empty) loops continuously and is cancelled on pause, phase change, stop, finish or when
+phase sound is off/volume is 0. `sound.phase_loop(style, semitones)` and `BreathSoundChoice`
+(persisted in app State) route one of 11 calm textures per phase group (motion for
+inhale/exhale, pause for holds; defaults `GentleTide` / `HollowWood`): 10 realistic layered
+filtered-noise/formant/grain nature textures plus `OrganicWave` ("Continuous tone"), the original
+pitched wash kept as an extra option. Each phase also has a semitone offset (-12..+12; defaults
+inhale 0, exhale -2, hold full 0, hold empty -4). Settings previews a
+phase or style for 2 s and cancels any active preview on style pick, picker open or sheet close;
+the picker marks the selected style explicitly (visible and accessible). Ambient bed plays only on the breathing player when enabled and volume > 0.
 
 ## Strength
 
@@ -41,24 +57,85 @@ problems, inline field context, a disabled Save when invalid, undo after removin
 estimated duration (marked when manual reps are not counted).
 
 Strength session: lead-in prepare countdown (from Settings), then Work (timed countdown, manual
-complete-set action, or paced rep counter), Rest, optional item rest, done. The center shows a
-pulsing effort core (dumbbell-like weights, static under reduced motion) with an outer ring
-tracking elapsed time for timed phases and paced sets; manual sets show the target reps and a
-"Complete set" button (the ring stays empty until the set ends). Controls: Skip (work/rest),
-Complete set on manual sets, +15 s and Skip rest during rest, Pause/Resume, Stop with
-confirmation, summary (elapsed, sets, reps, skipped, finish).
+complete-set action, or paced rep counter), Rest, optional item rest, done. When the Strength
+warning is enabled, the last 3 s before any timed transition (prepare, set, paced reps, rest)
+show a highlighted "In 3 s: next" banner and emit 3/2/1 countdown tones. A centered empty ring
+stack shows the inner ring tracking the current phase/set (timed progress, paced reps or manual
+reps) and the larger outer ring tracking total session time; the current time or rep count sits
+centered inside the ring. Manual sets also show the "Complete set" button. The player uses a
+fixed-height centered layout with the responsive ring stack and bottom controls kept in view and
+clear of the system bar without scrolling, matching breathing.
+Controls: Skip (work/rest), Complete set on manual sets, +15 s and Skip rest during rest,
+Pause/Resume, Stop with confirmation, summary (elapsed, sets, reps, skipped, finish).
+
+## Supersets
+
+A superset combines saved programs of one kind (breathing or strength). Fields: id, kind,
+optional name, entries [{ program_id, repeats (1–99), rest_after_ms (0–60 min) }], max 50
+entries. Validation rejects empty entries, missing program references, out-of-range repeats/rest
+and disallows deleting a program still referenced by a superset. Entries run in order; each entry
+repeats its program N times, with the configured rest after every copy except the final copy of
+the whole superset.
+
+A shared editor/state (`src/superset_editor.blood`, `SupersetEditorMsg`) lets the user pick a
+saved program per block, step repeats, toggle/edit rest, reorder/duplicate/remove blocks with undo,
+see a live duration estimate, and save/cancel with the existing unsaved-change guard. Strength
+supersets resolve to one flattened `StrengthProgram` (reusing the existing session/player/resume
+path); breathing supersets resolve to a `Vec<BreathRoutineBlock>` consumed by `BreathSession`
+(rest phases included, with per-copy round counters and resume snapshot support). History logs
+the superset name and aggregated rounds/sets/reps.
 
 ## Library and settings
 
-Home lists breathing and strength programs as cards with Start, Edit (pencil) and More
-(ellipsis: Edit, Duplicate, Delete with confirmation). A "Resume session?" card appears when a
-snapshot exists (Resume / Discard). Settings: Language (English, Português (Brasil)), sound
-switches (phase, set, rest, countdown, complete, ambient), volume 0–100 in steps of 10, reduced
-motion, prepare lead-in in 1 s steps, keep screen on, resume prompt. Changes apply immediately.
+Home has Breathing and Strength tabs; each tab groups only its own program cards (Start, Edit,
+More: Edit/Duplicate/Delete with confirmation), new-program action, **New superset** action and
+superset cards when saved programs exist, matching "Resume session?" card, and separate Programs,
+History and Rhythm tabs inside each kind. History lists every recovered session newest first with
+name snapshot, completion state (Complete/Stopped), local date/time, compact duration, and totals:
+rounds done of total for breathing, or exercises/sets/reps/skipped for strength. Each log has
+remove with confirmation; **Clear history** removes only the current kind after confirmation.
+
+Rhythm keeps an independent weekly routine per kind (`core.RhythmSettings`, one `KindRhythm` per
+kind): enabled weekdays with ordered local times, or an empty schedule (off). `core.analyze`
+scores only **Complete** history entries on local dates from the routine start (`started_at_ms`,
+today when unset): complete expected days build the streak, an isolated incomplete expected day is
+a tolerated "drift" (shown in the two-week summary and calendar), and two consecutive incomplete
+expected days open a gentle "new beginning" (streak resets; no failure language). Manual save
+compares per-weekday expectations (`WeeklyRhythm.same_expectations`): changing expected days or
+counts starts a fresh baseline and re-arms the suggestion, while a time-only change keeps
+progress and ends any trial. After two restarts with recent drifts, unless dismissed, a lighter
+routine suggestion shows `≈ N drifts in 2 weeks` only when `WeeklyRhythm.can_lighten` (two days
+or a day with two times, so never empty) and can be applied as a 2-week trial
+(`WeeklyRhythm.lighten` removes one time from the busiest day, or the last day when all have
+one); applying starts a fresh baseline, keeps `light_prev`, and a trial banner appears while
+active; after expiry keep retains the trial baseline, revert restores the previous schedule and
+starts fresh today. The Rhythm tab shows a week/month calendar (navigation with range tabs,
+previous/next period, a Today jump when offset, legend, day detail sheet with done/planned and
+extra practice on free days) and links to the routine editor (weekday switches, multiset times
+via native time picker, duplicate-time guard, live sessions/week count, unsaved-change guard,
+shared by both kinds). Settings Breathing/Strength tabs each show a routine summary and edit link.
+
+Settings are split into
+three cards (numeric fields use a full-width label above a right-aligned −/value/+ control cluster so labels wrap only between words): General (Language English/Português (Brasil), volume 0–100 numeric field (buttons step by 10), completion
+sound, reduced motion with a one-line explanation, prepare lead-in in 1 s steps, keep screen on,
+resume prompt), Breathing (breathing phase sound, phase-change bell, ambient bed, plus a hint that per-phase time
+variation lives in each breathing program editor), and Strength (phase-change bell, warn 3 s before
+exercise/rest/set transitions with visual banner and countdown tone, set end, rest end, metronome
+during exercise, metronome during rest). Segmented choices (language, duration mode, set type)
+highlight the active option with a filled accent background. Changes apply immediately.
+
+The app overrides Venule's default look with a WCAG AA-tested palette (`app_look`): light and dark
+text/background pairs meet 4.5:1, accent/danger fills, primary buttons, quiet buttons, icons,
+focusable controls, custom switch states, field outlines and progress-ring tracks/arcs meet 3:1
+non-text contrast, and the palette remains readable in grayscale/monochrome. See `docs/accessibility.md` for the criterion-by-criterion
+assessment and remaining device checks.
 
 ## Persistence and platform
 
-Venule's `Simple` wrapper saves app State as JSON; `App.forget` strips live sessions before save
-and returns player screens to Home. Active sessions are stored as a resume snapshot with program
-id, step and progress; Resume restores it (or clears it if the program was deleted or the snapshot is older than 24 h). Screen stack
+Venule's `Simple` wrapper saves app State as JSON; the library, settings, history log, routine
+schedules (including the lighter-trial state) and rhythm view state persist locally. `App.forget` strips live sessions before save and returns player screens to
+Home. Active sessions are stored as a resume snapshot with program id, step, current-step
+progress, total active elapsed time, extended-rest time and strength set/reps/skipped counters;
+Resume restores all of them accurately (or clears the snapshot if the program was deleted or it
+is older than 24 h). Screen stack
 is `venule.Stack`, so Back and edge-swipe pop screens; system Back on Home leaves the app.

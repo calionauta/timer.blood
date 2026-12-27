@@ -3,34 +3,84 @@ namespace app
 const PI: f32 = 3.14159265
 const TAU: f32 = 6.2831853
 const ORB_SEGMENTS: u64 = 48
-const ORB_MIN_SCALE: f32 = 0.62
+
+// WCAG-tested palette: text pairs >= 4.5:1, fills/icons/knobs >= 3:1.
+pub const LIGHT_PAGE_RGB: u32 = 0xf7fbfa
+pub const LIGHT_SURFACE_RGB: u32 = 0xffffff
+pub const LIGHT_INK_RGB: u32 = 0x0e1d1a
+pub const LIGHT_MUTED_RGB: u32 = 0x405b56
+pub const LIGHT_ACCENT_RGB: u32 = 0x0b6b63
+pub const LIGHT_RING_TRACK_RGB: u32 = 0x000000
+pub const LIGHT_ON_ACCENT_RGB: u32 = 0xffffff
+pub const LIGHT_DANGER_RGB: u32 = 0xa61b1b
+pub const DARK_PAGE_RGB: u32 = 0x060d0c
+pub const DARK_SURFACE_RGB: u32 = 0x081311
+pub const DARK_INK_RGB: u32 = 0xf2faf8
+pub const DARK_MUTED_RGB: u32 = 0xb8ccc6
+pub const DARK_ACCENT_RGB: u32 = 0x18a091
+pub const DARK_ON_ACCENT_RGB: u32 = 0x041816
+pub const DARK_DANGER_RGB: u32 = 0xff8e88
+
+/// High-contrast palette that also survives grayscale/TalkBack monochrome:
+/// primary fills, quiet-button text and danger text all keep AA contrast.
+pub fn app_look(dark: bool) -> venule.Look {
+    if dark {
+        venule.Look {
+            page: ui.Color.from_rgb(DARK_PAGE_RGB, 1.0)
+            surface: ui.Color.from_rgb(DARK_SURFACE_RGB, 1.0)
+            ink: ui.Color.from_rgb(DARK_INK_RGB, 1.0)
+            muted: ui.Color.from_rgb(DARK_MUTED_RGB, 1.0)
+            accent: ui.Color.from_rgb(DARK_ACCENT_RGB, 1.0)
+            on_accent: ui.Color.from_rgb(DARK_ON_ACCENT_RGB, 1.0)
+            danger: ui.Color.from_rgb(DARK_DANGER_RGB, 1.0)
+            ..venule.Look.standard(true)
+        }
+    } else {
+        venule.Look {
+            page: ui.Color.from_rgb(LIGHT_PAGE_RGB, 1.0)
+            surface: ui.Color.from_rgb(LIGHT_SURFACE_RGB, 1.0)
+            ink: ui.Color.from_rgb(LIGHT_INK_RGB, 1.0)
+            muted: ui.Color.from_rgb(LIGHT_MUTED_RGB, 1.0)
+            accent: ui.Color.from_rgb(LIGHT_ACCENT_RGB, 1.0)
+            on_accent: ui.Color.from_rgb(LIGHT_ON_ACCENT_RGB, 1.0)
+            danger: ui.Color.from_rgb(LIGHT_DANGER_RGB, 1.0)
+            ..venule.Look.standard(false)
+        }
+    }
+}
 const ORB_RING_W: f32 = 6.0
+const ORB_OUTER_W: f32 = 5.0
+const ORB_RING_GAP: f32 = 2.0
+const ORB_RING_EDGE: f32 = 2.0
 
 @derive(Eq, Copy)
 struct OrbFrame { scale: f32, opacity: f32 }
 
-priv fn ease(t: f32) -> f32 {
-    let u = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }
-    u * u * (3.0 - 2.0 * u)
-}
-
-priv fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
-
 priv fn orb_frame(kind: PhaseKind, progress: f32, reduced: bool) -> OrbFrame {
-    if reduced { return OrbFrame { scale: 1.0, opacity: 0.85 } }
+    if reduced {
+        return match kind {
+            .HoldEmpty => OrbFrame { scale: 0.0, opacity: 0.0 },
+            _ => OrbFrame { scale: 1.0, opacity: 0.85 },
+        }
+    }
     let t = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
     match kind {
-        .Inhale => {
-            let e = ease(t)
-            OrbFrame { scale: lerp(ORB_MIN_SCALE, 1.0, e), opacity: lerp(0.55, 1.0, e) }
-        },
-        .Exhale => {
-            let e = ease(t)
-            OrbFrame { scale: lerp(1.0, ORB_MIN_SCALE, e), opacity: lerp(1.0, 0.55, e) }
-        },
+        // Linear scale/opacity against the phase clock: the orb disappears exactly
+        // at the exhale deadline, not a second early from an eased curve.
+        .Inhale => OrbFrame { scale: t, opacity: 1.0 },
+        .Exhale => OrbFrame { scale: 1.0 - t, opacity: 1.0 },
         .HoldFull => OrbFrame { scale: 1.0, opacity: 0.88 + 0.08 * std.f32.sin(PI * t) },
-        .HoldEmpty => OrbFrame { scale: ORB_MIN_SCALE, opacity: 0.74 + 0.06 * std.f32.sin(PI * t) },
+        // Completely empty already during hold-empty and rest.
+        .HoldEmpty => OrbFrame { scale: 0.0, opacity: 0.0 },
     }
+}
+
+pub fn breath_orb_scale(kind: PhaseKind, progress: f32, reduced: bool) -> f32 {
+    orb_frame(kind, progress, reduced).scale
+}
+
+pub fn breath_orb_opacity(kind: PhaseKind, progress: f32, reduced: bool) -> f32 {
+    orb_frame(kind, progress, reduced).opacity
 }
 
 priv fn filled_circle(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, r: f32, ink: ui.Color, segments: u64) {
@@ -44,69 +94,115 @@ priv fn filled_circle(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, r: f32, ink: u
     }
 }
 
-priv fn ring_paint(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, radius: f32, progress: f32, look: venule.Look) {
+priv fn outer_ring_r(size: ui.Size) -> f32 {
+    let half = std.num.min<f32>(size.w, size.h) * 0.5
+    std.num.max<f32>(8.0, half - ORB_RING_EDGE - ORB_OUTER_W * 0.5)
+}
+
+priv fn inner_ring_r(size: ui.Size) -> f32 {
+    let outer = outer_ring_r(size)
+    std.num.max<f32>(4.0, outer - ORB_OUTER_W * 0.5 - ORB_RING_GAP - ORB_RING_W * 0.5)
+}
+
+priv fn ring_paint(
+    mut c: ui.canvas.Ctx, center: ui.canvas.Pt, radius: f32, width: f32, progress: f32,
+    track_ink: ui.Color, lit_ink: ui.Color,
+) {
     let a0 = -PI * 0.5
     let a1 = PI * 1.5
     let p = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
-    let track = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.muted.with_alpha(0.7), caps: ui.CAP_ROUND }
-    let lit = ui.canvas.StrokeStyle { width: ORB_RING_W, ink: look.accent, caps: ui.CAP_ROUND }
+    let track = ui.canvas.StrokeStyle { width, ink: track_ink, caps: ui.CAP_ROUND }
+    let lit = ui.canvas.StrokeStyle { width, ink: lit_ink, caps: ui.CAP_ROUND }
     ui.canvas.Ctx.ring(mut c, center, radius, a0, a1, 1.0, track)
     ui.canvas.Ctx.ring(mut c, center, radius, a0, a1, p, lit)
 }
 
-priv fn breath_orb_paint(mut c: ui.canvas.Ctx, size: ui.Size, kind: PhaseKind, progress: f32, reduced: bool, look: venule.Look) {
-    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
-    let half = std.num.min<f32>(size.w, size.h) * 0.5
-    let ring_r = std.num.max<f32>(8.0, half - 12.0)
-    let orb_max = std.num.max<f32>(4.0, ring_r - ORB_RING_W - 6.0)
-    let frame = orb_frame(kind, progress, reduced)
-    filled_circle(mut c, center, orb_max * frame.scale, look.accent.with_alpha(frame.opacity), ORB_SEGMENTS)
-    ring_paint(mut c, center, ring_r, progress, look)
-}
-
-priv fn strength_orb_paint(
-    mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, reduced: bool, active: bool,
-    now_ms: u64, look: venule.Look,
+/// Inner ring tracks the current phase/set; the larger ring against it tracks the whole session.
+/// Tracks and filled arcs keep >= 3:1 contrast against their neighbors in both themes.
+priv fn rings_paint(
+    mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, total_progress: f32,
+    look: venule.Look, dark: bool,
 ) {
     if !(size.w > 0.0 && size.h > 0.0) { return }
     let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
-    let half = std.num.min<f32>(size.w, size.h) * 0.5
-    let ring_r = std.num.max<f32>(8.0, half - 12.0)
-    let inner_r = std.num.max<f32>(4.0, ring_r - ORB_RING_W - 6.0)
-    let phase = (now_ms % 1600u64).to_f32() / 1600.0
-    let flex: f32 = if reduced { 0.5 } else { 0.5 + 0.5 * std.f32.sin(TAU * phase) }
-    let effort: f32 = if active { 1.0 } else { 0.55 }
-    let span = inner_r * (0.40 + 0.06 * flex)
-    let weight_r = inner_r * (0.19 + 0.04 * flex)
-    let bar_w = inner_r * (0.10 + 0.03 * flex)
-    let ink = look.accent.with_alpha(0.45 + 0.45 * effort * (0.55 + 0.45 * flex))
-    let bar_ink = look.accent.with_alpha(0.30 + 0.35 * effort)
-    let bar = ui.canvas.StrokeStyle { width: bar_w, ink: bar_ink, caps: ui.CAP_ROUND }
-    let left = ui.canvas.Pt.new(center.x - span, center.y)
-    let right = ui.canvas.Pt.new(center.x + span, center.y)
-    ui.canvas.Ctx.line(mut c, left, right, bar)
-    filled_circle(mut c, left, weight_r, ink, 24u64)
-    filled_circle(mut c, right, weight_r, ink, 24u64)
-    filled_circle(mut c, center, inner_r * (0.11 + 0.03 * flex), look.ink.with_alpha(0.30 + 0.35 * effort), 16u64)
-    ring_paint(mut c, center, ring_r, progress, look)
+    let track = if dark { look.ink } else { ui.Color.from_rgb(LIGHT_RING_TRACK_RGB, 1.0) }
+    ring_paint(mut c, center, outer_ring_r(size), ORB_OUTER_W, total_progress,
+        track, look.accent)
+    ring_paint(mut c, center, inner_ring_r(size), ORB_RING_W, progress,
+        track, look.accent)
 }
 
-priv fn breath_orb_view(mut v: venule.View<Msg>, kind: PhaseKind, progress: f32, reduced: bool, size: f32) {
-    let look = v.look
-    let box = ui.Size { w: size, h: size }
-    v.ui.canvas("orb", box, |mut c, _| { breath_orb_paint(mut c, box, kind, progress, reduced, look) })
-    v.ui.decorative()
+const PLAYER_RING_SIZE: f32 = 240.0
+
+struct RingStage { stack: ui.Group, slot: ui.Group }
+
+/// Both players share this responsive size so breathing and strength rings always match.
+/// The 240 pt design size shrinks on shorter phones to keep the controls and their safe margin visible.
+priv fn player_ring_pt(mut v: venule.View<Msg>) -> f32 {
+    let vp = v.ui.vp()
+    let by_h = if vp.h >= 820.0 { 240.0 }
+        else if vp.h >= 760.0 { 216.0 }
+        else if vp.h >= 680.0 { 192.0 }
+        else if vp.h >= 600.0 { 168.0 }
+        else { 144.0 }
+    std.f32.max(120.0, std.f32.min(by_h, vp.w - 64.0))
 }
 
-priv fn strength_orb_view(
-    mut v: venule.View<Msg>, progress: f32, reduced: bool, active: bool, now_ms: u64, size: f32,
+/// Shared player ring component: strength and breathing use the same stack, ring geometry and optional center orb.
+priv fn player_ring_paint(
+    mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, total_progress: f32,
+    orb: Option<OrbFrame>, look: venule.Look, dark: bool,
 ) {
+    if !(size.w > 0.0 && size.h > 0.0) { return }
+    if orb is .Some(frame) {
+        let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
+        let orb_max = std.num.max<f32>(4.0, inner_ring_r(size) - ORB_RING_W - 6.0)
+        filled_circle(mut c, center, orb_max * frame.scale, look.accent.with_alpha(frame.opacity), ORB_SEGMENTS)
+    }
+    rings_paint(mut c, size, progress, total_progress, look, dark)
+}
+
+priv fn player_ring_open(
+    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+) -> RingStage {
     let look = v.look
+    let dark = v.dark
+    let size = player_ring_pt(mut v)
     let box = ui.Size { w: size, h: size }
+    let slot = v.ui.open_col("orb_center", ui.Box { w: .Fill, h: .Hug, align: .Center })
+    let stack = v.ui.open_stack("orb_stack", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } })
     v.ui.canvas("orb", box, |mut c, _| {
-        strength_orb_paint(mut c, box, progress, reduced, active, now_ms, look)
+        player_ring_paint(mut c, box, progress, total_progress, orb, look, dark)
     })
     v.ui.decorative()
+    RingStage { stack, slot }
+}
+
+priv fn player_ring_close(mut v: venule.View<Msg>, move stage: RingStage) {
+    v.ui.end(move stage.stack)
+    v.ui.end(move stage.slot)
+}
+
+priv fn player_ring_view(
+    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+) {
+    let stage = player_ring_open(mut v, progress, total_progress, orb)
+    player_ring_close(mut v, move stage)
+}
+
+/// Shared Pause/Skip/Stop controls (plus optional rest-only actions) for both players.
+priv fn player_controls(mut v: venule.View<Msg>, paused: bool, rest: bool, c: Copy) {
+    if rest {
+        v.row { v =>
+            v.quiet_button(c.extend_rest, Msg.ExtendRest)
+            v.quiet_button(c.skip_rest, Msg.Skip)
+        }
+    }
+    v.button(if paused { c.resume.clone() } else { c.pause.clone() }, Msg.TogglePause)
+    v.row { v =>
+        v.quiet_button(c.skip, Msg.Skip)
+        v.danger_button(c.stop, Msg.AskStop)
+    }
 }
 
 priv fn big_text(mut v: venule.View<Msg>, key: str, text: str, pt: f32, color: ui.Color) {
@@ -121,17 +217,113 @@ priv fn center_text(mut v: venule.View<Msg>, key: str, text: str, pt: f32, color
     v.ui.text_box(key, text, .Fill, .Hug, st)
 }
 
-priv fn stepper_bounded(
-    mut v: venule.View<Msg>, label: str, value: str, can_dec: bool, can_inc: bool,
-    dec_msg: Msg, inc_msg: Msg, dec_prefix: str, inc_prefix: str,
-) {
-    v.row { v =>
-        v.text("${label}: ${value}")
-        if can_dec { v.icon_button("minus", "${dec_prefix} ${label}", dec_msg.clone()) }
-        else { disabled_icon(mut v, "minus") }
-        if can_inc { v.icon_button("plus", "${inc_prefix} ${label}", inc_msg.clone()) }
-        else { disabled_icon(mut v, "plus") }
+priv fn choice_tabs(mut v: venule.View<Msg>, key: str, labels: [str], taken: u64, pick: u64 -> Msg) {
+    let look = v.look
+    let row_style = v.ui.style(ui.Style { bg: .Some(look.ink.with_alpha(0.07)), radius: 10.0 })
+    let row = v.ui.open_row(key, ui.Box {
+        w: .Fill, h: .Hug, min_h: 44.0, gap: 4.0, align: .Center,
+        pad: ui.Insets.all(3.0), style: row_style,
+    })
+    for idx in 0u64..labels.len() {
+        let on = idx == taken
+        let style = v.ui.style(ui.Style {
+            font: ui.Font.sized(look.small, if on { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM })
+            text_align: .Some(.Center)
+            pad: ui.Insets.xy(8.0, 10.0)
+            radius: 8.0
+            bg: .Some(if on { look.accent } else { ui.Color.clear() })
+            pressed_bg: .Some(if on { look.accent.with_alpha(0.85) } else { look.ink.with_alpha(0.1) })
+            color: .Some(if on { look.on_accent } else { look.ink })
+        })
+        v.ui.action_styled(labels[idx], style, pick(idx))
+        v.ui.decl.w[v.ui.decl.len() - 1] = .Fill
+        v.ui.describe(if on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
     }
+    v.ui.end(move row)
+}
+
+priv fn back_row(mut v: venule.View<Msg>, c: Copy) {
+    v.row { v =>
+        v.icon_button("chevron.left", c.back, Msg.Back)
+        v.space()
+    }
+}
+
+priv fn summary_line(mut v: venule.View<Msg>, label: str, value: str) {
+    v.row { v =>
+        v.text(label)
+        v.note(value)
+    }
+}
+
+priv fn number_name(label: str) -> str {
+    let raw = std.bytes.of_str(label)
+    let end = label.len
+    for i in 0u64..raw.len() {
+        if raw[i] == 40u8 { end = i; break }
+    }
+    while end > 0u64 && raw[end - 1u64] == 32u8 { end -= 1u64 }
+    label[0u64..end]
+}
+
+/// Stacked settings numeric field: full-width label above a right-aligned
+/// [-40] [value 96] [+44] cluster. The label never competes with fixed controls
+/// in a narrow column, so its words do not break mid-word; the value is a real
+/// numeric-keyboard input with an outline and +/- keep stepping.
+priv fn number_control(
+    mut v: venule.View<Msg>, key: str, label: str, value: str, draft: NumberDraft, decimal: bool,
+    can_dec: bool, can_inc: bool, dec_msg: Msg, inc_msg: Msg,
+    changed: (move NumberEdit) -> Msg, dec_prefix: str, inc_prefix: str,
+) {
+    let look = v.look
+    let wrapper = v.ui.open_col("number ${key}", ui.Box {
+        w: .Fill, h: .Hug, gap: 6.0, align: .Start,
+    })
+    let label_style = v.ui.style(ui.Style {
+        font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink)
+    })
+    v.ui.text_box("label", label, .Fill, .Hug, label_style)
+    let controls = v.ui.open_row("controls", ui.Box {
+        w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .End,
+    })
+    let name = number_name(label)
+    if can_dec { v.icon_button("minus", "${dec_prefix} ${name}", dec_msg.clone()) }
+    else { disabled_icon(mut v, "minus") }
+    let edge = look.ink.with_alpha(0.55)
+    let box = v.ui.open_stack("value ${key}", ui.Box {
+        w: .Fixed { pt: 96.0 }, h: .Hug,
+        style: v.ui.style(ui.Style { radius: look.radius, border_w: 1.0, border: .Some(edge) }),
+    })
+    let shown: str = if draft.key == key { draft.text.clone() } else { value.clone() }
+    let bytes = std.bytes.of_str(shown)
+    let field_text = ui.TextField {
+        value: shown.clone(), rev: std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
+        selection: ui.FieldSelection { anchor: shown.len, caret: shown.len }
+    }
+    let field_style = v.ui.style(ui.Style {
+        font: ui.Font.sized(look.text, ui.FACE_REGULAR), pad: ui.Insets.xy(10.0, 12.0)
+        radius: look.radius, color: .Some(look.ink), text_align: .Some(.Center)
+    })
+    venule.text_field(mut v.ui, key.clone(), label.clone(), field_text,
+        if decimal { .Decimal } else { .Number },
+        ui.FieldSpec { h: .Fixed { pt: 48.0 }, style: field_style }) { move change =>
+        changed(NumberEdit {
+            start: change.selection.start(), end: change.selection.end()
+            kind: match change.operation {
+                .Backspace => .Backspace
+                .ForwardDelete => .ForwardDelete
+                .Select | .Undo | .Redo => .Keep
+                _ => .Replace
+            }
+            text: change.text.clone()
+        })
+    }
+    if v.ui.decl.len() > 0u64 { v.ui.decl.w[v.ui.decl.len() - 1u64] = .Fill }
+    v.ui.end(move box)
+    if can_inc { v.icon_button("plus", "${inc_prefix} ${name}", inc_msg.clone()) }
+    else { disabled_icon(mut v, "plus") }
+    v.ui.end(move controls)
+    v.ui.end(move wrapper)
 }
 
 priv fn disabled_icon(mut v: venule.View<Msg>, icon: str) {
@@ -156,9 +348,21 @@ priv fn card_title(mut v: venule.View<Msg>, text: str) {
     v.ui.describe_heading()
 }
 
+/// Wraps a Venule text field in a >= 3:1 outline, including in grayscale.
+priv fn access_field(mut v: venule.View<Msg>, label: str, value: str, changed: (move str) -> Msg) {
+    let look = v.look
+    let edge = look.ink.with_alpha(0.55)
+    let box = v.ui.open_stack("${label} outline", ui.Box {
+        w: .Fill, h: .Hug,
+        style: v.ui.style(ui.Style { radius: look.radius, border_w: 1.0, border: .Some(edge) }),
+    })
+    v.field(label, value, changed)
+    v.ui.end(move box)
+}
+
 priv fn labeled_field(mut v: venule.View<Msg>, label: str, value: str, changed: (move str) -> Msg) {
     if value.len() > 0u64 { v.note(label) }
-    v.field(label, value, changed)
+    access_field(mut v, label, value, changed)
 }
 
 priv fn header_save(mut v: venule.View<Msg>, label: str, valid: bool, move msg: Msg) {
@@ -180,6 +384,8 @@ priv fn screen_title(sc: Screen, c: Copy) -> str {
         .Settings => c.settings.clone()
         .BreathEditor => c.editor_title.clone()
         .StrengthEditor => c.strength_editor_title.clone()
+        .SupersetEditor => c.superset_editor_title.clone()
+        .RhythmEditor => c.edit_routine.clone()
         .BreathPlayer => c.breathing.clone()
         .StrengthPlayer => c.strength.clone()
     }
@@ -188,10 +394,13 @@ priv fn screen_title(sc: Screen, c: Copy) -> str {
 priv fn resume_program_label(s: State, c: Copy) -> str {
     match snapshot_program(s.library, s.resume) {
         .Some(i) => match s.resume.kind {
-            .Breathing => s.library.breathing[i].name.clone(),
+            .Breathing => breath_name(s.library.breathing[i], c),
             .Strength => strength_name(s.library.strength[i], c),
         },
-        .None => "",
+        .None => match core.find_superset(s.library, s.resume.program_id.clone()) {
+            .Some(i) => superset_name(s.library.supersets[i], c),
+            .None => "",
+        },
     }
 }
 
@@ -206,8 +415,13 @@ pub fn draw_app(s: State, mut v: venule.View<Msg>) {
 priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
     let title = match route {
         .BreathPlayer => {
-            let n = s.breath_player.session.program.name.clone()
-            if n.len() > 0u64 { n } else { c.breathing.clone() }
+            if s.breath_player.session.routine.is_empty() {
+                breath_name(s.breath_player.session.program, c)
+            } else if s.breath_player.session.routine_name.len() > 0u64 {
+                s.breath_player.session.routine_name.clone()
+            } else {
+                c.superset.clone()
+            }
         },
         .StrengthPlayer => strength_player_program_text(s.strength_player, c),
         _ => screen_title(route, c),
@@ -220,6 +434,12 @@ priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
             .StrengthEditor => {
                 header_save(mut v, c.save, strength_validation(strength_editor_program(s.strength_editor)) is .None, Msg.StrengthEdit { msg: StrengthEditorMsg.Save })
             },
+            .SupersetEditor => {
+                header_save(mut v, c.save, superset_validation(superset_editor_program(s.superset_editor), s.library) is .None, Msg.SupersetEdit { msg: SupersetEditorMsg.Save })
+            },
+            .RhythmEditor => {
+                header_save(mut v, c.save, true, Msg.RhythmEdit { msg: RhythmEditorMsg.Save })
+            },
             .Home => { v.text_button(c.settings, Msg.OpenSettings) },
             _ => {},
         }
@@ -229,96 +449,805 @@ priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
             .Settings => draw_settings(s, mut v, c),
             .BreathEditor => draw_breath_editor(s, mut v, c),
             .StrengthEditor => draw_strength_editor(s, mut v, c),
+            .SupersetEditor => draw_superset_editor(s, mut v, c),
+            .RhythmEditor => draw_rhythm_editor(s, mut v, c),
             .BreathPlayer => draw_breath_player(s, mut v, c),
             .StrengthPlayer => draw_strength_player(s, mut v, c),
         }
     }
 }
 
-priv fn draw_home(s: State, mut v: venule.View<Msg>, c: Copy) {
-    v.page { v =>
-        if s.has_resume {
-            v.card { v =>
-                v.heading(c.resume_session)
-                let name = resume_program_label(s, c)
-                if name.len() > 0u64 { v.note(name) }
-                v.row { v =>
-                    v.quiet_button(c.discard, Msg.DiscardResume)
-                    v.button(c.resume, Msg.ResumeSession)
-                }
-            }
-        }
-        section_title(mut v, c.breathing)
-        v.row { v =>
-            v.text_button(c.new_breathing, Msg.OpenNewBreath)
-            v.space()
-        }
-        if s.library.breathing.len() == 0u64 {
-            v.card { v => v.note(c.empty_breathing_hint) }
-        } else {
-            for i in 0u64..s.library.breathing.len() {
-                let p = s.library.breathing[i]
-                v.card { v =>
-                    v.row { v =>
-                        card_title(mut v, if p.name.len() > 0u64 { p.name.clone() } else { c.default_breathing_name.clone() })
-                        v.icon_button("pencil", c.edit, Msg.EditBreath { index: i })
-                        v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: true, index: i })
-                    }
-                    v.note(breath_summary(p, c))
-                    v.quiet_button(c.start, Msg.StartBreath { index: i })
-                }
-            }
-        }
-        section_title(mut v, c.strength)
-        v.row { v =>
-            v.text_button(c.new_strength, Msg.OpenNewStrength)
-            v.space()
-        }
-        if s.library.strength.len() == 0u64 {
-            v.card { v => v.note(c.empty_strength_hint) }
-        } else {
-            for i in 0u64..s.library.strength.len() {
-                let p = s.library.strength[i]
-                v.card { v =>
-                    v.row { v =>
-                        card_title(mut v, strength_name(p, c))
-                        v.icon_button("pencil", c.edit, Msg.EditStrength { index: i })
-                        v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: false, index: i })
-                    }
-                    v.note(strength_summary(p, c))
-                    v.quiet_button(c.start, Msg.StartStrength { index: i })
-                }
+priv fn same_local_day(a: venule.LocalDateTime, b: venule.LocalDateTime) -> bool {
+    a.date.year == b.date.year && a.date.month == b.date.month && a.date.day == b.date.day
+}
+
+priv fn history_when(mut v: venule.View<Msg>, epoch_ms: i64, c: Copy) -> str {
+    let today = v.local_time(v.now_ms)
+    let at = v.local_time(epoch_ms)
+    let yesterday = v.local_time(v.now_ms - 86_400_000i64)
+    let time = v.format_time(epoch_ms, .TimeShort)
+    if same_local_day(at, today) {
+        "${c.today.clone()} · ${time}"
+    } else if same_local_day(at, yesterday) {
+        "${c.yesterday.clone()} · ${time}"
+    } else if at.date.year == today.date.year {
+        "${v.format_time(epoch_ms, .DayMonth)} · ${time}"
+    } else {
+        v.format_time(epoch_ms, .DateTimeShort)
+    }
+}
+
+priv fn draw_resume_card(s: State, mut v: venule.View<Msg>, c: Copy) {
+    if s.has_resume {
+        v.card { v =>
+            v.heading(c.resume_session)
+            let name = resume_program_label(s, c)
+            if name.len() > 0u64 { v.note(name) }
+            v.row { v =>
+                v.quiet_button(c.discard, Msg.DiscardResume)
+                v.button(c.resume, Msg.ResumeSession)
             }
         }
     }
 }
 
-priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
+priv fn draw_history_entries(s: State, mut v: venule.View<Msg>, kind: core.SessionKind, c: Copy) {
+    let shown = core.History.count_kind(s.history, kind)
+    if shown > 0u64 {
+        v.row { v =>
+            v.space()
+            v.text_button(c.clear_history, Msg.AskClearHistory { kind })
+        }
+    }
+    let i = s.history.entries.len()
+    while i > 0u64 {
+        i -= 1u64
+        let e = s.history.entries[i]
+        if e.kind == kind {
+            v.card { v =>
+                v.row { v =>
+                    card_title(mut v, history_name(e, c))
+                    v.space()
+                    v.note(if e.completed { c.complete.clone() } else { c.stopped.clone() })
+                    v.icon_button("trash", "${c.remove_log.clone()} · ${history_name(e, c)}", Msg.AskDeleteHistory { kind, id: e.id })
+                }
+                v.note("${history_when(mut v, e.finished_at_ms.to_i64(), c)} · ${fmt_history_duration(e.elapsed_ms)}")
+                v.note(history_detail(e, c))
+            }
+        }
+    }
+    if shown == 0u64 {
+        v.card { v => v.note(c.history_empty.clone()) }
+    }
+}
+
+priv fn draw_supersets(s: State, mut v: venule.View<Msg>, kind: core.SessionKind, c: Copy) {
+    let shown: u64 = 0u64
+    let i = 0u64
+    while i < s.library.supersets.len() {
+        if s.library.supersets[i].kind == kind { shown += 1u64 }
+        i += 1u64
+    }
+    if shown == 0u64 { return }
+    section_title(mut v, c.supersets)
+    for i in 0u64..s.library.supersets.len() {
+        let p = s.library.supersets[i]
+        if p.kind == kind {
+            v.card { v =>
+                v.row { v =>
+                    card_title(mut v, superset_name(p, c))
+                    v.icon_button("pencil", c.edit, Msg.EditSuperset { index: i })
+                    v.icon_button("ellipsis", c.more_actions, Msg.OpenMenuSuperset { index: i })
+                }
+                v.note(superset_summary(p, s.library, c))
+                v.quiet_button("${c.start.clone()} ${superset_name(p, c)}", Msg.StartSuperset { index: i })
+            }
+        }
+    }
+}
+
+/// Program list shared by both modes; only labels, summaries and messages differ.
+priv fn draw_programs(s: State, kind: core.SessionKind, mut v: venule.View<Msg>, c: Copy) {
+    v.row { v =>
+        match kind {
+            .Breathing => { v.text_button(c.new_breathing, Msg.OpenNewBreath) },
+            .Strength => { v.text_button(c.new_strength, Msg.OpenNewStrength) },
+        }
+        v.space()
+        let has_programs = match kind {
+            .Breathing => s.library.breathing.len() > 0u64,
+            .Strength => s.library.strength.len() > 0u64,
+        }
+        if has_programs {
+            v.text_button(c.new_superset, Msg.OpenNewSuperset { kind })
+        }
+    }
+    match kind {
+        .Breathing => {
+            if s.library.breathing.len() == 0u64 {
+                v.card { v => v.note(c.empty_breathing_hint) }
+            } else {
+                for i in 0u64..s.library.breathing.len() {
+                    let p = s.library.breathing[i]
+                    v.card { v =>
+                        v.row { v =>
+                            card_title(mut v, breath_name(p, c))
+                            v.icon_button("pencil", c.edit, Msg.EditBreath { index: i })
+                            v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: true, index: i })
+                        }
+                        v.note(breath_summary(p, c))
+                        v.quiet_button(c.start, Msg.StartBreath { index: i })
+                    }
+                }
+            }
+        },
+        .Strength => {
+            if s.library.strength.len() == 0u64 {
+                v.card { v => v.note(c.empty_strength_hint) }
+            } else {
+                for i in 0u64..s.library.strength.len() {
+                    let p = s.library.strength[i]
+                    v.card { v =>
+                        v.row { v =>
+                            card_title(mut v, strength_name(p, c))
+                            v.icon_button("pencil", c.edit, Msg.EditStrength { index: i })
+                            v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: false, index: i })
+                        }
+                        v.note(strength_summary(p, c))
+                        v.quiet_button(c.start, Msg.StartStrength { index: i })
+                    }
+                }
+            }
+        },
+    }
+}
+
+/// Shared mode pane: resume card, then Programs | History secondary tabs.
+priv fn draw_home_mode(s: State, kind: core.SessionKind, mut v: venule.View<Msg>, c: Copy) {
+    if s.has_resume && s.resume.kind == kind {
+        draw_resume_card(s, mut v, c)
+    }
+    let pane = match kind {
+        .Breathing => s.breath_pane,
+        .Strength => s.strength_pane,
+    }
+    choice_tabs(mut v, "home_pane_tabs", [c.programs.clone(), c.history.clone(), c.rhythm.clone()], match pane { .Programs => 0u64, .History => 1u64, .Rhythm => 2u64 }, { pick =>
+        Msg.HomePane { kind, pane: if pick == 0u64 { .Programs } else if pick == 1u64 { .History } else { .Rhythm } }
+    })
+    match pane {
+        .Programs => {
+            draw_programs(s, kind, mut v, c)
+            draw_supersets(s, mut v, kind, c)
+        },
+        .History => draw_history_entries(s, mut v, kind, c),
+        .Rhythm => draw_rhythm(s, kind, mut v, c),
+    }
+}
+
+priv fn rhythm_of(s: State, kind: core.SessionKind) -> core.KindRhythm {
+    s.rhythms.for_kind(kind)
+}
+
+priv fn rhythm_view_of(s: State, kind: core.SessionKind) -> RhythmView {
+    match kind {
+        .Breathing => s.breath_rhythm_view.clone(),
+        .Strength => s.strength_rhythm_view.clone(),
+    }
+}
+
+priv fn rhythm_weekday_short(wd: u8, c: Copy) -> str {
+    match wd {
+        0u8 => c.weekday_mon.clone(), 1u8 => c.weekday_tue.clone(), 2u8 => c.weekday_wed.clone(),
+        3u8 => c.weekday_thu.clone(), 4u8 => c.weekday_fri.clone(), 5u8 => c.weekday_sat.clone(),
+        _ => c.weekday_sun.clone(),
+    }
+}
+
+priv fn rhythm_weekday_full(wd: u8, c: Copy) -> str {
+    match wd {
+        0u8 => c.weekday_mon_full.clone(), 1u8 => c.weekday_tue_full.clone(), 2u8 => c.weekday_wed_full.clone(),
+        3u8 => c.weekday_thu_full.clone(), 4u8 => c.weekday_fri_full.clone(), 5u8 => c.weekday_sat_full.clone(),
+        _ => c.weekday_sun_full.clone(),
+    }
+}
+
+priv fn rhythm_status_label(status: core.RhythmDayStatus, c: Copy) -> str {
+    match status {
+        .Free => c.rhythm_free_day.clone(),
+        .Future => c.rhythm_planned.clone(),
+        .TodayOpen => c.rhythm_today_open.clone(),
+        .TodayPartial => c.rhythm_today_partial.clone(),
+        .Full => c.rhythm_full.clone(),
+        .Partial => c.rhythm_partial.clone(),
+        .Missed => c.rhythm_missed.clone(),
+    }
+}
+
+priv fn rhythm_symbol(status: core.RhythmDayStatus) -> str {
+    match status {
+        .Free => "·"
+        .Future => "○"
+        .TodayOpen => "○"
+        .Full => "✓"
+        .TodayPartial => "~"
+        .Partial => "~"
+        .Missed => "~"
+    }
+}
+
+priv fn rhythm_records(s: State, kind: core.SessionKind, mut v: venule.View<Msg>) -> Vec<core.RhythmDayCount> {
+    let out: Vec<core.RhythmDayCount> = []
+    for e in s.history.entries.view_of() {
+        if e.kind == kind && e.completed {
+            let date = v.local_time(e.finished_at_ms.to_i64()).date
+            let key = date.days_since_epoch()
+            let found = false
+            let i = 0u64
+            while i < out.len() {
+                if out[i].day_key == key {
+                    out[i].done += 1u64
+                    found = true
+                    break
+                }
+                i += 1u64
+            }
+            if !found { out.push(core.RhythmDayCount { day_key: key, done: 1u64 }) }
+        }
+    }
+    out
+}
+
+priv fn rhythm_today_key(s: State, mut v: venule.View<Msg>) -> i64 {
+    v.local_time(v.now_ms).date.days_since_epoch()
+}
+
+
+pub fn rhythm_schedule_summary(schedule: core.WeeklyRhythm, mut v: venule.View<Msg>, c: Copy) -> str {
+    let out: str = ""
+    let wd = 0u8
+    while wd < 7u8 {
+        let times = schedule.times_on(wd)
+        if times.len() > 0u64 {
+            if out.len() > 0u64 { out.push(" · ") }
+            out.push(rhythm_weekday_short(wd, c))
+            for t in times.view_of() {
+                let time_text = v.format_time_of_day(venule.LocalTime { hour: t.hour, minute: t.minute, second: 0u8 })
+                out.push(" ${time_text}")
+            }
+        }
+        wd += 1u8
+    }
+    out
+}
+
+priv fn rhythm_local_epoch(date: venule.LocalDate, offset_seconds: i32) -> i64 {
+    match venule.epoch_ms_at_offset(date, venule.LocalTime { hour: 12u8, minute: 0u8, second: 0u8 }, offset_seconds) {
+        .Some(ms) => ms,
+        .None => 0i64,
+    }
+}
+
+priv fn rhythm_cell(
+    mut v: venule.View<Msg>, kind: core.SessionKind, schedule: core.WeeklyRhythm,
+    records: Vec<core.RhythmDayCount>, today_key: i64, day_key: i64, c: Copy,
+) {
+    let look = v.look
+    let wd = core.weekday_of(day_key)
+    let expected = schedule.expected_on(wd)
+    let done = core.count_on(records.clone(), day_key)
+    let status = core.day_status(expected, done, day_key, today_key)
+    let visible = rhythm_symbol(status)
+    let date = venule.LocalDate.from_days_since_epoch(day_key)
+    let day_name = rhythm_weekday_short(wd, c)
+    let planned_text = "${c.rhythm_done.clone()} ${done}/${expected}"
+    let detail = if expected == 0u64 {
+        "${day_name} ${date.day} · ${c.rhythm_free_day.clone()}"
+    } else {
+        "${day_name} ${date.day} · ${rhythm_status_label(status, c)} · ${planned_text}"
+    }
+    let fill = if status is .Full { look.accent } else if status is .Partial || status is .Missed || status is .TodayPartial {
+        look.ink.with_alpha(0.10)
+    } else {
+        ui.Color.clear()
+    }
+    let ink = if status is .Full { look.on_accent } else if status is .Future { look.muted } else { look.ink }
+    let border = if day_key == today_key { look.accent } else { look.ink.with_alpha(0.55) }
+    let border_w: f32 = if day_key == today_key { 2.0 } else { 1.0 }
+    let cell = v.ui.open_stack("rhythm cell ${day_key}", ui.Box {
+        w: .Fill, h: .Fixed { pt: 46.0 },
+        style: v.ui.style(ui.Style {
+            bg: .Some(fill), radius: 10.0, border_w, border: .Some(border),
+        }),
+    })
+    let action = v.ui.scope_id().child("action")
+    let quiet = v.ui.style(ui.Style {
+        font: ui.Font.sized(0.0, 0u8), pad: ui.Insets.zero(), focus_for: action, radius: 10.0,
+        bg: .Some(ui.Color.clear()), pressed_bg: .Some(look.accent.with_alpha(0.22))
+    })
+    v.ui.button_box("action", detail, .Fill, .Fill, quiet, Msg.OpenRhythmDay { kind, day_key })
+    let middle = v.ui.open_col("middle", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center })
+    v.ui.decorative()
+    v.ui.label_styled(visible, v.ui.style(ui.Style {
+        font: ui.Font.sized(look.small + 2.0, ui.FACE_SEMIBOLD), color: .Some(ink), text_align: .Some(.Center)
+    }))
+    v.ui.end(move middle)
+    v.ui.end(move cell)
+}
+
+priv fn rhythm_blank(mut v: venule.View<Msg>, key: str) {
+    let cell = v.ui.open_stack("rhythm blank ${key}", ui.Box { w: .Fill, h: .Fixed { pt: 46.0 } })
+    v.ui.decorative()
+    v.ui.end(move cell)
+}
+
+priv fn rhythm_week_row(
+    mut v: venule.View<Msg>, kind: core.SessionKind, schedule: core.WeeklyRhythm,
+    records: Vec<core.RhythmDayCount>, today_key: i64, start_key: i64, count: u64, c: Copy,
+) {
+    let row = v.ui.open_row("rhythm week row", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center })
+    let i = 0u64
+    while i < 7u64 {
+        if i < count {
+            rhythm_cell(mut v, kind, schedule, records.clone(), today_key, start_key + i.to_i64(), c)
+        } else {
+            rhythm_blank(mut v, "${i}")
+        }
+        i += 1u64
+    }
+    v.ui.end(move row)
+}
+
+
+priv fn draw_rhythm_grid(
+    s: State, kind: core.SessionKind, mut v: venule.View<Msg>, c: Copy,
+    kr: core.KindRhythm, records: Vec<core.RhythmDayCount>, today_key: i64,
+) {
+    let view = rhythm_view_of(s, kind)
+    let today = v.local_time(v.now_ms)
+    let offset = today.offset_seconds
+    let label = match view.mode {
+        .Week => {
+            let wd = core.weekday_of(today_key).to_i64()
+            let monday_key = today_key - wd + view.offset * 7i64
+            let monday = venule.LocalDate.from_days_since_epoch(monday_key)
+            let sunday = venule.LocalDate.from_days_since_epoch(monday_key + 6i64)
+            "${v.format_time(rhythm_local_epoch(monday, offset), .DayMonth)} – ${v.format_time(rhythm_local_epoch(sunday, offset), .DayMonth)}"
+        },
+        .Month => {
+            let month_date = today.date.add_months(view.offset)
+            let first = venule.LocalDate { year: month_date.year, month: month_date.month, day: 1u8 }
+            v.format_time(rhythm_local_epoch(first, offset), .MonthYear)
+        },
+    }
+    let header = v.ui.open_row("rhythm nav", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center })
+    v.icon_button("chevron.left", c.rhythm_previous, Msg.RhythmShift { kind, delta: -1i64 })
+    v.ui.text_box("range label", label, .Fill, .Hug, v.ui.style(ui.Style {
+        font: ui.Font.sized(v.look.text, ui.FACE_SEMIBOLD), color: .Some(v.look.ink), text_align: .Some(.Center)
+    }))
+    v.icon_button("chevron.right", c.rhythm_next, Msg.RhythmShift { kind, delta: 1i64 })
+    v.ui.end(move header)
+    if view.offset != 0i64 {
+        v.row { v =>
+            v.space()
+            v.text_button(c.rhythm_today, Msg.RhythmRange { kind, mode: view.mode })
+            v.space()
+        }
+    }
+
+    let labels = v.ui.open_row("rhythm weekdays", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center })
+    let wd = 0u8
+    while wd < 7u8 {
+        v.ui.text_box("rhythm weekday ${wd}", rhythm_weekday_short(wd, c), .Fill, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(v.look.small, ui.FACE_SEMIBOLD), color: .Some(v.look.muted), text_align: .Some(.Center)
+        }))
+        wd += 1u8
+    }
+    v.ui.end(move labels)
+
+    match view.mode {
+        .Week => {
+            let wd_today = core.weekday_of(today_key).to_i64()
+            let monday_key = today_key - wd_today + view.offset * 7i64
+            rhythm_week_row(mut v, kind, kr.schedule, records, today_key, monday_key, 7u64, c)
+        },
+        .Month => {
+            let month_date = today.date.add_months(view.offset)
+            let first = venule.LocalDate { year: month_date.year, month: month_date.month, day: 1u8 }
+            let first_key = first.days_since_epoch()
+            let leading = core.weekday_of(first_key).to_u64()
+            let total = venule.days_in_month(first.year, first.month).to_u64()
+            let weeks = (leading + total + 6u64) / 7u64
+            let w = 0u64
+            while w < weeks {
+                let row = v.ui.open_row("rhythm month row ${w}", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center })
+                let slot = 0u64
+                while slot < 7u64 {
+                    let day_key = first_key - leading.to_i64() + (w * 7u64 + slot).to_i64()
+                    if day_key >= first_key && day_key < first_key + total.to_i64() {
+                        rhythm_cell(mut v, kind, kr.schedule, records.clone(), today_key, day_key, c)
+                    } else {
+                        rhythm_blank(mut v, "${w} ${slot}")
+                    }
+                    slot += 1u64
+                }
+                v.ui.end(move row)
+                w += 1u64
+            }
+        },
+    }
+    v.note("✓ ${c.rhythm_full.clone()} · ~ ${c.rhythm_drift.clone()} · ○ ${c.rhythm_planned.clone()} · · ${c.rhythm_free_day.clone()}")
+}
+
+priv fn draw_rhythm(s: State, kind: core.SessionKind, mut v: venule.View<Msg>, c: Copy) {
+    let kr = rhythm_of(s, kind)
+    if kr.schedule.is_empty() {
+        v.card { v =>
+            v.heading(c.rhythm_empty_title)
+            v.text(c.rhythm_empty_body)
+            v.button(c.set_routine, Msg.OpenRhythmEditor { kind })
+        }
+        return
+    }
+    let records = rhythm_records(s, kind, mut v)
+    let today_key = rhythm_today_key(s, mut v)
+    let started_key = if kr.started_at_ms > 0u64 {
+        v.local_time(kr.started_at_ms.to_i64()).date.days_since_epoch()
+    } else {
+        today_key
+    }
+    let stats = core.analyze(kr.schedule, started_key, today_key, records.clone())
+    let now_ms = v.now_ms
+    let trial_until = kr.light_trial_until_ms.to_i64()
+
+    v.card { v =>
+        v.row { v =>
+            card_title(mut v, if stats.streak > 1u64 { "${stats.streak} ${c.rhythm_days.clone()}" } else if stats.streak == 1u64 { "1 ${c.rhythm_day.clone()}" } else { c.rhythm_start.clone() })
+            v.space()
+            v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind })
+        }
+        if stats.restart {
+            v.heading(c.rhythm_restart_title)
+            v.note(c.rhythm_restart_body)
+        } else if stats.active_drift {
+            v.note(c.rhythm_drift_active)
+        }
+        v.note(rhythm_schedule_summary(kr.schedule, mut v, c))
+    }
+
+    if trial_until > 0i64 && now_ms < trial_until {
+        v.card { v =>
+            v.row { v =>
+                v.note(c.rhythm_light_trial)
+                v.note(v.format_time(trial_until, .DayMonth))
+                v.space()
+                v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind })
+            }
+        }
+    } else if trial_until > 0i64 && now_ms >= trial_until {
+        v.card { v =>
+            v.heading(c.rhythm_light_keep_title)
+            v.text(c.rhythm_light_keep_body)
+            v.row { v =>
+                v.quiet_button(c.rhythm_revert, Msg.RhythmTrialRevert { kind })
+                v.button(c.rhythm_keep, Msg.RhythmTrialKeep { kind })
+            }
+        }
+    }
+
+    if trial_until == 0i64 && !kr.dismissed_light && kr.schedule.can_lighten() && stats.resets >= 2u64 && stats.drifts > 0u64 {
+        v.card { v =>
+            v.heading(c.rhythm_light_title)
+            v.text(c.rhythm_light_body)
+            v.note("≈ ${stats.drifts} ${c.rhythm_drifts_tail.clone()}")
+            v.row { v =>
+                v.quiet_button(c.rhythm_light_dismiss, Msg.RhythmDismissLight { kind })
+                v.button(c.rhythm_light_apply, Msg.RhythmApplyLight { kind })
+            }
+        }
+    }
+
+    let view = rhythm_view_of(s, kind)
+    choice_tabs(mut v, "rhythm_range_tabs", [c.rhythm_week.clone(), c.rhythm_month.clone()], match view.mode { .Week => 0u64, .Month => 1u64 }, { pick =>
+        Msg.RhythmRange { kind, mode: if pick == 0u64 { .Week } else { .Month } }
+    })
+    v.card { v =>
+        draw_rhythm_grid(s, kind, mut v, c, kr, records.clone(), today_key)
+    }
+}
+
+priv fn draw_rhythm_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let draft = s.rhythm_editor.draft.normalized()
     v.page { v =>
         v.card { v =>
-            section_title(mut v, c.language)
-            v.choices([c.lang_english.clone(), c.lang_portuguese.clone()], match s.settings.lang { .English => 0u64, .PtBr => 1u64 }, { pick =>
-                Msg.SettingsMsg { msg: SettingsMsg.Language { lang: if pick == 1u64 { .PtBr } else { .English } } }
-            })
+            v.note(c.rhythm_editor_hint)
+            let total = draft.total_times()
+            if total > 0u64 {
+                v.note(if total == 1u64 { "1 ${c.rhythm_session_week.clone()}" } else { "${total} ${c.rhythm_per_week.clone()}" })
+            }
         }
-        v.card { v =>
-            section_title(mut v, c.sound)
-            v.switch(c.sound_phase, s.settings.sounds.phase, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Phase } })
-            v.switch(c.sound_set, s.settings.sounds.set, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Set } })
-            v.switch(c.sound_rest, s.settings.sounds.rest, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Rest } })
-            v.switch(c.sound_countdown, s.settings.sounds.countdown, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Countdown } })
-            v.switch(c.sound_complete, s.settings.sounds.complete, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Complete } })
-            v.switch(c.sound_ambient, s.settings.sounds.ambient, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Ambient } })
-            stepper_bounded(mut v, c.volume, "${s.settings.volume}", s.settings.volume > 0u64, s.settings.volume < 100u64,
-                Msg.SettingsMsg { msg: SettingsMsg.Volume { delta: -10i64 } }, Msg.SettingsMsg { msg: SettingsMsg.Volume { delta: 10i64 } }, c.decrease, c.increase)
+        let wd = 0u8
+        while wd < 7u8 {
+            let times = draft.times_on(wd)
+            let on = times.len() > 0u64
+            v.card { v =>
+                setting_switch(mut v, rhythm_weekday_full(wd, c), on, Msg.RhythmEdit { msg: .ToggleDay { weekday: wd } })
+                if on {
+                    let i = 0u64
+                    while i < times.len() {
+                        let t = times[i]
+                        let time_text = v.format_time_of_day(venule.LocalTime { hour: t.hour, minute: t.minute, second: 0u8 })
+                        let remove_label = "${c.rhythm_remove_time.clone()} · ${rhythm_weekday_full(wd, c)} · ${time_text.clone()}"
+                        v.row { v =>
+                            v.quiet_button(time_text, Msg.RhythmEdit { msg: .EditTime { weekday: wd, index: i } })
+                            v.icon_button("trash", remove_label, Msg.RhythmEdit { msg: .RemoveTime { weekday: wd, index: i } })
+                        }
+                        i += 1u64
+                    }
+                    v.row { v =>
+                        v.space()
+                        v.text_button("+ ${c.rhythm_add_time.clone()}", Msg.RhythmEdit { msg: .AddTime { weekday: wd } })
+                        v.space()
+                    }
+                }
+            }
+            wd += 1u8
         }
-        v.card { v =>
-            section_title(mut v, c.behavior)
-            v.switch(c.reduce_motion, s.settings.reduce_motion, Msg.SettingsMsg { msg: SettingsMsg.ReduceMotion })
-            stepper_bounded(mut v, c.prepare_field, "${fmt_ms(s.settings.prepare_ms)} s", s.settings.prepare_ms > 0u64, s.settings.prepare_ms < 60_000u64,
-                Msg.SettingsMsg { msg: SettingsMsg.Prepare { delta_ms: -1000i64 } }, Msg.SettingsMsg { msg: SettingsMsg.Prepare { delta_ms: 1000i64 } }, c.decrease, c.increase)
-            v.switch(c.keep_screen_on, s.settings.keep_awake, Msg.SettingsMsg { msg: SettingsMsg.KeepAwake })
-            v.switch(c.resume_prompt, s.settings.resume_prompt, Msg.SettingsMsg { msg: SettingsMsg.ResumePrompt })
+        if draft.is_empty() {
+            v.card { v =>
+                v.note(c.rhythm_off)
+                v.note(c.rhythm_off_hint)
+            }
+        }
+    }
+}
+
+priv fn draw_home(s: State, mut v: venule.View<Msg>, c: Copy) {
+    v.page { v =>
+        choice_tabs(mut v, "home_mode_tabs", [c.breathing.clone(), c.strength.clone()], match s.home_tab { .Breathing => 0u64, .Strength => 1u64 }, { pick =>
+            Msg.HomeTab { tab: if pick == 0u64 { .Breathing } else { .Strength } }
+        })
+        match s.home_tab {
+            .Breathing => draw_home_mode(s, .Breathing, mut v, c),
+            .Strength => draw_home_mode(s, .Strength, mut v, c),
+        }
+    }
+}
+
+/// Switch with explicit 44 pt target, switch semantics and both states outlined:
+/// the off track and knob keep >= 3:1 in light and dark, including monochrome.
+priv fn setting_switch(mut v: venule.View<Msg>, label: str, on: bool, move msg: Msg) {
+    let look = v.look
+    let box = v.ui.open_stack(label, ui.Box { w: .Fill, h: .Fixed { pt: 44.0 } })
+    let action = v.ui.scope_id().child("action")
+    let quiet = v.ui.style(ui.Style {
+        font: ui.Font.sized(0.0, 0u8), pad: ui.Insets.zero(), focus_for: action, radius: 8.0,
+        bg: .Some(ui.Color.clear()), pressed_bg: .Some(look.ink.with_alpha(0.1))
+    })
+    v.ui.button_box("action", label, .Fill, .Fill, quiet, move msg)
+    v.ui.describe_switch(on)
+    let line = v.ui.open_row("line", ui.Box { w: .Fill, h: .Fill, gap: look.gap, align: .Center })
+    v.ui.decorative()
+    v.ui.text_box("label", label, .Fill, .Hug, v.ui.style(ui.Style {
+        font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink)
+    }))
+    let fill = if on {
+        look.accent
+    } else if v.dark {
+        look.ink.with_alpha(0.2)
+    } else {
+        look.ink.with_alpha(0.55)
+    }
+    let edge = if on { look.accent } else { look.ink.with_alpha(0.55) }
+    let track = v.ui.open_row("track", ui.Box {
+        w: .Fixed { pt: 50.0 }, h: .Fixed { pt: 30.0 }, align: .Center,
+        justify: if on { .End } else { .Start }, pad: ui.Insets.all(2.0),
+        style: v.ui.style(ui.Style { bg: .Some(fill), radius: 15.0, border_w: 1.5, border: .Some(edge) }),
+    })
+    let knob_ink = if v.dark { look.ink } else { look.on_accent }
+    v.ui.rect("knob", ui.Box {
+        w: .Fixed { pt: 25.0 }, h: .Fixed { pt: 25.0 },
+        style: v.ui.style(ui.Style { bg: .Some(knob_ink), radius: 12.5 }),
+    })
+    v.ui.end(move track)
+    v.ui.end(move line)
+    v.ui.end(move box)
+}
+
+priv fn breath_style_name(style: sound.BreathSoundStyle, c: Copy) -> str {
+    match style {
+        .GentleTide => c.sound_gentle_tide.clone(),
+        .OrganicWave => c.sound_continuous_tone.clone(),
+        .PineBreeze => c.sound_pine_breeze.clone(),
+        .FineRain => c.sound_fine_rain.clone(),
+        .CalmRiver => c.sound_calm_river.clone(),
+        .WindLeaves => c.sound_wind_leaves.clone(),
+        .LowHearth => c.sound_low_hearth.clone(),
+        .ValleyEcho => c.sound_valley_echo.clone(),
+        .HollowWood => c.sound_hollow_wood.clone(),
+        .Mist => c.sound_mist.clone(),
+        .GrassWind => c.sound_grass_wind.clone(),
+    }
+}
+
+/// Semitone offset field: label + preview button above the aligned [-][value 96][+] cluster.
+priv fn sound_offset_control(
+    mut v: venule.View<Msg>, key: str, label: str, value: str, draft: NumberDraft,
+    can_dec: bool, can_inc: bool, move dec_msg: Msg, move inc_msg: Msg,
+    changed: (move NumberEdit) -> Msg, move preview_msg: Msg, name: str, preview_prefix: str, dec_prefix: str, inc_prefix: str,
+) {
+    let look = v.look
+    let wrapper = v.ui.open_col("offset ${key}", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Start })
+    let head = v.ui.open_row("offset head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center })
+    let label_style = v.ui.style(ui.Style { font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink) })
+    v.ui.text_box("label", label, .Fill, .Hug, label_style)
+    v.icon_button("play.fill", "${preview_prefix} ${name}", move preview_msg)
+    v.ui.end(move head)
+    let controls = v.ui.open_row("controls", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .End })
+    if can_dec { v.icon_button("minus", "${dec_prefix} ${name}", move dec_msg) } else { disabled_icon(mut v, "minus") }
+    let edge = look.ink.with_alpha(0.55)
+    let box = v.ui.open_stack("value ${key}", ui.Box {
+        w: .Fixed { pt: 96.0 }, h: .Hug,
+        style: v.ui.style(ui.Style { radius: look.radius, border_w: 1.0, border: .Some(edge) }),
+    })
+    let shown: str = if draft.key == key { draft.text.clone() } else { value.clone() }
+    let bytes = std.bytes.of_str(shown)
+    let field_text = ui.TextField {
+        value: shown.clone(), rev: std.hash.fnv1a_from(std.hash.FNV_BASIS, bytes.view_of())
+        selection: ui.FieldSelection { anchor: shown.len, caret: shown.len }
+    }
+    let field_style = v.ui.style(ui.Style {
+        font: ui.Font.sized(look.text, ui.FACE_REGULAR), pad: ui.Insets.xy(10.0, 12.0)
+        radius: look.radius, color: .Some(look.ink), text_align: .Some(.Center)
+    })
+    venule.text_field(mut v.ui, key.clone(), "${label} (${value})", field_text, .Text,
+        ui.FieldSpec { h: .Fixed { pt: 48.0 }, style: field_style }) { move change =>
+        changed(NumberEdit {
+            start: change.selection.start(), end: change.selection.end()
+            kind: match change.operation {
+                .Backspace => .Backspace
+                .ForwardDelete => .ForwardDelete
+                .Select | .Undo | .Redo => .Keep
+                _ => .Replace
+            }
+            text: change.text.clone()
+        })
+    }
+    if v.ui.decl.len() > 0u64 { v.ui.decl.w[v.ui.decl.len() - 1u64] = .Fill }
+    v.ui.end(move box)
+    if can_inc { v.icon_button("plus", "${inc_prefix} ${name}", move inc_msg) } else { disabled_icon(mut v, "plus") }
+    v.ui.end(move controls)
+    v.ui.end(move wrapper)
+}
+
+priv fn draw_settings(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let d = s.settings_draft
+    v.page { v =>
+        choice_tabs(mut v, "settings_tabs", [c.general.clone(), c.breathing.clone(), c.strength.clone()], match s.settings_tab { .General => 0u64, .Breathing => 1u64, .Strength => 2u64 }, { pick =>
+            Msg.SettingsTab { tab: match pick { 0u64 => .General, 1u64 => .Breathing, _ => .Strength } }
+        })
+        match s.settings_tab {
+            .General => {
+                v.card { v =>
+                    v.note(c.language)
+                    choice_tabs(mut v, "language_tabs", [c.lang_english.clone(), c.lang_portuguese.clone()], match s.settings.lang { .English => 0u64, .PtBr => 1u64 }, { pick =>
+                        Msg.SettingsMsg { msg: SettingsMsg.Language { lang: if pick == 1u64 { .PtBr } else { .English } } }
+                    })
+                    number_control(mut v, "settings.volume", "${c.volume.clone()} (%)", number_u64_text(s.settings.volume), d, false,
+                        s.settings.volume > 0u64, s.settings.volume < 100u64,
+                        Msg.SettingsMsg { msg: SettingsMsg.Volume { delta: -10i64 } }, Msg.SettingsMsg { msg: SettingsMsg.Volume { delta: 10i64 } },
+                        { move edit => Msg.SettingsMsg { msg: SettingsMsg.VolumeEdit { edit } } }, c.decrease, c.increase)
+                    v.note(c.sound)
+                    setting_switch(mut v, c.sound_complete, s.settings.sounds.complete, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Complete } })
+                    number_control(mut v, "settings.prepare", c.prepare_field, fmt_ms(s.settings.prepare_ms), d, true,
+                        s.settings.prepare_ms > 0u64, s.settings.prepare_ms < 60_000u64,
+                        Msg.SettingsMsg { msg: SettingsMsg.Prepare { delta_ms: -1000i64 } }, Msg.SettingsMsg { msg: SettingsMsg.Prepare { delta_ms: 1000i64 } },
+                        { move edit => Msg.SettingsMsg { msg: SettingsMsg.PrepareEdit { edit } } }, c.decrease, c.increase)
+                    v.note(c.session)
+                    setting_switch(mut v, c.reduce_motion, s.settings.reduce_motion, Msg.SettingsMsg { msg: SettingsMsg.ReduceMotion })
+                    v.note(c.reduce_motion_hint)
+                    setting_switch(mut v, c.keep_screen_on, s.settings.keep_awake, Msg.SettingsMsg { msg: SettingsMsg.KeepAwake })
+                    setting_switch(mut v, c.resume_prompt, s.settings.resume_prompt, Msg.SettingsMsg { msg: SettingsMsg.ResumePrompt })
+                }
+            },
+            .Breathing => {
+                v.card { v =>
+                    v.note(c.sound)
+                    setting_switch(mut v, c.sound_phase, s.settings.sounds.phase, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Phase } })
+                    v.note(c.phase_bed_hint)
+                    setting_switch(mut v, c.phase_bell, s.settings.sounds.phase_bell, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .PhaseBell } })
+                    v.note(c.phase_bell_hint)
+                    setting_switch(mut v, c.sound_ambient, s.settings.sounds.ambient, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Ambient } })
+                }
+                if s.settings.sounds.phase {
+                    v.card { v =>
+                        let motion_style = s.breath_tones.style_for_group(.Motion)
+                        let pause_style = s.breath_tones.style_for_group(.Pause)
+                        section_title(mut v, c.sound_motion)
+                        v.row { v =>
+                            v.text(c.pick_sound)
+                            v.space()
+                            v.text_button(breath_style_name(motion_style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { group: .Motion } })
+                        }
+                        sound_offset_control(mut v, "settings.inhale_semitones", c.inhale, signed_text(s.breath_tones.inhale_semitones), d,
+                            s.breath_tones.inhale_semitones > sound.MIN_SEMITONES, s.breath_tones.inhale_semitones < sound.MAX_SEMITONES,
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: -1i64 } },
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Inhale, delta: 1i64 } },
+                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .Inhale, edit } } },
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: motion_style, semitones: s.breath_tones.inhale_semitones } },
+                            c.inhale, c.preview_sound, c.decrease, c.increase)
+                        sound_offset_control(mut v, "settings.exhale_semitones", c.exhale, signed_text(s.breath_tones.exhale_semitones), d,
+                            s.breath_tones.exhale_semitones > sound.MIN_SEMITONES, s.breath_tones.exhale_semitones < sound.MAX_SEMITONES,
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: -1i64 } },
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .Exhale, delta: 1i64 } },
+                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .Exhale, edit } } },
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: motion_style, semitones: s.breath_tones.exhale_semitones } },
+                            c.exhale, c.preview_sound, c.decrease, c.increase)
+                        section_title(mut v, c.sound_pause)
+                        v.row { v =>
+                            v.text(c.pick_sound)
+                            v.space()
+                            v.text_button(breath_style_name(pause_style, c), Msg.SettingsMsg { msg: SettingsMsg.OpenBreathSoundPicker { group: .Pause } })
+                        }
+                        sound_offset_control(mut v, "settings.hold_full_semitones", c.hold_full, signed_text(s.breath_tones.hold_full_semitones), d,
+                            s.breath_tones.hold_full_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_full_semitones < sound.MAX_SEMITONES,
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: -1i64 } },
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldFull, delta: 1i64 } },
+                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .HoldFull, edit } } },
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: pause_style, semitones: s.breath_tones.hold_full_semitones } },
+                            c.hold_full, c.preview_sound, c.decrease, c.increase)
+                        sound_offset_control(mut v, "settings.hold_empty_semitones", c.hold_empty, signed_text(s.breath_tones.hold_empty_semitones), d,
+                            s.breath_tones.hold_empty_semitones > sound.MIN_SEMITONES, s.breath_tones.hold_empty_semitones < sound.MAX_SEMITONES,
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: -1i64 } },
+                            Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitones { tone: .HoldEmpty, delta: 1i64 } },
+                            { move edit => Msg.SettingsMsg { msg: SettingsMsg.OffsetSemitonesEdit { tone: .HoldEmpty, edit } } },
+                            Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style: pause_style, semitones: s.breath_tones.hold_empty_semitones } },
+                            c.hold_empty, c.preview_sound, c.decrease, c.increase)
+                        v.note(c.semitones_hint)
+                    }
+                }
+                v.card { v =>
+                    section_title(mut v, c.rhythm)
+                    let kr = rhythm_of(s, .Breathing)
+                    if kr.schedule.is_empty() {
+                        v.note(c.rhythm_empty_body)
+                        v.button(c.set_routine, Msg.OpenRhythmEditor { kind: .Breathing })
+                    } else {
+                        v.note(rhythm_schedule_summary(kr.schedule, mut v, c))
+                        v.row { v =>
+                            v.space()
+                            v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind: .Breathing })
+                        }
+                    }
+                }
+            },
+            .Strength => {
+                v.card { v =>
+                    v.note(c.sound)
+                    setting_switch(mut v, c.action_bell, s.settings.sounds.action_bell, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .ActionBell } })
+                    v.note(c.action_bell_hint)
+                    setting_switch(mut v, c.sound_set, s.settings.sounds.set, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Set } })
+                    setting_switch(mut v, c.sound_rest, s.settings.sounds.rest, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Rest } })
+                    setting_switch(mut v, c.warn_changes, s.settings.sounds.countdown, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .Countdown } })
+                    v.note(c.warn_changes_hint)
+                    v.note(c.metronome)
+                    setting_switch(mut v, c.metronome_work, s.settings.sounds.metronome_work, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .MetronomeWork } })
+                    setting_switch(mut v, c.metronome_rest, s.settings.sounds.metronome_rest, Msg.SettingsMsg { msg: SettingsMsg.ToggleSound { which: .MetronomeRest } })
+                }
+                v.card { v =>
+                    section_title(mut v, c.rhythm)
+                    let kr = rhythm_of(s, .Strength)
+                    if kr.schedule.is_empty() {
+                        v.note(c.rhythm_empty_body)
+                        v.button(c.set_routine, Msg.OpenRhythmEditor { kind: .Strength })
+                    } else {
+                        v.note(rhythm_schedule_summary(kr.schedule, mut v, c))
+                        v.row { v =>
+                            v.space()
+                            v.text_button(c.edit_routine, Msg.OpenRhythmEditor { kind: .Strength })
+                        }
+                    }
+                }
+            },
         }
     }
 }
@@ -329,7 +1258,7 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
     let err = breath_validation(d)
     v.page { v =>
         v.card { v =>
-            labeled_field(mut v, c.name_field, d.name, { move value =>
+            labeled_field(mut v, c.optional_name, d.name, { move value =>
                 Msg.BreathEdit { msg: BreathEditorMsg.SetName { value } }
             })
         }
@@ -346,28 +1275,45 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
                 let label = breath_phase_label(slot, c)
                 let ms = breath_phase_ms(d, slot)
                 let floor = breath_phase_floor(slot)
-                stepper_bounded(mut v, label, "${fmt_ms(ms)} s", ms > floor, true,
+                let key = match slot {
+                    .Inhale => "breath.inhale",
+                    .HoldFull => "breath.hold_full",
+                    .Exhale => "breath.exhale",
+                    .HoldEmpty => "breath.hold_empty",
+                }
+                number_control(mut v, key, "${label} (s)", fmt_ms(ms), ed.number_draft, true, ms > floor, true,
                     Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: -500i64 } },
                     Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: 500i64 } },
-                    c.decrease, c.increase)
+                    { move edit =>
+                        let field: BreathNumberField = match slot {
+                            .Inhale => .Inhale,
+                            .HoldFull => .HoldFull,
+                            .Exhale => .Exhale,
+                            .HoldEmpty => .HoldEmpty,
+                        }
+                        Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field, edit } }
+                    }, c.decrease, c.increase)
             }
             v.note(c.duration_mode)
-            v.choices([c.mode_rounds.clone(), c.mode_total.clone()],
+            choice_tabs(mut v, "breath_mode_tabs", [c.mode_rounds.clone(), c.mode_total.clone()],
                 match d.duration_mode { .Rounds => 0u64, .Total => 1u64 }, { pick =>
                 Msg.BreathEdit { msg: BreathEditorMsg.SetDurationMode { mode: if pick == 0u64 { .Rounds } else { .Total } } }
             })
             match d.duration_mode {
                 .Rounds => {
-                    stepper_bounded(mut v, c.rounds, "${d.rounds}", d.rounds > MIN_ROUNDS, d.rounds < MAX_ROUNDS,
+                    number_control(mut v, "breath.rounds", c.rounds, number_u64_text(d.rounds), ed.number_draft, false,
+                        d.rounds > MIN_ROUNDS, d.rounds < MAX_ROUNDS,
                         Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
                         Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
+                        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Rounds, edit } } },
                         c.decrease, c.increase)
                 },
                 .Total => {
-                    stepper_bounded(mut v, c.total_field, "${fmt_ms(d.total_ms)} s",
+                    number_control(mut v, "breath.total", c.total_field, fmt_ms(d.total_ms), ed.number_draft, true,
                         d.total_ms > core.MIN_TOTAL_MS, d.total_ms < core.MAX_TOTAL_MS,
                         Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: -15000i64 } },
                         Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: 15000i64 } },
+                        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Total, edit } } },
                         c.decrease, c.increase)
                 },
             }
@@ -376,10 +1322,11 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
                 .Some(.TotalOutOfRange) => { v.problem(breath_error_text(.TotalOutOfRange, c)) },
                 _ => {},
             }
-            stepper_bounded(mut v, c.prepare_field, "${fmt_ms(d.prepare_ms)} s",
+            number_control(mut v, "breath.prepare", c.prepare_field, fmt_ms(d.prepare_ms), ed.number_draft, true,
                 d.prepare_ms > 0u64, d.prepare_ms < MAX_PREPARE_SECONDS * 1000u64,
                 Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: -1i64 } },
                 Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: 1i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Prepare, edit } } },
                 c.decrease, c.increase)
             v.note("${c.round_total}: ${fmt_ms(breath_preview_total(d))} s")
             match d.duration_mode {
@@ -391,17 +1338,18 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
         }
         v.card { v =>
             section_title(mut v, c.variation)
-            v.switch(c.variation, d.variation.enabled, Msg.BreathEdit { msg: BreathEditorMsg.ToggleVariation })
+            setting_switch(mut v, c.variation, d.variation.enabled, Msg.BreathEdit { msg: BreathEditorMsg.ToggleVariation })
             if d.variation.enabled {
                 v.note(c.variation_phases)
                 v.check(c.inhale, d.variation.inhale, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .Inhale } })
                 v.check(c.hold_full, d.variation.hold_full, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldFull } })
                 v.check(c.exhale, d.variation.exhale, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .Exhale } })
                 v.check(c.hold_empty, d.variation.hold_empty, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldEmpty } })
-                stepper_bounded(mut v, c.amplitude, "±${d.variation.amplitude_pct}%",
+                number_control(mut v, "breath.amplitude", "${c.amplitude.clone()} (%)", number_u64_text(d.variation.amplitude_pct), ed.number_draft, false,
                     d.variation.amplitude_pct > 0u64, d.variation.amplitude_pct < MAX_AMPLITUDE_PCT,
                     Msg.BreathEdit { msg: BreathEditorMsg.SetAmplitude { pct: if d.variation.amplitude_pct >= 5u64 { d.variation.amplitude_pct - 5u64 } else { 0u64 } } },
                     Msg.BreathEdit { msg: BreathEditorMsg.SetAmplitude { pct: if d.variation.amplitude_pct <= 45u64 { d.variation.amplitude_pct + 5u64 } else { 50u64 } } },
+                    { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Amplitude, edit } } },
                     c.decrease, c.increase)
                 match err {
                     .Some(.AmplitudeOutOfRange) => { v.problem(breath_error_text(.AmplitudeOutOfRange, c)) },
@@ -433,7 +1381,7 @@ priv fn draw_strength_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
             .None => {},
         }
         v.card { v =>
-            labeled_field(mut v, c.name_field, ed.name, { move value =>
+            labeled_field(mut v, c.optional_name, ed.name, { move value =>
                 Msg.StrengthEdit { msg: StrengthEditorMsg.SetName { value } }
             })
             if strength_has_manual_reps(ed) {
@@ -455,55 +1403,62 @@ priv fn draw_strength_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
                 }
                 let name_label = "${c.item_name} ${i + 1u64}"
                 if it.name.len() > 0u64 { v.note("${c.name_field} ${i + 1u64}") }
-                v.field(name_label, it.name, { move value =>
+                access_field(mut v, name_label, it.name, { move value =>
                     Msg.StrengthEdit { msg: StrengthEditorMsg.SetItemName { index: i, value } }
                 })
-                stepper_bounded(mut v, c.sets, "${it.sets}", it.sets > SE_MIN_SETS, it.sets < SE_MAX_SETS,
+                number_control(mut v, "strength.${i}.sets", c.sets, number_u64_text(it.sets), ed.number_draft, false,
+                    it.sets > SE_MIN_SETS, it.sets < SE_MAX_SETS,
                     Msg.StrengthEdit { msg: StrengthEditorMsg.StepSets { index: i, delta: -1i64 } },
                     Msg.StrengthEdit { msg: StrengthEditorMsg.StepSets { index: i, delta: 1i64 } },
+                    { move edit => Msg.StrengthEdit { msg: StrengthEditorMsg.NumberEdit { index: i, field: .Sets, edit } } },
                     c.decrease, c.increase)
                 v.note(c.set_type)
-                v.choices([c.set_type_time.clone(), c.reps.clone()], match it.kind { .Time => 0u64, .Reps => 1u64 }, { pick =>
+                choice_tabs(mut v, "strength_kind_tabs", [c.set_type_time.clone(), c.reps.clone()], match it.kind { .Time => 0u64, .Reps => 1u64 }, { pick =>
                     Msg.StrengthEdit { msg: StrengthEditorMsg.SetKind { index: i, kind: if pick == 0u64 { .Time } else { .Reps } } }
                 })
                 match it.kind {
                     .Time => {
-                        stepper_bounded(mut v, c.duration_field, "${fmt_ms(it.duration_ms)} s",
+                        number_control(mut v, "strength.${i}.duration", c.duration_field, fmt_ms(it.duration_ms), ed.number_draft, true,
                             it.duration_ms > SE_MIN_DURATION_MS, it.duration_ms < SE_MAX_DURATION_MS,
                             Msg.StrengthEdit { msg: StrengthEditorMsg.StepDuration { index: i, delta_ms: -5000i64 } },
                             Msg.StrengthEdit { msg: StrengthEditorMsg.StepDuration { index: i, delta_ms: 5000i64 } },
+                            { move edit => Msg.StrengthEdit { msg: StrengthEditorMsg.NumberEdit { index: i, field: .Duration, edit } } },
                             c.decrease, c.increase)
                     },
                     .Reps => {
-                        stepper_bounded(mut v, c.target_field, "${it.target}",
+                        number_control(mut v, "strength.${i}.target", c.target_field, number_u64_text(it.target), ed.number_draft, false,
                             it.target > SE_MIN_TARGET, it.target < SE_MAX_TARGET,
                             Msg.StrengthEdit { msg: StrengthEditorMsg.StepTarget { index: i, delta: -1i64 } },
                             Msg.StrengthEdit { msg: StrengthEditorMsg.StepTarget { index: i, delta: 1i64 } },
+                            { move edit => Msg.StrengthEdit { msg: StrengthEditorMsg.NumberEdit { index: i, field: .Target, edit } } },
                             c.decrease, c.increase)
-                        v.switch(c.auto_pace, it.auto_pace, Msg.StrengthEdit { msg: StrengthEditorMsg.ToggleAutoPace { index: i } })
+                        setting_switch(mut v, c.auto_pace, it.auto_pace, Msg.StrengthEdit { msg: StrengthEditorMsg.ToggleAutoPace { index: i } })
                         if it.auto_pace {
-                            stepper_bounded(mut v, c.seconds_per_rep, "${fmt_ms(it.pace_ms)} s",
+                            number_control(mut v, "strength.${i}.pace", "${c.seconds_per_rep.clone()} (s)", fmt_ms(it.pace_ms), ed.number_draft, true,
                                 it.pace_ms > SE_MIN_PACE_MS, it.pace_ms < SE_MAX_PACE_MS,
                                 Msg.StrengthEdit { msg: StrengthEditorMsg.StepPace { index: i, delta_ms: -500i64 } },
                                 Msg.StrengthEdit { msg: StrengthEditorMsg.StepPace { index: i, delta_ms: 500i64 } },
+                                { move edit => Msg.StrengthEdit { msg: StrengthEditorMsg.NumberEdit { index: i, field: .Pace, edit } } },
                                 c.decrease, c.increase)
                         }
                     },
                 }
                 if it.sets > 1u64 {
-                    stepper_bounded(mut v, c.rest_sets, "${fmt_ms(it.rest_ms)} s",
+                    number_control(mut v, "strength.${i}.rest", "${c.rest_sets.clone()} (s)", fmt_ms(it.rest_ms), ed.number_draft, true,
                         it.rest_ms > 0u64, it.rest_ms < SE_MAX_REST_MS,
                         Msg.StrengthEdit { msg: StrengthEditorMsg.StepRest { index: i, delta_ms: -5000i64 } },
                         Msg.StrengthEdit { msg: StrengthEditorMsg.StepRest { index: i, delta_ms: 5000i64 } },
+                        { move edit => Msg.StrengthEdit { msg: StrengthEditorMsg.NumberEdit { index: i, field: .Rest, edit } } },
                         c.decrease, c.increase)
                 }
                 if !last {
-                    v.switch(c.rest_after_item, it.rest_after_item, Msg.StrengthEdit { msg: StrengthEditorMsg.ToggleRestAfter { index: i } })
+                    setting_switch(mut v, c.rest_after_item, it.rest_after_item, Msg.StrengthEdit { msg: StrengthEditorMsg.ToggleRestAfter { index: i } })
                     if it.rest_after_item {
-                        stepper_bounded(mut v, c.rest_after_item_field, "${fmt_ms(it.rest_after_item_ms)} s",
+                        number_control(mut v, "strength.${i}.rest_after", c.rest_after_item_field, fmt_ms(it.rest_after_item_ms), ed.number_draft, true,
                             it.rest_after_item_ms > 0u64, it.rest_after_item_ms < SE_MAX_REST_MS,
                             Msg.StrengthEdit { msg: StrengthEditorMsg.StepRestAfter { index: i, delta_ms: -5000i64 } },
                             Msg.StrengthEdit { msg: StrengthEditorMsg.StepRestAfter { index: i, delta_ms: 5000i64 } },
+                            { move edit => Msg.StrengthEdit { msg: StrengthEditorMsg.NumberEdit { index: i, field: .RestAfter, edit } } },
                             c.decrease, c.increase)
                     }
                 }
@@ -519,43 +1474,120 @@ priv fn draw_strength_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
     }
 }
 
+priv fn draw_superset_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let ed = s.superset_editor
+    let p = superset_editor_program(ed)
+    let err = superset_validation(p, s.library)
+    v.page { v =>
+        match err {
+            .Some(e) => { v.card { v => v.problem(superset_error_text(e, c)) } },
+            .None => {},
+        }
+        match ed.removed {
+            .Some(_) => {
+                v.card { v =>
+                    v.row { v =>
+                        v.text(c.block_removed)
+                        v.space()
+                        v.text_button(c.undo, Msg.SupersetEdit { msg: SupersetEditorMsg.UndoRemove })
+                    }
+                }
+            },
+            .None => {},
+        }
+        v.card { v =>
+            labeled_field(mut v, c.optional_name, ed.name, { move value =>
+                Msg.SupersetEdit { msg: SupersetEditorMsg.SetName { value } }
+            })
+            if err is .None {
+                v.note("${c.estimate}: ${fmt_ms(superset_estimate_ms(ed, s.library))} s")
+            }
+        }
+        section_title(mut v, c.blocks)
+        for i in 0u64..ed.entries.len() {
+            let e = ed.entries[i]
+            let last = i + 1u64 == ed.entries.len()
+            v.card { v =>
+                v.row { v =>
+                    card_title(mut v, "${c.block.clone()} ${i + 1u64}")
+                    if i > 0u64 { v.icon_button("chevron.up", c.move_up, Msg.SupersetEdit { msg: SupersetEditorMsg.MoveUp { index: i } }) }
+                    if !last { v.icon_button("chevron.down", c.move_down, Msg.SupersetEdit { msg: SupersetEditorMsg.MoveDown { index: i } }) }
+                    v.icon_button("trash", c.remove_item, Msg.SupersetEdit { msg: SupersetEditorMsg.RemoveEntry { index: i } })
+                }
+                v.note(c.program)
+                v.quiet_button(superset_member_name(s.library, ed.kind, e.program_id.clone(), c), Msg.OpenProgramPicker { entry_index: i })
+                number_control(mut v, "superset.${i}.repeats", c.repeats, number_u64_text(e.repeats), ed.number_draft, false,
+                    e.repeats > SS_EDITOR_MIN_REPEATS, e.repeats < SS_EDITOR_MAX_REPEATS,
+                    Msg.SupersetEdit { msg: SupersetEditorMsg.StepRepeats { index: i, delta: -1i64 } },
+                    Msg.SupersetEdit { msg: SupersetEditorMsg.StepRepeats { index: i, delta: 1i64 } },
+                    { move edit => Msg.SupersetEdit { msg: SupersetEditorMsg.NumberEdit { index: i, field: .Repeats, edit } } },
+                    c.decrease, c.increase)
+                if !last || e.repeats > 1u64 || e.rest_after_ms > 0u64 {
+                    setting_switch(mut v, c.rest_after_block, e.rest_after_ms > 0u64, Msg.SupersetEdit { msg: SupersetEditorMsg.ToggleRest { index: i } })
+                    if e.rest_after_ms > 0u64 {
+                        number_control(mut v, "superset.${i}.rest", c.rest_after_block_field, fmt_ms(e.rest_after_ms), ed.number_draft, true,
+                            e.rest_after_ms > SS_EDITOR_REST_STEP_MS, e.rest_after_ms < SS_EDITOR_MAX_REST_MS,
+                            Msg.SupersetEdit { msg: SupersetEditorMsg.StepRest { index: i, delta_ms: -5000i64 } },
+                            Msg.SupersetEdit { msg: SupersetEditorMsg.StepRest { index: i, delta_ms: 5000i64 } },
+                            { move edit => Msg.SupersetEdit { msg: SupersetEditorMsg.NumberEdit { index: i, field: .Rest, edit } } },
+                            c.decrease, c.increase)
+                    }
+                }
+            }
+        }
+        v.card { v =>
+            v.row { v =>
+                v.space()
+                v.text_button(c.add_block, Msg.SupersetEdit { msg: SupersetEditorMsg.AddEntry })
+                v.space()
+            }
+        }
+    }
+}
+
 priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     let bp = s.breath_player
     let look = v.look
     if !(bp.session.state is .Done) && !bp.stopped && !bp.session.paused {
         v.every("tick", 100u64, Msg.Tick)
     }
-    v.page { v =>
-        if bp.session.state is .Done {
-            v.card { v =>
-                section_title(mut v, c.summary)
-                v.note(if bp.stopped { c.stopped.clone() } else { c.complete.clone() })
-                v.row { v =>
-                    v.text(c.elapsed)
-                    v.note(breath_player_elapsed_text(bp))
-                }
-                v.row { v =>
-                    v.text(c.rounds)
-                    v.note("${breath_player_rounds_done(bp)} ${c.of} ${core.effective_rounds(bp.session.program)}")
-                }
-                v.button(c.finish, Msg.Finish)
-            }
-        } else {
-            v.card { v =>
-                center_text(mut v, "round", breath_player_round_text(bp, c), v.look.text, v.look.muted)
-                center_text(mut v, "rounds", breath_player_rounds_count_text(bp, c), v.look.small, v.look.muted)
-                breath_orb_view(mut v, breath_player_kind(bp.session.state), breath_player_progress(bp), bp.reduced_motion, 240.0)
-                big_text(mut v, "timer", breath_player_seconds_text(bp), 64.0, look.ink)
-                center_text(mut v, "phase", breath_state_label(bp.session.state, c), 24.0, look.ink)
-                center_text(mut v, "next", breath_player_next_text(bp, c), v.look.small, v.look.muted)
-            }
-            v.button(if bp.session.paused { c.resume.clone() } else { c.pause.clone() }, Msg.TogglePause)
+    let body = v.ui.open_col("player", ui.Box {
+        w: .Fill, h: .Fill, gap: look.gap, align: .Center, justify: .Center,
+        pad: ui.Insets { left: look.edge, right: look.edge, top: look.gap, bottom: look.gap + 24.0 },
+    })
+    if bp.session.state is .Done {
+        v.card { v =>
+            section_title(mut v, c.summary)
+            v.note(if bp.stopped { c.stopped.clone() } else { c.complete.clone() })
             v.row { v =>
-                v.quiet_button(c.skip, Msg.Skip)
-                v.danger_button(c.stop, Msg.AskStop)
+                v.text(c.elapsed)
+                v.note(breath_player_elapsed_text(bp))
             }
+            v.row { v =>
+                v.text(c.rounds)
+                v.note("${breath_player_rounds_done(bp)} ${c.of} ${breath_player_rounds_total(bp)}")
+            }
+            v.button(c.finish, Msg.Finish)
         }
+    } else {
+        v.card { v =>
+            let head = v.ui.open_col("round_info", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 2.0 })
+            center_text(mut v, "round", breath_player_round_text(bp, c), v.look.text, v.look.muted)
+            center_text(mut v, "rounds", breath_player_rounds_count_text(bp, c), v.look.small, v.look.muted)
+            v.ui.end(move head)
+            let kind = breath_player_kind(bp.session.state)
+            let progress = breath_player_progress(bp)
+            player_ring_view(mut v, progress, breath_player_total_progress(bp),
+                .Some(orb_frame(kind, progress, bp.reduced_motion)))
+            let info = v.ui.open_col("phase_info", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 2.0 })
+            big_text(mut v, "timer", breath_player_seconds_text(bp), 64.0, look.ink)
+            center_text(mut v, "phase", breath_state_label(bp.session.state, c), 24.0, look.ink)
+            center_text(mut v, "next", breath_player_next_text(bp, c), v.look.small, v.look.muted)
+            v.ui.end(move info)
+        }
+        player_controls(mut v, bp.session.paused, false, c)
     }
+    v.ui.end(move body)
 }
 
 priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
@@ -564,84 +1596,104 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     if !(sp.session.state is .Done) && !sp.stopped && !sp.session.paused {
         v.every("tick", 100u64, Msg.Tick)
     }
-    v.page { v =>
-        if sp.session.state is .Done {
-            let sm = sp.session.summary
-            v.card { v =>
-                section_title(mut v, c.summary)
-                v.note(if sp.stopped || sm.stopped { c.stopped.clone() } else { c.complete.clone() })
-                v.row { v =>
-                    v.text(c.elapsed)
-                    v.note(strength_player_elapsed_text(sp))
-                }
-                v.row { v =>
-                    v.text(c.sets)
-                    v.note("${sm.sets_completed}")
-                }
-                v.row { v =>
-                    v.text(c.reps)
-                    v.note("${sm.reps_total}")
-                }
-                v.row { v =>
-                    v.text(c.skipped)
-                    v.note("${sm.skipped_count}")
-                }
-                v.button(c.finish, Msg.Finish)
+    let body = v.ui.open_col("player", ui.Box {
+        w: .Fill, h: .Fill, gap: look.gap, align: .Center, justify: .Center,
+        pad: ui.Insets { left: look.edge, right: look.edge, top: look.gap, bottom: look.gap + 24.0 },
+    })
+    if sp.session.state is .Done {
+        let sm = sp.session.summary
+        v.card { v =>
+            section_title(mut v, c.summary)
+            v.note(if sp.stopped || sm.stopped { c.stopped.clone() } else { c.complete.clone() })
+            v.row { v =>
+                v.text(c.elapsed)
+                v.note(strength_player_elapsed_text(sp))
             }
-        } else {
-            v.card { v =>
-                center_text(mut v, "item", strength_player_item_text(sp), 22.0, look.ink)
-                center_text(mut v, "set", strength_player_set_text(sp, c), v.look.text, v.look.muted)
-                let active = match sp.session.state { .WorkTime => true, .WorkReps => true, _ => false }
-                strength_orb_view(mut v, strength_player_progress(sp), sp.reduced_motion, active, sp.now_ms, 200.0)
-                match sp.session.state {
-                    .Prepare => {
-                        center_text(mut v, "phase", c.prepare.clone(), 24.0, look.ink)
-                        big_text(mut v, "timer", strength_player_seconds_text(sp), 64.0, look.ink)
-                    },
-                    .WorkTime => {
-                        center_text(mut v, "phase", c.set_type_time.clone(), 24.0, look.ink)
-                        big_text(mut v, "timer", strength_player_seconds_text(sp), 64.0, look.ink)
-                    },
-                    .WorkReps => {
-                        let target = strength_player_reps_target(sp)
-                        if strength_player_reps_paced(sp) {
-                            center_text(mut v, "reps", "${sp.session.reps_done} / ${target}", 52.0, look.ink)
-                        } else {
-                            center_text(mut v, "reps", "${target} ${c.reps.clone()}", 52.0, look.ink)
-                            v.button(c.complete_set.clone(), Msg.StrengthTap)
-                        }
-                    },
-                    .Rest => {
-                        center_text(mut v, "phase", c.rest.clone(), 24.0, look.ink)
-                        big_text(mut v, "timer", strength_player_seconds_text(sp), 64.0, look.ink)
-                    },
-                    .Done => {},
-                }
+            v.row { v =>
+                v.text(c.sets)
+                v.note("${sm.sets_completed}")
+            }
+            v.row { v =>
+                v.text(c.reps)
+                v.note("${sm.reps_total}")
+            }
+            v.row { v =>
+                v.text(c.skipped)
+                v.note("${sm.skipped_count}")
+            }
+            v.button(c.finish, Msg.Finish)
+        }
+    } else {
+        v.card { v =>
+            center_text(mut v, "item", strength_player_item_text(sp), 22.0, look.ink)
+            center_text(mut v, "set", strength_player_set_text(sp, c), v.look.text, v.look.muted)
+            let stage = player_ring_open(mut v, strength_player_progress(sp),
+                strength_player_total_progress(sp), .None)
+            let mid = v.ui.open_col("orb_middle", ui.Box {
+                w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 2.0,
+            })
+            match sp.session.state {
+                .Prepare => {
+                    center_text(mut v, "phase", c.prepare.clone(), 20.0, look.muted)
+                    big_text(mut v, "timer", strength_player_seconds_text(sp), 48.0, look.ink)
+                },
+                .WorkTime => {
+                    center_text(mut v, "phase", c.set_type_time.clone(), 20.0, look.muted)
+                    big_text(mut v, "timer", strength_player_seconds_text(sp), 48.0, look.ink)
+                },
+                .WorkReps => {
+                    let target = strength_player_reps_target(sp)
+                    if strength_player_reps_paced(sp) {
+                        center_text(mut v, "reps", "${sp.session.reps_done} / ${target}", 40.0, look.ink)
+                    } else {
+                        center_text(mut v, "reps", "${target} ${c.reps.clone()}", 40.0, look.ink)
+                    }
+                },
+                .Rest => {
+                    center_text(mut v, "phase", c.rest.clone(), 20.0, look.muted)
+                    big_text(mut v, "timer", strength_player_seconds_text(sp), 48.0, look.ink)
+                },
+                .Done => {},
+            }
+            v.ui.end(move mid)
+            player_ring_close(mut v, move stage)
+            if (sp.session.state is .WorkReps) && !strength_player_reps_paced(sp) {
+                v.button(c.complete_set.clone(), Msg.StrengthTap)
+            }
+            if s.settings.sounds.countdown && strength_player_warning_seconds(sp) > 0u64 {
+                let text = strength_player_warning_text(sp, c)
+                let st = v.ui.style(ui.Style {
+                    font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD)
+                    text_align: .Some(.Center)
+                    pad: ui.Insets.xy(12.0, 8.0)
+                    radius: 10.0
+                    bg: .Some(look.accent)
+                    color: .Some(look.on_accent)
+                })
+                v.ui.text_box("warn", text, .Fill, .Hug, st)
+            } else {
                 center_text(mut v, "next", strength_player_next_text(sp, c), v.look.small, v.look.muted)
             }
-            if sp.session.state is .Rest {
-                v.row { v =>
-                    v.quiet_button(c.extend_rest, Msg.ExtendRest)
-                    v.quiet_button(c.skip_rest, Msg.Skip)
-                }
-            }
-            v.button(if sp.session.paused { c.resume.clone() } else { c.pause.clone() }, Msg.TogglePause)
-            v.row { v =>
-                v.quiet_button(c.skip, Msg.Skip)
-                v.danger_button(c.stop, Msg.AskStop)
-            }
         }
+        player_controls(mut v, sp.session.paused, sp.session.state is .Rest, c)
     }
+    v.ui.end(move body)
 }
 
 priv fn sheet_title(s: State, c: Copy) -> str {
     match s.sheet {
         .Menu { breathing, index } => {
             if breathing && index < s.library.breathing.len() {
-                s.library.breathing[index].name.clone()
+                breath_name(s.library.breathing[index], c)
             } else if !breathing && index < s.library.strength.len() {
                 strength_name(s.library.strength[index], c)
+            } else {
+                c.more_actions.clone()
+            }
+        },
+        .MenuSuperset { index } => {
+            if index < s.library.supersets.len() {
+                superset_name(s.library.supersets[index], c)
             } else {
                 c.more_actions.clone()
             }
@@ -649,6 +1701,13 @@ priv fn sheet_title(s: State, c: Copy) -> str {
         .StopConfirm => c.stop_confirm.clone(),
         .DiscardConfirm => c.unsaved_confirm.clone(),
         .DeleteConfirm { .. } => c.delete_confirm.clone(),
+        .DeleteConfirmSuperset { .. } => c.delete_confirm.clone(),
+        .DeleteBlocked => c.delete_confirm.clone(),
+        .ProgramPicker { .. } => c.choose_program.clone(),
+        .HistoryDeleteConfirm { .. } => c.remove_log_title.clone(),
+        .HistoryClearConfirm { .. } => c.clear_history_title.clone(),
+        .BreathSoundPicker { group } => match group { .Motion => c.sound_motion.clone(), .Pause => c.sound_pause.clone() },
+        .RhythmDayDetail { .. } => c.rhythm.clone(),
         .None => "",
     }
 }
@@ -676,12 +1735,106 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
             .DeleteConfirm { breathing, index } => {
                 v.text(c.delete_confirm_body)
                 let name = if breathing && index < s.library.breathing.len() {
-                    s.library.breathing[index].name.clone()
+                    breath_name(s.library.breathing[index], c)
                 } else if !breathing && index < s.library.strength.len() {
                     strength_name(s.library.strength[index], c)
                 } else { "" }
                 if name.len() > 0u64 { v.note(name) }
                 v.danger_button(c.delete, Msg.Delete { breathing, index })
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .MenuSuperset { index } => {
+                v.quiet_button(c.edit, Msg.EditSuperset { index })
+                v.quiet_button(c.duplicate, Msg.DuplicateSuperset { index })
+                v.danger_button(c.delete, Msg.AskDeleteSuperset { index })
+            },
+            .DeleteConfirmSuperset { index } => {
+                v.text(c.delete_confirm_body)
+                if index < s.library.supersets.len() {
+                    v.note(superset_name(s.library.supersets[index], c))
+                }
+                v.danger_button(c.delete, Msg.DeleteSuperset { index })
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .DeleteBlocked => {
+                v.text(c.delete_blocked)
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .ProgramPicker { entry_index } => {
+                match s.superset_editor.kind {
+                    .Breathing => {
+                        for p in s.library.breathing {
+                            v.quiet_button(breath_name(p, c), Msg.SupersetEdit { msg: SupersetEditorMsg.SelectProgram { index: entry_index, program_id: p.id.clone() } })
+                        }
+                    },
+                    .Strength => {
+                        for p in s.library.strength {
+                            v.quiet_button(strength_name(p, c), Msg.SupersetEdit { msg: SupersetEditorMsg.SelectProgram { index: entry_index, program_id: p.id.clone() } })
+                        }
+                    },
+                }
+            },
+            .HistoryDeleteConfirm { kind, id } => {
+                v.text(c.delete_confirm_body)
+                let i = 0u64
+                while i < s.history.entries.len() {
+                    let e = s.history.entries[i]
+                    if e.id == id {
+                        v.note("${history_name(e, c)} · ${history_when(mut v, e.finished_at_ms.to_i64(), c)}")
+                        break
+                    }
+                    i += 1u64
+                }
+                v.danger_button(c.remove_log, Msg.DeleteHistory { kind, id })
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .HistoryClearConfirm { kind } => {
+                v.text(c.history_clear_body)
+                let n = core.History.count_kind(s.history, kind)
+                let label = match kind { .Breathing => c.breathing.clone(), .Strength => c.strength.clone() }
+                v.note("${n} · ${label}")
+                v.danger_button(c.clear_history, Msg.ClearHistory { kind })
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .BreathSoundPicker { group } => {
+                let current = s.breath_tones.style_for_group(group)
+                let preview_semitones = match group {
+                    .Motion => s.breath_tones.inhale_semitones,
+                    .Pause => s.breath_tones.hold_full_semitones,
+                }
+                v.text(c.sound_picker_hint)
+                for style in sound.sound_styles() {
+                    let selected = style == current
+                    let marker = if selected { "●" } else { "○" }
+                    let name = breath_style_name(style, c)
+                    let pick_label = if selected { "${marker} ${name.clone()} · ${c.selected_sound.clone()}" } else { "${marker} ${name.clone()}" }
+                    v.row { v =>
+                        v.quiet_button(pick_label, Msg.SettingsMsg { msg: SettingsMsg.SelectBreathSound { group, style } })
+                        v.icon_button("play.fill", "${c.preview_sound.clone()} ${name}", Msg.SettingsMsg { msg: SettingsMsg.PreviewBreathSound { style, semitones: preview_semitones } })
+                    }
+                }
+                v.quiet_button(c.cancel, Msg.CloseSheet)
+            },
+            .RhythmDayDetail { kind, day_key } => {
+                let kr = rhythm_of(s, kind)
+                let wd = core.weekday_of(day_key)
+                let expected = kr.schedule.expected_on(wd)
+                let records = rhythm_records(s, kind, mut v)
+                let done = core.count_on(records, day_key)
+                let today_key = rhythm_today_key(s, mut v)
+                let status = core.day_status(expected, done, day_key, today_key)
+                let date = venule.LocalDate.from_days_since_epoch(day_key)
+                let offset = v.local_time(v.now_ms).offset_seconds
+                let date_text = v.format_time(rhythm_local_epoch(date, offset), .DateMedium)
+                v.heading(date_text)
+                v.text(if status is .Free { c.rhythm_free_day.clone() } else { rhythm_status_label(status, c) })
+                if expected > 0u64 {
+                    v.note("${c.rhythm_done.clone()} ${done}/${expected} · ${c.rhythm_planned.clone()} ${expected}")
+                } else if done > 0u64 {
+                    v.note("${c.rhythm_done.clone()} ${done}")
+                } else {
+                    v.note(c.rhythm_free_day)
+                }
                 v.quiet_button(c.cancel, Msg.CloseSheet)
             },
             .None => {},

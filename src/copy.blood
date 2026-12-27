@@ -37,6 +37,8 @@ pub struct Copy {
     pub set_lower: str
     pub sets_lower: str
     pub reps: str
+    pub rep_lower: str
+    pub reps_lower: str
     pub rest: str
     pub elapsed: str
     pub skipped: str
@@ -51,8 +53,15 @@ pub struct Copy {
     pub stop_confirm_body: str
     pub resume_session: str
     pub summary: str
-    pub reduce_motion: str
+    pub history: str
+    pub history_empty: str
+    pub today: str
+    pub yesterday: str
     pub sound: str
+    pub session: str
+    pub metronome: str
+    pub reduce_motion: str
+    pub reduce_motion_hint: str
     pub volume: str
     pub keep_screen_on: str
     pub decrease: str
@@ -68,10 +77,12 @@ pub struct Copy {
     pub exercises: str
     pub editor_title: str
     pub name_field: str
+    pub optional_name: str
     pub phases: str
     pub prepare_field: str
     pub variation: str
     pub variation_phases: str
+    pub breath_variation_hint: str
     pub amplitude: str
     pub preview: str
     pub round_total: str
@@ -120,21 +131,136 @@ pub struct Copy {
     pub error_pace: str
     pub error_rest: str
     pub back: str
+    pub programs: str
     pub sound_phase: str
+    pub phase_bed_hint: str
+    pub phase_bell: str
+    pub phase_bell_hint: str
+    pub action_bell: str
+    pub action_bell_hint: str
     pub sound_set: str
     pub sound_rest: str
-    pub sound_countdown: str
+    pub warn_changes: str
+    pub warn_changes_hint: str
+    pub metronome_work: str
+    pub metronome_rest: str
+    pub warn_in: str
     pub sound_complete: str
     pub sound_ambient: str
     pub resume_prompt: str
     pub error_save: str
     pub error_load: str
-    pub behavior: str
+    pub general: str
     pub language: str
     pub lang_english: str
     pub lang_portuguese: str
     pub default_breathing_name: str
+    pub superset: str
+    pub supersets: str
+    pub new_superset: str
+    pub superset_editor_title: str
+    pub blocks: str
+    pub block: str
+    pub add_block: str
+    pub program: str
+    pub choose_program: str
+    pub repeat: str
+    pub repeats: str
+    pub rest_after_block: str
+    pub rest_after_block_field: str
+    pub delete_blocked: str
+    pub block_removed: str
+    pub error_superset_empty: str
+    pub error_superset_many: str
+    pub error_superset_program: str
+    pub error_superset_repeats: str
+    pub error_superset_rest: str
     pub copy_suffix: str
+    pub clear_history: str
+    pub clear_history_title: str
+    pub history_clear_body: str
+    pub remove_log: str
+    pub remove_log_title: str
+    pub sound_motion: str
+    pub sound_pause: str
+    pub semitones_label: str
+    pub semitones_hint: str
+    pub preview_sound: str
+    pub pick_sound: str
+    pub sound_picker_hint: str
+    pub sound_gentle_tide: str
+    pub sound_continuous_tone: str
+    pub sound_pine_breeze: str
+    pub sound_fine_rain: str
+    pub sound_calm_river: str
+    pub sound_wind_leaves: str
+    pub sound_low_hearth: str
+    pub sound_valley_echo: str
+    pub sound_hollow_wood: str
+    pub sound_mist: str
+    pub sound_grass_wind: str
+    pub rhythm: str
+    pub rhythm_empty_title: str
+    pub rhythm_empty_body: str
+    pub set_routine: str
+    pub edit_routine: str
+    pub rhythm_days: str
+    pub rhythm_day: str
+    pub rhythm_today: str
+    pub rhythm_per_week: str
+    pub rhythm_session_week: str
+    pub selected_sound: str
+    pub rhythm_start: str
+    pub rhythm_drift_active: str
+    pub rhythm_drifts_tail: str
+    pub rhythm_restart_title: str
+    pub rhythm_restart_body: str
+    pub rhythm_week: str
+    pub rhythm_month: str
+    pub rhythm_previous: str
+    pub rhythm_next: str
+    pub rhythm_full: str
+    pub rhythm_drift: str
+    pub rhythm_free_day: str
+    pub rhythm_today_open: str
+    pub rhythm_today_partial: str
+    pub rhythm_in_progress: str
+    pub rhythm_planned: str
+    pub rhythm_done: str
+    pub rhythm_future: str
+    pub rhythm_missed: str
+    pub rhythm_partial: str
+    pub rhythm_legend_free: str
+    pub rhythm_legend_restart: str
+    pub rhythm_light_title: str
+    pub rhythm_light_body: str
+    pub rhythm_light_apply: str
+    pub rhythm_light_dismiss: str
+    pub rhythm_light_trial: str
+    pub rhythm_light_keep_title: str
+    pub rhythm_light_keep_body: str
+    pub rhythm_keep: str
+    pub rhythm_revert: str
+    pub rhythm_editor_hint: str
+    pub rhythm_off: str
+    pub rhythm_off_hint: str
+    pub rhythm_remove_time: str
+    pub rhythm_edit_time: str
+    pub rhythm_add_time: str
+    pub weekday_mon_full: str
+    pub weekday_tue_full: str
+    pub weekday_wed_full: str
+    pub weekday_thu_full: str
+    pub weekday_fri_full: str
+    pub weekday_sat_full: str
+    pub weekday_sun_full: str
+    pub weekday_mon: str
+    pub weekday_tue: str
+    pub weekday_wed: str
+    pub weekday_thu: str
+    pub weekday_fri: str
+    pub weekday_sat: str
+    pub weekday_sun: str
     pub of: str
 }
 
@@ -176,6 +302,8 @@ pub fn copy(lang: core.Lang) -> Copy {
             set_lower: "set"
             sets_lower: "sets"
             reps: "Reps"
+            rep_lower: "rep"
+            reps_lower: "reps"
             rest: "Rest"
             elapsed: "Total time"
             skipped: "Skipped"
@@ -190,8 +318,15 @@ pub fn copy(lang: core.Lang) -> Copy {
             stop_confirm_body: "Your progress in this session will be lost."
             resume_session: "Resume session?"
             summary: "Summary"
-            reduce_motion: "Reduce motion"
+            history: "History"
+            history_empty: "No sessions logged yet."
+            today: "Today"
+            yesterday: "Yesterday"
             sound: "Sound"
+            session: "Session"
+            metronome: "Metronome"
+            reduce_motion: "Reduce motion"
+            reduce_motion_hint: "Keeps the breathing orb still and updates paced reps step by step"
             volume: "Volume"
             keep_screen_on: "Keep screen on"
             decrease: "Decrease"
@@ -207,10 +342,12 @@ pub fn copy(lang: core.Lang) -> Copy {
             exercises: "exercises"
             editor_title: "Breathing program"
             name_field: "Name"
+            optional_name: "Name (optional)"
             phases: "Phases"
             prepare_field: "Prepare (s)"
             variation: "Variation"
             variation_phases: "Phases that vary"
+            breath_variation_hint: "Per-phase time variation is set inside each breathing program"
             amplitude: "Amplitude"
             preview: "First-round preview"
             round_total: "Round total"
@@ -259,21 +396,136 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_pace: "Seconds per rep must be between 0.5 s and 60 s"
             error_rest: "Rest must be at most 3600 s"
             back: "Back"
-            sound_phase: "Breathing phases"
-            sound_set: "Set end"
-            sound_rest: "Rest end"
-            sound_countdown: "Countdown"
+            programs: "Programs"
+            sound_phase: "Breathing phase bed"
+            phase_bed_hint: "Continuous sound with a distinct timbre for each phase"
+            phase_bell: "Phase change bell"
+            phase_bell_hint: "Clear bell whenever breathing changes phase"
+            action_bell: "Change bell"
+            action_bell_hint: "Clear bell signals when strength changes exercise, set or rest"
+            sound_set: "Bell at set end"
+            sound_rest: "Bell at rest end"
+            warn_changes: "Warn 3 s before changes"
+            warn_changes_hint: "Visual and sound before exercise, rest or set changes"
+            metronome_work: "Metronome during exercise"
+            metronome_rest: "Metronome during rest"
+            warn_in: "In"
             sound_complete: "Completion"
             sound_ambient: "Ambient sound"
             resume_prompt: "Ask to resume"
             error_save: "Could not save data"
             error_load: "Could not read saved data"
-            behavior: "Behavior"
+            general: "General"
             language: "Language"
             lang_english: "English"
             lang_portuguese: "Português (Brasil)"
             default_breathing_name: "Breathing"
+            superset: "Superset"
+            supersets: "Supersets"
+            new_superset: "New superset"
+            superset_editor_title: "Superset"
+            blocks: "Blocks"
+            block: "Block"
+            add_block: "Add block"
+            program: "Program"
+            choose_program: "Choose program"
+            repeat: "Repeat"
+            repeats: "Repeats"
+            rest_after_block: "Rest after block"
+            rest_after_block_field: "Rest after block (s)"
+            delete_blocked: "Program is used by a superset. Remove it from the superset first."
+            block_removed: "Block removed"
+            error_superset_empty: "Add at least one block"
+            error_superset_many: "Add at most 50 blocks"
+            error_superset_program: "Choose an existing program"
+            error_superset_repeats: "Repeats must be between 1 and 99"
+            error_superset_rest: "Rest must be at most 3600 s"
             copy_suffix: "copy"
+            clear_history: "Clear history"
+            clear_history_title: "Clear history?"
+            history_clear_body: "All logs of this kind will be removed. This cannot be undone."
+            remove_log: "Remove log"
+            remove_log_title: "Remove log?"
+            rhythm: "Rhythm"
+            rhythm_empty_title: "No rhythm yet"
+            rhythm_empty_body: "Choose the days and times that fit your week. The calendar follows one day at a time, without pressure."
+            set_routine: "Set routine"
+            edit_routine: "Edit routine"
+            rhythm_days: "days in rhythm"
+            rhythm_day: "day in rhythm"
+            rhythm_today: "Today"
+            rhythm_per_week: "sessions per week"
+            rhythm_session_week: "session per week"
+            selected_sound: "Selected"
+            rhythm_start: "Start today"
+            rhythm_drift_active: "≈ 1 drift · still going"
+            rhythm_drifts_tail: "drifts in 2 weeks"
+            rhythm_restart_title: "New beginning"
+            rhythm_restart_body: "Two incomplete expected days in a row opened a new beginning. No blame: the next complete day resumes the sequence."
+            rhythm_week: "Week"
+            rhythm_month: "Month"
+            rhythm_previous: "Previous"
+            rhythm_next: "Next"
+            rhythm_full: "Complete"
+            rhythm_drift: "Drift"
+            rhythm_free_day: "Free day"
+            rhythm_today_open: "Open today"
+            rhythm_today_partial: "In progress today"
+            rhythm_in_progress: "In progress"
+            rhythm_planned: "Planned"
+            rhythm_done: "Done"
+            rhythm_future: "Scheduled"
+            rhythm_missed: "Missed"
+            rhythm_partial: "Partial"
+            rhythm_legend_free: "Free"
+            rhythm_legend_restart: "Restart"
+            rhythm_light_title: "Try a lighter rhythm?"
+            rhythm_light_body: "Your routine may be asking more than your week can hold."
+            rhythm_light_apply: "Test for 2 weeks"
+            rhythm_light_dismiss: "Not now"
+            rhythm_light_trial: "Lighter rhythm trial · until"
+            rhythm_light_keep_title: "Keep the lighter rhythm?"
+            rhythm_light_keep_body: "You tested it for two weeks."
+            rhythm_keep: "Keep"
+            rhythm_revert: "Back to previous"
+            rhythm_editor_hint: "Choose the days that fit your week. Tap a time to change it; add as many as you need."
+            rhythm_off: "Routine off"
+            rhythm_off_hint: "With no days selected, the routine stays off."
+            rhythm_remove_time: "Remove time"
+            rhythm_edit_time: "Edit time"
+            rhythm_add_time: "Add time"
+            weekday_mon_full: "Monday"
+            weekday_tue_full: "Tuesday"
+            weekday_wed_full: "Wednesday"
+            weekday_thu_full: "Thursday"
+            weekday_fri_full: "Friday"
+            weekday_sat_full: "Saturday"
+            weekday_sun_full: "Sunday"
+            weekday_mon: "Mon"
+            weekday_tue: "Tue"
+            weekday_wed: "Wed"
+            weekday_thu: "Thu"
+            weekday_fri: "Fri"
+            weekday_sat: "Sat"
+            weekday_sun: "Sun"
+            sound_motion: "Movement (inhale / exhale)"
+            sound_pause: "Pause (hold / hold empty)"
+            semitones_label: "semitones"
+            semitones_hint: "Each phase keeps its own offset: 0 is the original pitch, negative lower, positive higher."
+            preview_sound: "Preview"
+            pick_sound: "Choose sound"
+            sound_picker_hint: "Calm, organic textures. Tap a name to choose it; ▶ previews it."
+            sound_gentle_tide: "Gentle tide"
+            sound_continuous_tone: "Continuous tone"
+            sound_pine_breeze: "Pine breeze"
+            sound_fine_rain: "Fine rain"
+            sound_calm_river: "Calm river"
+            sound_wind_leaves: "Wind in leaves"
+            sound_low_hearth: "Low hearth"
+            sound_valley_echo: "Valley echo"
+            sound_hollow_wood: "Hollow wood"
+            sound_mist: "Mist"
+            sound_grass_wind: "Grass wind"
             of: "of"
         }
         .PtBr => Copy {
@@ -310,6 +562,8 @@ pub fn copy(lang: core.Lang) -> Copy {
             set_lower: "série"
             sets_lower: "séries"
             reps: "Repetições"
+            rep_lower: "repetição"
+            reps_lower: "repetições"
             rest: "Descanso"
             elapsed: "Tempo total"
             skipped: "Puladas"
@@ -324,8 +578,15 @@ pub fn copy(lang: core.Lang) -> Copy {
             stop_confirm_body: "O progresso desta sessão será perdido."
             resume_session: "Retomar treino?"
             summary: "Resumo"
-            reduce_motion: "Reduzir movimento"
+            history: "Histórico"
+            history_empty: "Nenhuma sessão registrada ainda."
+            today: "Hoje"
+            yesterday: "Ontem"
             sound: "Som"
+            session: "Sessão"
+            metronome: "Metrônomo"
+            reduce_motion: "Reduzir movimento"
+            reduce_motion_hint: "Deixa o orbe da respiração parado e atualiza repetições com ritmo passo a passo"
             volume: "Volume"
             keep_screen_on: "Manter tela ligada"
             decrease: "Diminuir"
@@ -341,10 +602,12 @@ pub fn copy(lang: core.Lang) -> Copy {
             exercises: "exercícios"
             editor_title: "Programa de respiração"
             name_field: "Nome"
+            optional_name: "Nome (opcional)"
             phases: "Fases"
             prepare_field: "Preparo (s)"
             variation: "Variação"
             variation_phases: "Fases com variação"
+            breath_variation_hint: "A variação de tempo por fase é configurada em cada programa de respiração"
             amplitude: "Amplitude"
             preview: "Prévia da 1ª volta"
             round_total: "Total da volta"
@@ -393,21 +656,136 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_pace: "Segundos por repetição deve ficar entre 0,5 s e 60 s"
             error_rest: "Descanso deve ficar até 3600 s"
             back: "Voltar"
-            sound_phase: "Fases da respiração"
-            sound_set: "Fim de série"
-            sound_rest: "Fim de descanso"
-            sound_countdown: "Contagem"
+            programs: "Programas"
+            sound_phase: "Som contínuo das fases"
+            phase_bed_hint: "Som contínuo com timbre bem distinto em cada fase"
+            phase_bell: "Sino de troca de fase"
+            phase_bell_hint: "Sino claro sempre que a respiração muda de fase"
+            action_bell: "Sino de troca"
+            action_bell_hint: "Sino claro indica troca de exercício, série ou descanso na força"
+            sound_set: "Sino ao fim da série"
+            sound_rest: "Sino ao fim do descanso"
+            warn_changes: "Avisar 3 s antes da troca"
+            warn_changes_hint: "Visual e som antes de trocar exercício, descanso ou série"
+            metronome_work: "Metrônomo no treino"
+            metronome_rest: "Metrônomo no descanso"
+            warn_in: "Em"
             sound_complete: "Conclusão"
             sound_ambient: "Som ambiente"
             resume_prompt: "Perguntar ao retomar"
             error_save: "Não foi possível salvar os dados"
             error_load: "Não foi possível ler os dados salvos"
-            behavior: "Comportamento"
+            general: "Geral"
             language: "Idioma"
             lang_english: "English"
             lang_portuguese: "Português (Brasil)"
             default_breathing_name: "Respiração"
+            superset: "Super set"
+            supersets: "Super sets"
+            new_superset: "Novo super set"
+            superset_editor_title: "Super set"
+            blocks: "Blocos"
+            block: "Bloco"
+            add_block: "Adicionar bloco"
+            program: "Programa"
+            choose_program: "Escolher programa"
+            repeat: "Repetição"
+            repeats: "Repetições"
+            rest_after_block: "Descanso após bloco"
+            rest_after_block_field: "Descanso após bloco (s)"
+            delete_blocked: "Programa usado por um super set. Remova-o do super set primeiro."
+            block_removed: "Bloco removido"
+            error_superset_empty: "Adicione ao menos um bloco"
+            error_superset_many: "Adicione no máximo 50 blocos"
+            error_superset_program: "Escolha um programa existente"
+            error_superset_repeats: "Repetições deve ficar entre 1 e 99"
+            error_superset_rest: "Descanso deve ficar até 3600 s"
             copy_suffix: "cópia"
+            clear_history: "Limpar histórico"
+            clear_history_title: "Limpar histórico?"
+            history_clear_body: "Todos os registros deste tipo serão removidos. Isto não pode ser desfeito."
+            remove_log: "Remover registro"
+            remove_log_title: "Remover registro?"
+            rhythm: "Ritmo"
+            rhythm_empty_title: "Nenhum ritmo ainda"
+            rhythm_empty_body: "Escolha os dias e horários que cabem na sua semana. O calendário acompanha um dia de cada vez, sem cobrança."
+            set_routine: "Definir rotina"
+            edit_routine: "Editar rotina"
+            rhythm_days: "dias no ritmo"
+            rhythm_day: "dia no ritmo"
+            rhythm_today: "Hoje"
+            rhythm_per_week: "sessões por semana"
+            rhythm_session_week: "sessão por semana"
+            selected_sound: "Selecionado"
+            rhythm_start: "Comece hoje"
+            rhythm_drift_active: "≈ 1 desvio · segue"
+            rhythm_drifts_tail: "desvios em 2 semanas"
+            rhythm_restart_title: "Novo começo"
+            rhythm_restart_body: "Dois dias esperados incompletos seguidos abriram um novo começo. Sem cobrança: o próximo dia completo retoma a sequência."
+            rhythm_week: "Semana"
+            rhythm_month: "Mês"
+            rhythm_previous: "Anterior"
+            rhythm_next: "Próximo"
+            rhythm_full: "Completo"
+            rhythm_drift: "Desvio"
+            rhythm_free_day: "Dia livre"
+            rhythm_today_open: "Hoje em aberto"
+            rhythm_today_partial: "Hoje em andamento"
+            rhythm_in_progress: "Em andamento"
+            rhythm_planned: "Planejado"
+            rhythm_done: "Feito"
+            rhythm_future: "Programado"
+            rhythm_missed: "Sem prática"
+            rhythm_partial: "Parcial"
+            rhythm_legend_free: "Livre"
+            rhythm_legend_restart: "Recomeço"
+            rhythm_light_title: "Testar um ritmo mais leve?"
+            rhythm_light_body: "Sua rotina pode estar mais exigente do que cabe na sua semana."
+            rhythm_light_apply: "Testar por 2 semanas"
+            rhythm_light_dismiss: "Agora não"
+            rhythm_light_trial: "Ritmo leve em teste · até"
+            rhythm_light_keep_title: "Manter ritmo leve?"
+            rhythm_light_keep_body: "Você testou por duas semanas."
+            rhythm_keep: "Manter"
+            rhythm_revert: "Voltar ao anterior"
+            rhythm_editor_hint: "Escolha os dias que cabem na sua semana. Toque num horário para alterá-lo; adicione quantos precisar."
+            rhythm_off: "Rotina desligada"
+            rhythm_off_hint: "Sem dias selecionados, a rotina fica desligada."
+            rhythm_remove_time: "Remover horário"
+            rhythm_edit_time: "Alterar horário"
+            rhythm_add_time: "Adicionar horário"
+            weekday_mon_full: "Segunda"
+            weekday_tue_full: "Terça"
+            weekday_wed_full: "Quarta"
+            weekday_thu_full: "Quinta"
+            weekday_fri_full: "Sexta"
+            weekday_sat_full: "Sábado"
+            weekday_sun_full: "Domingo"
+            weekday_mon: "Seg"
+            weekday_tue: "Ter"
+            weekday_wed: "Qua"
+            weekday_thu: "Qui"
+            weekday_fri: "Sex"
+            weekday_sat: "Sáb"
+            weekday_sun: "Dom"
+            sound_motion: "Movimento (inspirar / expirar)"
+            sound_pause: "Pausa (segurar / segurar vazio)"
+            semitones_label: "semitons"
+            semitones_hint: "Cada fase guarda seu próprio deslocamento: 0 é o som original, negativo mais grave, positivo mais agudo."
+            preview_sound: "Ouvir"
+            pick_sound: "Escolher som"
+            sound_picker_hint: "Texturas calmas e orgânicas. Toque no nome para escolher; ▶ ouve um trecho."
+            sound_gentle_tide: "Maré mansa"
+            sound_continuous_tone: "Tom contínuo"
+            sound_pine_breeze: "Brisa de pinheiro"
+            sound_fine_rain: "Chuva fina"
+            sound_calm_river: "Rio calmo"
+            sound_wind_leaves: "Vento nas folhas"
+            sound_low_hearth: "Lareira baixa"
+            sound_valley_echo: "Eco do vale"
+            sound_hollow_wood: "Tronco oco"
+            sound_mist: "Névoa"
+            sound_grass_wind: "Vento nas gramas"
             of: "de"
         }
     }

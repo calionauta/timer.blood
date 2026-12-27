@@ -1,67 +1,115 @@
-# timer.blood
+# Timer Blood
 
-Timer Blood is an Android training timer built with Venule (Blood): guided breathing sessions and
-strength sessions (time or reps), with synthesized cues and a local library. UI copy is English by
-default and can be switched to Português (Brasil) in Settings.
+A local-first breathing and strength training timer for Android. Timer Blood helps you build and
+run guided breathing patterns, strength workouts made of timed sets or counted reps, reusable
+supersets and weekly routines — with synthesized cues and sound textures, progress rings and a
+plain local history of what you finished.
 
-## Features
+It is an Android-only app built with **Venule (Blood)**, uses no account, cloud service or
+network connection, and ships in **English** by default with a **Português (Brasil)** switch in
+Settings.
 
-- Home library: breathing and strength program cards with start/edit/more actions; optional
-  resume card after an interrupted session.
-- Breathing editor: name, four phase steppers (0.5 s steps), duration mode by rounds or by total
-  duration (app calculates rounds and actual total), prepare lead-in, natural variation per phase
-  (0–50% amplitude), live round-total and total-duration preview.
-- Strength editor: ordered items, optional name, sets of time or reps, manual complete-set or
-  auto pace, rest between sets (shown when sets > 1), optional rest after an item (between items),
-  live duration estimate, undo after removing an item.
-- Players: breathing orb with an outer elapsed/remaining ring, rounds done/left text, phase
-  countdown and next-up text (reduced motion keeps a static orb + ring); strength has a pulsing
-  effort core with its own elapsed/remaining ring, plus numbered target reps and a "Complete set"
-  button for manual sets, +15 s on rest and extend/rest controls; pause/resume, skip, stop with
-  confirmation and summary.
-- Settings: language, per-category sound switches (phase, set, rest, countdown, complete,
-  ambient), volume, reduced motion, prepare lead-in, keep screen on, resume prompt.
-- Android-only Venule app; state autosaves through Venule and active sessions snapshot for resume.
+## What it does
 
-## Repository layout
+### Guided breathing
+
+- Build breathing programs from inhale, hold full, exhale and hold empty phases, with an optional
+  name, prepare lead-in and either a fixed number of rounds or a total duration.
+- Optional natural variation per phase (0–50% amplitude) keeps sessions from feeling mechanical.
+- The player shows two concentric progress rings (current phase and whole session), an orb that
+  expands and collapses with the breath, phase countdown, next phase, round progress and a
+  summary of what was completed.
+- Shared player controls: Pause/Resume, Skip and Stop with confirmation.
+- Choose how each phase sounds: 10 calm, realistic synthesized nature textures (Gentle tide, Pine
+  breeze, Fine rain, Calm river, Wind in leaves, Low hearth, Valley echo, Hollow wood, Mist and
+  Grass wind), plus the original **Continuous tone** as an extra option. Movement
+  (inhale/exhale) and pause (holds) have independent picks, semitone offsets (−12..+12) and
+  two-second previews.
+
+### Strength training
+
+- Create ordered workouts from exercises with sets of time or reps, optional names, rest between
+  sets and an optional rest after each exercise.
+- Timed sets count down; rep sets can be counted manually or paced automatically.
+- During a set the rings show the current set progress and total session time, with time or reps
+  centered inside. Manual sets include a **Complete set** action.
+- Pause/Resume, Skip, Stop with confirmation, rest extension (+15 s) and finish-to-summary.
+- Optional 3-second pre-change warning (banner and 3-2-1 tones), set/rest cues, separate
+  exercise/rest metronomes and an ambient bed during breathing sessions.
+
+### Supersets, routines and history
+
+- **Supersets:** combine saved breathing or strength programs into ordered blocks with repeat
+  counts and optional rest after each copy. One shared editor and runtime handles validation,
+  duration estimates, resume snapshots and aggregated history for both kinds.
+- **Rhythm:** each kind has an independent weekly routine with chosen weekdays and any number of
+  local times. The Rhythm tab shows a week or month calendar, a Today jump, a streak that
+  tolerates an isolated **drift**, and a gentle **new beginning** after two consecutive incomplete
+  expected days. After two restarts with recent drifts, the app can suggest a lighter routine as
+  a two-week trial that can be kept or reverted.
+- **History and resume:** every finished or stopped session is saved locally with date, duration
+  and totals. Individual logs can be removed, or all logs of one kind cleared, always after
+  confirmation. An interrupted session offers to resume after relaunch.
+
+### Accessibility and local data
+
+- Settings are split into **General**, **Breathing** and **Strength** cards, with language, volume,
+  reduced motion, prepare lead-in, keep-screen-on, resume prompt and per-kind sound options.
+- Light and dark palettes use tested WCAG AA contrast for text, controls, fields and progress
+  rings; selected options, switches and status use shape, weight and labels as well as color so
+  the app remains usable in monochrome. See `docs/accessibility.md` for the assessment and
+  remaining on-device checks.
+- All state, programs, routines and history live on the device and autosave through Venule;
+  interrupted sessions are stored as resume snapshots.
+
+## Technology
+
+- **Platform:** Android only, packaged as an APK.
+- **Language and UI:** Blood 0.0.23 with Venule 0.0.3 (`ui`, `ui.android`, `audio`).
+- **Audio:** cues, ambient beds and breathing textures are synthesized on device in Blood — no
+  bundled recordings, sample packs or external audio libraries.
+- **Persistence:** Venule `Simple` state with JSON codecs and saved resume snapshots.
+
+## Build and test
+
+Requirements for a Linux host:
+
+- Blood 0.0.23 toolchain under `$HOME/.blood`; `scripts/venule` fetches the pinned Venule CLI.
+- JDK 17, Android SDK platform 36, build-tools 36 and NDK `28.2.13676358` for the APK build,
+  provisioned with `scripts/setup-android-sdk.sh` under `~/services/android-sdk`.
+
+```sh
+bash scripts/venule doctor          # check toolchain and Android prerequisites
+bash scripts/venule check           # app type/check pass
+bash scripts/venule test            # headless UI, core/session, routine, superset and sound tests
+bash scripts/build-android.sh       # build dist/timer-blood.apk
+bash scripts/check-android-apk.sh   # verify signature, package, ABI and contents
+bash scripts/verify-all.sh          # full gate: doctor, check, tests, APK build and verification
+```
+
+The app cannot run on the Linux host; UI and audio logic are verified headlessly. Installing and
+running the APK on a real Android device, real audio output and touch/rotation/Back behavior
+still need a device pass.
+
+## Project layout
 
 | Path | Contents |
 |---|---|
-| `src/main.blood` | Venule App state/messages/update, audio/ambient sync, snapshots |
-| `src/views.blood` | Venule screens, sheets, breathing/strength canvas visuals |
-| `src/editors.blood`, `players.blood`, `model.blood`, `copy.blood` | editor/player helpers, summaries, copy |
-| `src/core/` | pure session logic, models, cue planner, validation, codecs |
-| `src/sound/` | cue/ambient synthesis and WAV16 encoding |
-| `src/app_tests.blood` | UI tests via `venule.try_app` |
-| `scripts/` | Venule wrapper, Android SDK checks, build/APK verification, `verify-all.sh` |
-| `docs/` | user guide (pt-BR), dev setup, product spec, UI stack decision |
+| `src/main.blood` | Venule app state, messages, update loop, audio/ambient sync and snapshots |
+| `src/views.blood` | Screens, sheets, settings and breathing/strength canvas visuals |
+| `src/editors.blood`, `src/players.blood`, `src/model.blood`, `src/copy.blood` | Editor/player helpers, summaries and English/pt-BR copy |
+| `src/superset_editor.blood` | Shared superset editor and validation state |
+| `src/core/` | Pure session logic, models, routine analysis, cue planner, history and JSON codecs |
+| `src/sound/` | Cue/ambient synthesis, phase textures and WAV16 encoding |
+| `src/app_tests.blood` | End-to-end UI tests via `venule.try_app` |
+| `scripts/` | Venule wrapper, Android SDK setup/checks and build/verification scripts |
+| `docs/` | User guide (pt-BR), product spec, dev setup, accessibility and decisions |
 
-## Requirements
+## Documentation
 
-- Linux dev host with Blood 0.0.23 toolchain under `$HOME/.blood` (Venule CLI is fetched pinned
-  by `scripts/venule`).
-- Android APK build: JDK 17, Android SDK platform 36/build-tools 36, NDK `28.2.13676358` under
-  `~/services/android-sdk` (`scripts/android-env.sh`), provisioned by `scripts/setup-android-sdk.sh`.
-- The app cannot be run on this Linux host; tests run headless via Venule.
-
-## Quick commands
-
-```sh
-bash scripts/venule check           # type/check pass
-bash scripts/venule test            # headless UI + core/sound tests
-bash scripts/venule doctor          # toolchain and Android SDK/NDK prerequisites
-bash scripts/build-android.sh       # build dist/timer-blood.apk
-bash scripts/check-android-apk.sh   # verify signature, package, ABI and contents
-bash scripts/verify-all.sh          # full gate
-```
-
-## Docs
-
-- `docs/user-guide.md` — user guide (pt-BR)
-- `docs/dev-setup.md` — toolchain, Android SDK setup, build and manual device checks
-- `docs/product-spec.md` — product behavior
-- `docs/decisions/0001-ui-stack.md` — why Venule, Android-only
-
-Verified on the Linux host by `scripts/verify-all.sh`: Venule doctor prerequisites, app check,
-all tests, Android debug APK build and static APK verification. Not verified here: installing and
-running the app on a real Android device, real audio output, touch/rotation/Back behavior.
+- [`docs/user-guide.md`](docs/user-guide.md) — user guide (pt-BR)
+- [`docs/product-spec.md`](docs/product-spec.md) — detailed product behavior
+- [`docs/dev-setup.md`](docs/dev-setup.md) — toolchain, Android SDK setup, build and manual checks
+- [`docs/accessibility.md`](docs/accessibility.md) — WCAG 2.2 AA assessment and device checks
+- [`docs/decisions/0001-ui-stack.md`](docs/decisions/0001-ui-stack.md) — why Venule, Android-only
+- [`docs/decisions/0002-supersets.md`](docs/decisions/0002-supersets.md) — shared superset design

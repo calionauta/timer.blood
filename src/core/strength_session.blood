@@ -264,6 +264,7 @@ priv fn StrengthSession.tick_ms(mut s: StrengthSession, now_ms: u64, mut out: Ve
                                                 events.push(.RepTick { item_index, set_index, reps: s.reps_done })
                                             }
                                             if now_active >= completion {
+                                                ss_emit_countdown(s.deadline_ms - from_active, 0, mut events)
                                                 let reps = s.reps_done
                                                 s.summary.sets_completed += 1
                                                 events.push(.SetEnded { item_index, set_index, reps, skipped: false })
@@ -271,6 +272,7 @@ priv fn StrengthSession.tick_ms(mut s: StrengthSession, now_ms: u64, mut out: Ve
                                                 from_active = completion
                                                 continue
                                             }
+                                            ss_emit_countdown(s.deadline_ms - from_active, s.deadline_ms - now_active, mut events)
                                         },
                                         .None => {},
                                     }
@@ -509,14 +511,20 @@ pub fn StrengthSession.extend_rest(mut s: StrengthSession) -> Vec<StrengthEvent>
     if !s.started || s.state is .Done || !(s.state is .Rest) {
         return out
     }
+    s.add_rest_ms(15_000u64)
+    out
+}
+
+/// Adds saved rest-extension time to the current rest, keeping the same cap.
+pub fn StrengthSession.add_rest_ms(mut s: StrengthSession, amount_ms: u64) {
+    if !s.started || s.state is .Done || !(s.state is .Rest) || amount_ms == 0u64 { return }
     let max_rest: u64 = 600_000
-    let step: u64 = 15_000
     if s.step_ms < max_rest {
-        let delta = if s.step_ms + step > max_rest { max_rest - s.step_ms } else { step }
+        let cap = max_rest - s.step_ms
+        let delta = if amount_ms > cap { cap } else { amount_ms }
         s.step_ms += delta
         s.deadline_ms += delta
     }
-    out
 }
 
 /// Stops mid-session: finishes with the elapsed active time marked stopped.
@@ -550,6 +558,16 @@ pub fn StrengthSession.stop(mut s: StrengthSession) -> Vec<StrengthEvent> needs 
     s.stop_at(ss_clock_ms())
 }
 
+/// Active time elapsed inside the current step (also works for manual reps);
+/// frozen while paused and 0 before the session starts.
+pub fn StrengthSession.phase_elapsed_ms(s: StrengthSession, now_ms: u64) -> u64 {
+    if !s.started || s.state is .Done {
+        return 0
+    }
+    let active = ss_active_ms(s, now_ms)
+    if active <= s.step_start_ms { 0 } else { active - s.step_start_ms }
+}
+
 /// Time left in the current countdown/rest/pace set in ms (0 for manual reps
 /// and when done; frozen while paused).
 pub fn StrengthSession.remaining_ms(s: StrengthSession, now_ms: u64) -> u64 {
@@ -558,6 +576,16 @@ pub fn StrengthSession.remaining_ms(s: StrengthSession, now_ms: u64) -> u64 {
     }
     let active = ss_active_ms(s, now_ms)
     if active >= s.deadline_ms { 0 } else { s.deadline_ms - active }
+}
+
+/// Re-anchors a snapshot-restored session at `now_ms`, shifting the current step's
+/// active-time origin and deadline by the active time elapsed before that step.
+pub fn StrengthSession.restore_elapsed_at(mut s: StrengthSession, now_ms: u64, base_ms: u64) {
+    if !s.started || s.state is .Done { return }
+    s.active_ms = base_ms
+    s.anchor_ms = now_ms
+    s.deadline_ms += base_ms
+    s.step_start_ms += base_ms
 }
 
 /// Active elapsed time in ms (excludes paused time; final value once done).

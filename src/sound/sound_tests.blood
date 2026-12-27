@@ -3,13 +3,20 @@ namespace sound
 priv fn all_kinds() -> Vec<CueKind> {
     [
         CueKind.Tick,
+        CueKind.Metronome,
         CueKind.SetEnd,
         CueKind.RestEnd,
         CueKind.Complete,
-        CueKind.BreathInhale,
-        CueKind.BreathHoldFull,
-        CueKind.BreathExhale,
-        CueKind.BreathHoldEmpty,
+        CueKind.PhaseChange,
+    ]
+}
+
+priv fn all_tones() -> Vec<BreathPhaseTone> {
+    [
+        BreathPhaseTone.Inhale,
+        BreathPhaseTone.HoldFull,
+        BreathPhaseTone.Exhale,
+        BreathPhaseTone.HoldEmpty,
     ]
 }
 
@@ -80,10 +87,8 @@ test "synth: DC near zero" {
     assert mean_of(ambient_loop()).abs() < 1.0e-3
 }
 
-test "synth: loop seam continuity" {
-    let a = ambient_loop()
+priv fn assert_loop_seam(a: Buffer) {
     let n = a.samples.len()
-    assert n == 384000u64
     let seam = (a.samples[0] - a.samples[n - 1u64]).abs()
     let max_step: f32 = 0.0
     let i: u64 = 1
@@ -93,19 +98,27 @@ test "synth: loop seam continuity" {
         i += 1u64
     }
     // The wrap step is no worse than an ordinary sample-to-sample step inside the loop.
+    // Broadband filtered noise has larger adjacent steps than pure tones, so the
+    // relative bound is the meaningful seam check.
     assert seam <= max_step + 1.0e-4
-    assert seam < 0.01
+}
+
+test "synth: loop seam continuity" {
+    let a = ambient_loop()
+    assert a.samples.len() == 384000u64
+    assert_loop_seam(a)
+    for style in sound_styles() {
+        assert_loop_seam(phase_loop(style, 0))
+    }
 }
 
 test "synth: expected durations" {
     assert render(CueKind.Tick).duration_ms() == 120
+    assert render(CueKind.Metronome).duration_ms() == 90
     assert render(CueKind.SetEnd).duration_ms() == 360
     assert render(CueKind.RestEnd).duration_ms() == 420
     assert render(CueKind.Complete).duration_ms() == 1200
-    assert render(CueKind.BreathInhale).duration_ms() == 220
-    assert render(CueKind.BreathHoldFull).duration_ms() == 220
-    assert render(CueKind.BreathExhale).duration_ms() == 220
-    assert render(CueKind.BreathHoldEmpty).duration_ms() == 220
+    assert render(CueKind.PhaseChange).duration_ms() == 380
     for kind in all_kinds() {
         let b = render(kind)
         assert b.sample_rate == 48000u32
@@ -115,6 +128,50 @@ test "synth: expected durations" {
     assert ambient.sample_rate == 48000u32
     assert ambient.duration_ms() == 8000
     assert ambient.samples.len() == 384000u64
+    for style in sound_styles() {
+        let loop_buf = phase_loop(style, 0)
+        assert loop_buf.sample_rate == 48000u32
+        assert loop_buf.duration_ms() == 8000
+        assert loop_buf.samples.len() == 384000u64
+    }
+    let preview = preview_loop(.OrganicWave, 0)
+    assert preview.duration_ms() == 2000
+    assert preview.samples[0u64] == 0.0
+    assert preview.samples[preview.samples.len() - 1u64] == 0.0
+}
+
+priv fn brightness(b: Buffer) -> f64 {
+    let num = 0.0
+    let den = 0.0
+    let i: u64 = 1
+    while i < b.samples.len() {
+        num += (b.samples[i] - b.samples[i - 1u64]).abs().to_f64()
+        den += b.samples[i].abs().to_f64()
+        i += 1u64
+    }
+    if den <= 0.0 { return 0.0 }
+    num / den
+}
+
+priv fn rms(b: Buffer) -> f64 {
+    let sum = 0.0
+    for x in b.samples.view_of() {
+        let f = x.to_f64()
+        sum += f * f
+    }
+    (sum / b.samples.len().to_f64()).sqrt()
+}
+
+test "synth: every organic style and phase offset is distinct" {
+    let first: Option<Buffer> = .None
+    for style in sound_styles() {
+        let b = preview_loop(style, 0)
+        if first is .Some(a) { assert !same_samples(a, b) } else { first = .Some(b) }
+    }
+    let base = preview_loop(.OrganicWave, 0)
+    assert !same_samples(base, preview_loop(.OrganicWave, -2))
+    assert !same_samples(base, preview_loop(.OrganicWave, 2))
+    assert !same_samples(preview_loop(.OrganicWave, 0), preview_loop(.HollowWood, 0))
 }
 
 test "synth: determinism across two calls" {
@@ -122,16 +179,19 @@ test "synth: determinism across two calls" {
         assert same_samples(render(kind), render(kind))
     }
     assert same_samples(ambient_loop(), ambient_loop())
+    for style in sound_styles() {
+        assert same_samples(phase_loop(style, -2), phase_loop(style, -2))
+    }
 }
 
 test "synth: every cue kind distinct" {
     let kinds = all_kinds()
-    assert kinds.len() == 8u64
+    assert kinds.len() == 6u64
     let rendered: Vec<Buffer> = []
     for kind in kinds {
         rendered.push(render(kind))
     }
-    assert rendered.len() == 8u64
+    assert rendered.len() == 6u64
     let i: u64 = 0
     while i < rendered.len() {
         let j = i + 1u64
@@ -141,4 +201,41 @@ test "synth: every cue kind distinct" {
         }
         i += 1u64
     }
+}
+
+test "synth: continuous phase beds are non-silent, bounded and distinct" {
+    let ceiling = audio.db_to_lin(-6.0)
+    for style in sound_styles() {
+        let b = phase_loop(style, 0)
+        assert peak_abs(b) > 0.05
+        assert peak_abs(b) <= ceiling
+        assert peak_abs(b) <= 0.5012
+        assert mean_of(b).abs() < 1.0e-3
+    }
+}
+
+test "synth: per-phase sound choice defaults and routes each phase" {
+    assert sound_styles().len() == 11u64
+    assert sound_styles()[10u64] is .OrganicWave
+    let choice = BreathSoundChoice {}
+    assert choice.inhale is .GentleTide
+    assert choice.exhale is .GentleTide
+    assert choice.hold_full is .HollowWood
+    assert choice.hold_empty is .HollowWood
+    assert choice.semitones_for(.Inhale) == 0i64
+    assert choice.semitones_for(.HoldFull) == 0i64
+    assert choice.semitones_for(.Exhale) == -2i64
+    assert choice.semitones_for(.HoldEmpty) == -4i64
+    let custom = choice
+    custom = custom.set_group_style(.Motion, .FineRain)
+    custom = custom.set_group_style(.Pause, .CalmRiver)
+    assert custom.style_for(.Inhale) is .FineRain
+    assert custom.style_for(.Exhale) is .FineRain
+    assert custom.style_for(.HoldFull) is .CalmRiver
+    assert custom.style_for(.HoldEmpty) is .CalmRiver
+    assert custom.style_for_group(.Motion) is .FineRain
+    assert custom.style_for_group(.Pause) is .CalmRiver
+    assert clamp_semitones(-20i64) == -12i64
+    assert clamp_semitones(20i64) == 12i64
+    assert clamp_semitones(5i64) == 5i64
 }

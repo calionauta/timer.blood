@@ -1,0 +1,307 @@
+namespace core
+
+/// A planned time of day in the user's local timezone.
+@derive(Copy, Eq, std.Json)
+pub struct RhythmTime {
+    pub hour: u8 = 8u8
+    pub minute: u8 = 0u8
+}
+
+@derive(Eq, std.Json)
+pub struct RhythmDay {
+    pub weekday: u8 = 0u8
+    pub times: Vec<RhythmTime> = []
+}
+
+/// Weekly practice rhythm: weekdays 0=Mon..6=Sun with one or more times each.
+@derive(Eq, std.Json)
+pub struct WeeklyRhythm {
+    pub days: Vec<RhythmDay> = []
+}
+
+@derive(Eq, std.Json)
+pub struct KindRhythm {
+    pub schedule: WeeklyRhythm = WeeklyRhythm {}
+    pub started_at_ms: u64 = 0u64
+    pub dismissed_light: bool = false
+    pub light_prev: WeeklyRhythm = WeeklyRhythm {}
+    pub light_trial_until_ms: u64 = 0u64
+}
+
+@derive(Eq, std.Json)
+pub struct RhythmSettings {
+    pub breathing: KindRhythm = KindRhythm {}
+    pub strength: KindRhythm = KindRhythm {}
+}
+
+pub fn RhythmSettings.for_kind(r: RhythmSettings, kind: SessionKind) -> KindRhythm {
+    match kind {
+        .Breathing => r.breathing.clone(),
+        .Strength => r.strength.clone(),
+    }
+}
+
+pub fn RhythmSettings.set_for_kind(mut r: RhythmSettings, kind: SessionKind, value: KindRhythm) {
+    match kind {
+        .Breathing => { r.breathing = value.clone() },
+        .Strength => { r.strength = value.clone() },
+    }
+}
+
+pub fn RhythmTime.clean(t: RhythmTime) -> RhythmTime {
+    let h = if t.hour > 23u8 { 23u8 } else { t.hour }
+    let m = if t.minute > 59u8 { 59u8 } else { t.minute }
+    RhythmTime { hour: h, minute: m }
+}
+
+pub fn RhythmTime.before(a: RhythmTime, b: RhythmTime) -> bool {
+    if a.hour != b.hour { a.hour < b.hour } else { a.minute < b.minute }
+}
+
+pub fn RhythmTime.same(a: RhythmTime, b: RhythmTime) -> bool {
+    a.hour == b.hour && a.minute == b.minute
+}
+
+priv fn sort_times(times: Vec<RhythmTime>) -> Vec<RhythmTime> {
+    let out = times.clone()
+    let i = 1u64
+    while i < out.len() {
+        let cur = out[i]
+        let j = i
+        while j > 0u64 && RhythmTime.before(cur, out[j - 1u64]) {
+            out[j] = out[j - 1u64]
+            j -= 1u64
+        }
+        out[j] = cur
+        i += 1u64
+    }
+    out
+}
+
+priv fn clean_day(d: RhythmDay) -> Option<RhythmDay> {
+    if d.weekday > 6u8 { return .None }
+    let cleaned: Vec<RhythmTime> = []
+    for raw in d.times {
+        let t = RhythmTime.clean(raw)
+        let dup = false
+        for seen in cleaned.view_of() {
+            if RhythmTime.same(seen, t) { dup = true; break }
+        }
+        if !dup { cleaned.push(t) }
+    }
+    let sorted = sort_times(cleaned.clone())
+    if sorted.len() == 0u64 { return .None }
+    .Some(RhythmDay { weekday: d.weekday, times: sorted })
+}
+
+/// Returns a clean weekly rhythm: valid weekdays 0..6, sorted, one time list per day.
+pub fn WeeklyRhythm.normalized(w: WeeklyRhythm) -> WeeklyRhythm {
+    let days: Vec<RhythmDay> = []
+    let wd = 0u8
+    while wd < 7u8 {
+        let merged: Vec<RhythmTime> = []
+        for d in w.days.view_of() {
+            if d.weekday == wd {
+                for t in d.times.view_of() {
+                    let c = RhythmTime.clean(t)
+                    let dup = false
+                    for seen in merged.view_of() {
+                        if RhythmTime.same(seen, c) { dup = true; break }
+                    }
+                    if !dup { merged.push(c) }
+                }
+            }
+        }
+        let sorted = sort_times(merged.clone())
+        if sorted.len() > 0u64 { days.push(RhythmDay { weekday: wd, times: sorted }) }
+        wd += 1u8
+    }
+    WeeklyRhythm { days: move days }
+}
+
+pub fn WeeklyRhythm.expected_on(w: WeeklyRhythm, weekday: u8) -> u64 {
+    for d in w.days.view_of() {
+        if d.weekday == weekday { return d.times.len() }
+    }
+    0u64
+}
+
+pub fn WeeklyRhythm.is_empty(w: WeeklyRhythm) -> bool {
+    w.days.len() == 0u64
+}
+
+pub fn WeeklyRhythm.total_times(w: WeeklyRhythm) -> u64 {
+    let total = 0u64
+    for d in w.days.view_of() { total += d.times.len() }
+    total
+}
+
+pub fn WeeklyRhythm.same_expectations(a: WeeklyRhythm, b: WeeklyRhythm) -> bool {
+    let wd = 0u8
+    while wd < 7u8 {
+        if a.expected_on(wd) != b.expected_on(wd) { return false }
+        wd += 1u8
+    }
+    true
+}
+
+pub fn WeeklyRhythm.can_lighten(w: WeeklyRhythm) -> bool {
+    if w.days.len() > 1u64 { return true }
+    for d in w.days.view_of() {
+        if d.times.len() > 1u64 { return true }
+    }
+    false
+}
+
+pub fn WeeklyRhythm.times_on(w: WeeklyRhythm, weekday: u8) -> Vec<RhythmTime> {
+    for d in w.days.view_of() {
+        if d.weekday == weekday { return d.times.clone() }
+    }
+    []
+}
+
+pub fn WeeklyRhythm.with_day(w: WeeklyRhythm, weekday: u8, times: Vec<RhythmTime>) -> WeeklyRhythm {
+    let days: Vec<RhythmDay> = []
+    for d in w.days.view_of() {
+        if d.weekday != weekday {
+            days.push(RhythmDay { weekday: d.weekday, times: d.times.clone() })
+        }
+    }
+    if times.len() > 0u64 { days.push(RhythmDay { weekday, times: times.clone() }) }
+    WeeklyRhythm { days: move days }.normalized()
+}
+
+pub fn WeeklyRhythm.without_day(w: WeeklyRhythm, weekday: u8) -> WeeklyRhythm {
+    WeeklyRhythm.with_day(w, weekday, [])
+}
+
+/// A little easier: drop one time from the busiest day (or the last day if every
+/// day only has one time). The result stays valid and deterministic.
+pub fn WeeklyRhythm.lighten(w: WeeklyRhythm) -> WeeklyRhythm {
+    let clean = w.normalized()
+    if !clean.can_lighten() { return clean }
+    let days: Vec<RhythmDay> = []
+    for d in clean.days.view_of() {
+        days.push(RhythmDay { weekday: d.weekday, times: d.times.clone() })
+    }
+    let chosen = 0u64
+    let max_len = 0u64
+    for i in 0u64..days.len() {
+        if days[i].times.len() > max_len {
+            max_len = days[i].times.len()
+            chosen = i
+        }
+    }
+    if max_len > 1u64 {
+        let n = days[chosen].times.len()
+        let trimmed = days[chosen].times.clone()
+        try { let _removed = trimmed.pop()? } catch { std.NotFound { .. } => {} }
+        days[chosen].times = trimmed
+    } else {
+        try { let _removed = days.pop()? } catch { std.NotFound { .. } => {} }
+    }
+    WeeklyRhythm { days: move days }.normalized()
+}
+
+/// 1970-01-01 was a Thursday; weekday index is Monday=0..Sunday=6.
+pub fn weekday_of(day_key: i64) -> u8 {
+    let rem = day_key % 7i64
+    let positive = if rem < 0i64 { rem + 7i64 } else { rem }
+    let wd = (positive + 3i64) % 7i64
+    wd.to_u8()
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct RhythmDayCount {
+    pub day_key: i64 = 0i64
+    pub done: u64 = 0u64
+}
+
+@derive(Copy, Eq)
+pub enum RhythmDayStatus {
+    Free
+    Future
+    TodayOpen
+    TodayPartial
+    Full
+    Partial
+    Missed
+}
+
+pub fn count_on(records: Vec<RhythmDayCount>, day_key: i64) -> u64 {
+    let total = 0u64
+    for r in records.view_of() {
+        if r.day_key == day_key { total += r.done }
+    }
+    total
+}
+
+pub fn day_status(expected: u64, done: u64, day_key: i64, today_key: i64) -> RhythmDayStatus {
+    if expected == 0u64 { return .Free }
+    if day_key > today_key { return .Future }
+    if done >= expected { return .Full }
+    if day_key == today_key {
+        if done > 0u64 { return .TodayPartial }
+        return .TodayOpen
+    }
+    if done > 0u64 { return .Partial }
+    .Missed
+}
+
+@derive(Copy, Eq)
+pub struct RhythmSummary {
+    pub streak: u64 = 0u64
+    pub resets: u64 = 0u64
+    pub drifts: u64 = 0u64
+    pub active_drift: bool = false
+    pub restart: bool = false
+    pub has_schedule: bool = false
+}
+
+/// Walks expected days from the routine start through today. Incomplete closed
+/// days are drifts; one is tolerated, two consecutive expected days restart
+/// the sequence; today is open until it closes unless already full.
+pub fn analyze(w: WeeklyRhythm, started_day_key: i64, today_key: i64, records: Vec<RhythmDayCount>) -> RhythmSummary {
+    if w.is_empty() { return RhythmSummary {} }
+    let start = if started_day_key <= 0i64 { today_key } else if started_day_key > today_key { today_key } else { started_day_key }
+    let streak = 0u64
+    let resets = 0u64
+    let drifts = 0u64
+    let run_active = false
+    let run_count = 0u64
+    let day = start
+    while day <= today_key {
+        let expected = w.expected_on(weekday_of(day))
+        if expected > 0u64 {
+            let done = count_on(records, day)
+            if day == today_key {
+                if done >= expected { streak += 1u64; run_active = false; run_count = 0u64 }
+                break
+            }
+            if done >= expected {
+                streak += 1u64
+                run_active = false
+                run_count = 0u64
+            } else {
+                if day >= today_key - 14i64 { drifts += 1u64 }
+                if run_active {
+                    run_count += 1u64
+                } else {
+                    run_active = true
+                    run_count = 1u64
+                }
+                if run_count == 2u64 {
+                    resets += 1u64
+                    streak = 0u64
+                }
+            }
+        }
+        day += 1i64
+    }
+    let active_drift = run_active && run_count == 1u64
+    let restart = run_active && run_count >= 2u64
+    RhythmSummary {
+        streak: streak, resets: resets, drifts: drifts,
+        active_drift: active_drift, restart: restart, has_schedule: true,
+    }
+}

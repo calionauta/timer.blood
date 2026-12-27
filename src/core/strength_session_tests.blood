@@ -226,10 +226,12 @@ test "strength_session: auto-pace reps tick every pace_ms and auto-complete at t
         ss_test_advance(2000)
         assert s.tick(ss_test_now()) == [
             StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 2 },
+            StrengthEvent.CountdownTick { seconds_left: 2 },
         ]
         ss_test_advance(2000)
         assert s.tick(ss_test_now()) == [
             StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 3 },
+            StrengthEvent.CountdownTick { seconds_left: 1 },
             StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 3, skipped: false },
             StrengthEvent.SessionFinished {
                 summary: StrengthSummary {
@@ -284,10 +286,12 @@ test "strength_session: pause during auto-pace reps keeps fractional rep progres
         ss_test_advance(2000)
         assert s.tick(ss_test_now()) == [
             StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 2 },
+            StrengthEvent.CountdownTick { seconds_left: 2 },
         ]
         ss_test_advance(2000)
         assert s.tick(ss_test_now()) == [
             StrengthEvent.RepTick { item_index: 0, set_index: 0, reps: 3 },
+            StrengthEvent.CountdownTick { seconds_left: 1 },
             StrengthEvent.SetEnded { item_index: 0, set_index: 0, reps: 3, skipped: false },
             StrengthEvent.SessionFinished {
                 summary: StrengthSummary {

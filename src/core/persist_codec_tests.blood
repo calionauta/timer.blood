@@ -113,6 +113,8 @@ test "persist_codec: round-trips library, settings and snapshot" {
             countdown: true
             complete: false
             ambient: false
+            metronome_work: true
+            metronome_rest: false
         }
         volume: 35
         reduce_motion: true
@@ -127,6 +129,11 @@ test "persist_codec: round-trips library, settings and snapshot" {
         program_id: "s1"
         step: 4
         progress_ms: 250
+        elapsed_ms: 5250
+        extra_ms: 15000
+        sets_completed: 3
+        reps_total: 30
+        skipped_count: 1
         saved_at_ms: 1_700_000_000_000
     }
     let encoded_snapshot = encode_snapshot(snapshot)
@@ -139,7 +146,7 @@ test "persist_codec: round-trips library, settings and snapshot" {
 test "persist_codec: empty library encodes and decodes back equal" {
     let empty = Library {}
     let encoded = encode_library(empty)
-    assert encoded == "{\"schema_version\":1,\"breathing\":[],\"strength\":[]}"
+    assert encoded == "{\"schema_version\":1,\"breathing\":[],\"strength\":[],\"supersets\":[]}"
     let loaded = must_library(encoded)
     assert loaded.errors == []
     assert loaded.library == empty
@@ -158,6 +165,8 @@ test "persist_codec: tolerant decode ignores unknown fields and defaults missing
     assert settings.sounds.phase == true
     assert settings.sounds.set == false
     assert settings.sounds.ambient == true
+    assert settings.sounds.metronome_work == false
+    assert settings.sounds.metronome_rest == false
 
     let snapshot_text = r#"{"schema_version":1,"program_id":"b1","unknown":"x"}"#
     let snapshot = must_snapshot(snapshot_text)
@@ -165,6 +174,11 @@ test "persist_codec: tolerant decode ignores unknown fields and defaults missing
     assert snapshot.program_id == "b1"
     assert snapshot.step == 0
     assert snapshot.progress_ms == 0
+    assert snapshot.elapsed_ms == 0
+    assert snapshot.extra_ms == 0
+    assert snapshot.sets_completed == 0
+    assert snapshot.reps_total == 0
+    assert snapshot.skipped_count == 0
     assert snapshot.saved_at_ms == 0
     let strength_snapshot = must_snapshot(r#"{"schema_version":1,"kind":"strength","step":2}"#)
     assert strength_snapshot.kind is .Strength

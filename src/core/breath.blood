@@ -51,6 +51,19 @@ pub struct BreathingProgram {
 }
 
 /// Rejects a program whose values fall outside the allowed ranges.
+/// Planned duration of a full breathing run, including lead-in and all round plans.
+pub fn breathing_program_estimate_ms(p: BreathingProgram) -> u64 {
+    let total = p.prepare_ms
+    let rounds = effective_rounds(p)
+    let r = 0u64
+    while r < rounds {
+        let plan = round_plan(p, r, p.seed)
+        total += plan[0] + plan[1] + plan[2] + plan[3]
+        r += 1u64
+    }
+    total
+}
+
 pub fn validate(p: BreathingProgram) fails { BreathError } {
     if p.inhale_ms == 0 && p.hold_full_ms == 0 && p.exhale_ms == 0 && p.hold_empty_ms == 0 {
         fail BreathError.AllPhasesZero

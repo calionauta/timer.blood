@@ -2,7 +2,7 @@
 
 O Timer Blood é um app de treino para **Android** com dois tipos de prática: **respiração**
 (timer guiado por fases) e **força** (séries por tempo ou por repetições, sem registrar pesos).
-O app abre em **inglês** por padrão; troque para **Português (Brasil)** em **Ajustes → Idioma**.
+O app abre em **inglês** por padrão; troque para **Português (Brasil)** em **Ajustes → Geral → Idioma**.
 
 Os programas ficam salvos no aparelho. O app avisa por som e por tela cada fase, série,
 descanso e conclusão.
@@ -11,15 +11,44 @@ descanso e conclusão.
 
 ## 1. Tela inicial
 
-- **Seções**: cada (**Respiração** e **Força**) tem o botão **Nova respiração** /
-  **Novo treino** e cartões de programas com:
-  - **Iniciar** — começa a sessão;
-  - lápis (**Editar**) — abre o editor;
-  - **Mais ações** (⋯) — **Editar**, **Duplicar** ou **Excluir** (com confirmação
-    **Excluir programa?**).
+- **Abas Respiração / Força**: cada aba agrupa somente o que pertence àquele tipo — o botão
+  **Nova respiração** / **Novo treino**, os cartões de programas, o aviso de retomada e o
+  **Histórico**.
+- Cartões de programas com **Iniciar** (começa a sessão), lápis (**Editar**) e **Mais ações** (⋯
+  — **Editar**, **Duplicar** ou **Excluir**, com confirmação **Excluir programa?**).
 - **Ajustes** no canto superior direito abre as preferências.
-- **Retomar treino?** aparece no topo quando há uma sessão interrompida guardada, com o nome do
-  programa, **Retomar** e **Descartar**. Retomar volta ao ponto salvo; Descartar apaga o convite.
+- **Retomar treino?** aparece no topo da aba correspondente quando há uma sessão interrompida
+  guardada, com o nome do programa, **Retomar** e **Descartar**. Retomar volta ao ponto salvo;
+  Descartar apaga o convite.
+- **Abas Programas / Histórico / Ritmo** dentro de cada tipo. O **Histórico** lista todos os
+  treinos concluídos ou encerrados daquela aba, do mais recente para o mais antigo: nome do
+  programa, **Concluído** ou **Encerrado**, data/hora (Hoje, Ontem ou data), duração amigável e
+  totais úteis — voltas feitas de total na respiração; exercícios, séries, repetições e puladas
+  na força. Cada registro tem **Remover registro** com confirmação; **Limpar histórico** apaga
+  somente os registros daquele tipo, também com confirmação.
+- **Ritmo** planeja a rotina daquele tipo (respiração e força têm rotinas e calendários
+  independentes). **Definir rotina** abre o editor: ligue os dias da semana e adicione quantos
+  horários quiser em cada dia (toque num horário para alterar, no ícone de lixeira para remover,
+  ou em **Adicionar horário**; **Salvar** guarda, **Voltar** pergunta antes de descartar).
+  O editor mostra o total de **sessões por semana**; horários repetidos no mesmo dia são
+  ignorados; sem dias ligados, a rotina fica desligada. Mudar dias ou quantidades de horários
+  inicia uma base nova de acompanhamento (sem cobrar o passado com a rotina nova); mudar apenas o
+  horário mantém o progresso. Mudanças de rotina/experimento encerram qualquer teste em andamento.
+- No calendário do Ritmo, alterne **Semana** / **Mês** com setas para navegar; ao sair do
+  período atual aparece **Hoje** para voltar. **✓** completo, **~** desvio, **○** planejado e
+  **·** livre; tocar num dia abre os detalhes (feito/planejado; em dia livre mostra também
+  sessões extras feitas).
+  Um dia esperado ainda em andamento não conta como desvio. Um desvio isolado é tolerado e a
+  sequência continua; dois dias esperados incompletos seguidos abrem um **Novo começo** sem
+  linguagem de falha (o próximo dia completo retoma a sequência). Contam só sessões **Concluídas**.
+- Depois de dois recomeços, aparece uma sugestão opcional e dispensável de rotina mais leve, com
+  `≈ N desvios em 2 semanas` (visível quando a rotina realmente pode ficar mais leve, com pelo
+  menos dois dias ou dois horários num dia): **Testar por 2 semanas** aplica uma versão com uma
+  sessão a menos (remove um horário do dia mais cheio ou o último dia) e começa o acompanhamento
+  naquele dia; durante o teste aparece um aviso com **Editar rotina** e, ao terminar, **Manter**
+  (mantém o acompanhamento do teste) ou **Voltar ao anterior** (restaura a rotina e recomeça o
+  acompanhamento hoje). **Agora não** dispensa a sugestão. O cartão de rotina em
+  **Ajustes → Respiração/Força** mostra a rotina atual e leva ao mesmo editor.
 
 ## 2. Criar um programa de respiração
 
@@ -27,32 +56,39 @@ descanso e conclusão.
 **Voltar** pergunta **Descartar alterações?** se houver mudanças, com **Descartar** ou
 **Continuar editando**).
 
-- **Nome** — nome do programa (padrão “Respiração”).
-- **Fases** — **Inspire**, **Segure**, **Expire**, **Segure vazio**, ajustadas com − / +
-  em passos de 0,5 s. Inspire e Expire precisam de ao menos 0,5 s; Segure e Segure vazio podem
+- **Nome (opcional)** — se vazio, o cartão e o cabeçalho usam “Respiração”.
+- **Fases** — **Inspire**, **Segure**, **Expire**, **Segure vazio**, em campos numéricos
+  alinhados com − / + em passos de 0,5 s; também dá para digitar o valor direto. Inspire e Expire precisam de ao menos 0,5 s; Segure e Segure vazio podem
   ficar em 0 s (fase pulada).
 - **Duração por** — **Voltas** (1 a 999) ou **Duração total** (15 s a 60 min, em passos de
   15 s). No modo duração total o app calcula as voltas mais próximas do alvo e mostra as voltas
   calculadas e a duração efetiva; a duração total considera as voltas (o preparo é à parte).
 - **Preparo (s)** — contagem antes da primeira fase, 0 a 60 s; um programa novo usa o valor de
-  **Ajustes → Preparo (s)**.
-- **Variação** — liga a variação natural dos tempos entre voltas; os botões de fase escolhem
-  quais fases variam e **Amplitude** (0 a 50%, em passos de 5%) define o quanto.
+  **Ajustes → Geral → Preparo (s)**.
+- **Variação** — fica no editor de cada programa de respiração (não em Ajustes): liga a variação
+  natural dos tempos entre voltas; os botões de fase escolhem quais fases variam e **Amplitude**
+  (0 a 50%, em passos de 5%) define o quanto. Em **Ajustes → Respiração** há uma dica apontando
+  para cá.
 - A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
   total; problemas de validação aparecem junto ao controle correspondente e desabilitam **Salvar**.
 
-Durante a sessão: o orbe cresce/diminui conforme a fase dentro de um anel externo que indica o
-tempo decorrido (preenchido) e o restante (trilho); com **Reduzir movimento** o orbe fica
-estático e o anel continua marcando o progresso. Também aparecem o tempo restante, o nome da
-fase, **Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**. Controles:
-**Pausar** / **Retomar**, **Pular** e **Encerrar** (pede confirmação). No fim, **Resumo** mostra
-tempo total e voltas, com **Concluir** para voltar à tela inicial.
+Durante a sessão: o orbe cresce/diminui conforme a fase dentro de dois anéis concêntricos
+centralizados na tela — o interno marca a fase atual e o externo, maior e colado a ele, marca o
+tempo total da sessão (preparo mais as voltas com a variação aplicada). O orbe se contrai até sumir ao final de **Expire** e permanece vazio em
+**Segure vazio**; com **Reduzir movimento** ele fica oculto nessa fase, estático nas outras,
+e os anéis continuam marcando o progresso. Também aparecem o tempo restante, o nome da fase,
+**Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**. Controles fixos na parte inferior: **Pausar** /
+**Retomar**, **Pular** e **Encerrar** (pede confirmação), os mesmos botões da força. No fim, **Resumo** mostra tempo total e
+voltas, com **Concluir** para voltar à tela inicial. Durante cada fase toca uma onda suave e
+contínua (um timbre para inspirar, segurar, expirar e segurar vazio), interrompida ao pausar,
+trocar de fase, encerrar ou desligar **Fases da respiração**.
 
 ## 3. Criar um programa de força
 
 **Novo treino** abre **Programa de força** (mesmo **Salvar** / **Voltar** do editor de respiração).
 
-- **Nome (opcional)** — se vazio, o cartão mostra “Força”.
+- **Nome (opcional)** — se vazio, o cartão mostra “Força”. O mesmo vale para o nome de cada
+  item.
 - **Itens** — use **Adicionar item**; cada item tem:
   - **Nome (opcional)**;
   - **Séries** (1 a 99);
@@ -68,29 +104,75 @@ tempo total e voltas, com **Concluir** para voltar à tela inicial.
   não entram na estimativa cronometrada.
 
 Durante a sessão: contagem **Prepare-se**, depois o item atual com fase (**Tempo**, **Descanso**
-ou repetições), número de série, tempo/contagem e próximos passos. No centro há um elemento de
-esforço animado (halteres pulsando; estático com **Reduzir movimento**) cercado por um anel que
-marca o tempo decorrido/restante da fase ou o progresso das repetições cadenciadas. Em **Repetições**
+ou repetições), número de série, tempo/contagem e próximos passos. Nos últimos 3 s antes de uma
+troca, um aviso visual destaca o próximo passo e o som de contagem dispara **3, 2, 1** (ligado
+por **Ajustes → Força → Avisar 3 s antes da troca**). No centro há dois anéis
+concêntricos no mesmo componente e tamanho da respiração (240 pt), sem elemento decorativo
+dentro: o interno marca a fase/série atual (tempo ou
+progresso das repetições) e o externo, maior e colado a ele, marca o tempo total da sessão; o
+tempo restante ou a contagem de repetições fica centralizado dentro do anel. Em **Repetições**
 manuais o alvo aparece como “3 Repetições” e o botão **Concluir série** encerra a série inteira
 (uma vez, após fazer as repetições); com ritmo automático o contador avança sozinho. Controles: **Pular** (série/descanso), **+15 s** e **Pular descanso** durante o
-descanso, **Pausar** / **Retomar**, **Encerrar** (confirmação). O **Resumo** final mostra tempo
-total, séries, repetições e puladas.
+descanso, **Pausar** / **Retomar**, **Encerrar** (confirmação). Os botões ficam fixos na parte
+inferior da tela, sem precisar rolar. O **Resumo** final mostra tempo total, séries, repetições e
+puladas. Em **Ajustes → Força** dá para ligar um **metrônomo** separado para a fase de
+treino/exercício e para o descanso: quando ligado, toca um clique suave a cada segundo, com a
+contagem reiniciada ao entrar em cada etapa.
 
-## 4. Ajustes
+## 4. Super sets (combinar programas)
 
-- **Idioma** — English ou Português (Brasil); aplica na hora.
-- **Som** — chaves independentes para **Fases da respiração**, **Fim de série**, **Fim de
-  descanso**, **Contagem**, **Conclusão** e **Som ambiente**; **Volume** em passos de 10
-  (0 desliga tudo). O som ambiente toca só na sessão de respiração e quando ligado e com volume.
-- **Comportamento** — **Reduzir movimento** (orbe e halteres ficam estáticos, mantendo os anéis), **Preparo (s)** (padrão
-  para novos programas), **Manter tela ligada** (mantém a tela ativa durante a sessão) e
-  **Perguntar ao retomar** (oferece retomar sessão interrompida ao reabrir o app).
+Em cada aba, **Novo super set** combina programas já salvos daquele tipo (respiração ou força):
 
-## 5. Sons, ciclo de vida e acessibilidade
+- **Nome (opcional)** — se vazio, usa “Super set”.
+- **Blocos** — escolha um programa salvo para cada bloco, **Repetições** (1 a 99, campo numérico
+  com − / +), **Descanso após bloco** (chave + duração em passos de 5 s; aplicado após cada repetição, exceto na última
+  cópia do super set), e use **Adicionar bloco**, **Subir/Descer**, **Duplicar** ou **Remover**
+  (com **Desfazer**). A **Duração estimada** atualiza conforme os blocos mudam.
+- O cartão do super set fica numa seção **Super sets** da aba; **Iniciar** executa cada bloco na
+  ordem, repetindo o programa e inserindo os descansos, com os mesmos controles, pausa, resumo e
+  retomada de uma sessão comum. O histórico mostra o nome do super set e os totais agregados
+  (voltas de respiração, ou exercícios/séries/repetições de força).
+- Um programa que ainda é usado por um super set não pode ser excluído; a tela avisa para remover
+  ou editar o super set antes.
 
-- Cues são sintetizados no aparelho e não bloqueiam a sessão se falharem.
+## 5. Ajustes
+
+Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), **Respiração** e
+**Força**.
+
+- **Geral** — **Idioma** (English ou Português (Brasil), aplica na hora), **Volume** (campo
+  numérico 0–100; os botões − / + andam de 10 em 10 e 0 desliga tudo), som de **Conclusão**, **Reduzir movimento** (explicado na tela: deixa o
+  orbe da respiração parado — oculto em **Segure vazio** — e atualiza repetições com ritmo passo
+  a passo, mantendo os anéis), **Preparo (s)** (padrão para novos programas), **Manter tela
+  ligada** (mantém a tela ativa durante a sessão) e **Perguntar ao retomar** (oferece retomar
+  sessão interrompida ao reabrir o app).
+- **Respiração** — **Fases da respiração** (som contínuo por fase), com dois seletores de
+  textura: **movimento (inspirar/expirar)** e **pausa (segurar/segurar vazio)**, cada um com 11
+  sons suaves: 10 sons realistas e calmos inspirados na natureza (Maré mansa, Brisa de pinheiro, Chuva fina,
+  Rio calmo, Vento nas folhas, Lareira baixa, Eco do vale, Tronco oco, Névoa, Vento nas gramas)
+  e **Tom contínuo**, o som contínuo original mantido como opção extra; novos programas começam
+  com Maré mansa no movimento e Tronco oco na pausa (preferências já salvas com Tom contínuo são
+  preservadas). Toque no nome para escolher ou no ▶ para ouvir cerca de 2 s. Cada fase tem **Deslocamento (semitons)** de -12 a +12 (0 =
+  original; padrões Inspirar 0, Expirar -2, Segurar 0, Segurar vazio -4), editável por − / + ou
+  digitando (aceita sinal negativo), com ▶ para pré-ouvir. **Sinal de troca de fase** (sino ao
+  entrar em cada fase), **Som ambiente** (toca só na sessão de respiração, quando ligado e com
+  volume), **Rotina** (resumo + **Editar rotina**) e a dica de que a variação de tempo por fase
+  fica no editor de cada programa de respiração.
+- **Força** — **Rotina** (resumo + **Editar rotina**), **Sinal de troca de ação** (sino ao trocar exercício, descanso ou série), **Avisar 3 s antes da troca** (aviso visual e som 3, 2, 1 antes de trocar
+  exercício, descanso ou série), **Fim de série**, **Fim de descanso**, **Metrônomo no treino** e
+  **Metrônomo no descanso** (ligados/desligados separadamente; um clique suave por segundo na
+  etapa correspondente).
+
+## 6. Sons, ciclo de vida e acessibilidade
+
+- Cues e camas contínuas são sintetizados no aparelho e não bloqueiam a sessão se falharem.
+- A paleta usa pares de alto contraste (texto >= 4,5:1 e componentes >= 3:1) testados para tema
+  claro e escuro, inclusive em escala de cinza/monocromática; botões ativos, interruptores,
+  escolhas segmentadas, campos com contorno, anéis de progresso e avisos de erro usam
+  preenchimento, contorno e texto — não só cor.
 - Ao sair do app durante uma sessão ativa, ela é pausada e guardada como instantâneo; ao voltar
-  pelo card **Retomar treino?**, continua do ponto salvo. Sessões encerradas ou concluídas não
+  pelo card **Retomar treino?**, continua do ponto salvo, mantendo o tempo já decorrido, o
+  descanso estendido e os contadores de séries/repetições. Sessões encerradas ou concluídas não
   oferecem retomada.
 - Botões e chaves têm rótulos falados; os elementos centrais são decorativos e as informações
   também aparecem em texto (fase, tempo, volta atual, voltas feitas/restantes ou série), com

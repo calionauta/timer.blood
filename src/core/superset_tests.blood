@@ -1,0 +1,125 @@
+namespace core
+
+priv fn ss_test_strength(id: str) -> StrengthProgram {
+    let p = StrengthProgram { id: id.clone(), name: .Some("Push") }
+    p.items.push(Item { name: .Some("Push-up"), sets: 1, spec: .Time { duration_ms: 5000 } })
+    p.items.push(Item { name: .Some("Squat"), sets: 1, spec: .Time { duration_ms: 5000 } })
+    p
+}
+
+priv fn ss_test_breath(id: str) -> BreathingProgram {
+    let p = BreathingProgram {}
+    p.id = id.clone()
+    p.name = "Calm"
+    p.inhale_ms = 500
+    p.exhale_ms = 500
+    p.rounds = 2
+    p.prepare_ms = 0
+    p
+}
+
+priv fn ss_test_error(p: SupersetProgram, lib: Library) -> Option<SupersetError> {
+    match try validate_superset(p, lib) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+test "superset: validation rejects empty, missing, repeats and rest out of range" {
+    let lib = Library {}
+    assert ss_test_error(SupersetProgram { kind: .Breathing, entries: [] }, lib) is .Some(.NoEntries)
+    assert ss_test_error(SupersetProgram { entries: [SupersetEntry { program_id: "nope" }] }, lib) is .Some(.MissingProgram)
+    lib.breathing.push(ss_test_breath("b-1"))
+    assert ss_test_error(SupersetProgram { entries: [SupersetEntry { program_id: "b-1", repeats: 0 }] }, lib) is .Some(.RepeatsOutOfRange)
+    assert ss_test_error(SupersetProgram { entries: [SupersetEntry { program_id: "b-1", repeats: 1, rest_after_ms: 3_600_001 }] }, lib) is .Some(.RestOutOfRange)
+    assert ss_test_error(SupersetProgram { entries: [SupersetEntry { program_id: "b-1", repeats: 2, rest_after_ms: 5000 }] }, lib) is .None
+}
+
+test "superset: strength resolution repeats blocks and maps rest to the copy's last item" {
+    let lib = Library {}
+    lib.strength.push(ss_test_strength("s-1"))
+    let p = SupersetProgram {
+        id: "ss-1"
+        kind: .Strength
+        name: .Some("Combo")
+        entries: [SupersetEntry { program_id: "s-1", repeats: 2, rest_after_ms: 7000 }]
+    }
+    let flat = match try resolve_strength_program(lib, p) {
+        .Err(_) => StrengthProgram {},
+        .Ok(v) => v,
+    }
+    assert flat.id == "ss-1"
+    assert flat.items.len() == 4
+    assert flat.items[0].rest_after_item_ms is .None
+    assert flat.items[1].rest_after_item_ms == .Some(7000)
+    assert flat.items[2].rest_after_item_ms is .None
+    assert flat.items[3].rest_after_item_ms is .None
+}
+
+test "superset: breathing runtime repeats copies, rests, and reaches done" {
+    let blocks: Vec<BreathRoutineBlock> = [
+        BreathRoutineBlock { program: ss_test_breath("b-1"), repeats: 2, rest_ms: 1000 },
+    ]
+    let s = BreathSession.new_routine(move blocks, "ss-1", "Combo", 0)
+    assert breath_session_rounds_total(s) == 4
+    assert breath_session_total_ms(s) == 5000
+    assert s.start_at(0) == [
+        BreathEvent.RoundStarted { round: 1 },
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 500 },
+    ]
+    assert s.tick(500) == [
+        BreathEvent.PhaseEntered { phase: .Exhale, planned_ms: 500 },
+    ]
+    assert s.tick(1000) == [
+        BreathEvent.RoundStarted { round: 2 },
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 500 },
+    ]
+    assert s.tick(1500) == [
+        BreathEvent.PhaseEntered { phase: .Exhale, planned_ms: 500 },
+    ]
+    assert s.tick(2000) == [
+        BreathEvent.PhaseEntered { phase: .Rest, planned_ms: 1000 },
+    ]
+    assert s.state is .Rest
+    assert s.rounds_completed == 2
+    assert breath_session_next_phase(s) is .Some(.Inhale)
+    assert s.tick(2500) == []
+    assert s.tick(3000) == [
+        BreathEvent.RoundStarted { round: 1 },
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 500 },
+    ]
+    assert s.tick(3500) == [
+        BreathEvent.PhaseEntered { phase: .Exhale, planned_ms: 500 },
+    ]
+    assert s.tick(4000) == [
+        BreathEvent.RoundStarted { round: 2 },
+        BreathEvent.PhaseEntered { phase: .Inhale, planned_ms: 500 },
+    ]
+    assert s.tick(4500) == [
+        BreathEvent.PhaseEntered { phase: .Exhale, planned_ms: 500 },
+    ]
+    assert s.tick(5000) == [
+        BreathEvent.SessionFinished { elapsed_ms: 5000 },
+    ]
+    assert s.state is .Done
+    assert s.rounds_completed == 4
+}
+
+test "persist_codec: supersets roundtrip and reject dangling references" {
+    let lib = Library {}
+    lib.breathing.push(ss_test_breath("b-1"))
+    lib.supersets.push(SupersetProgram {
+        id: "ss-1"
+        kind: .Breathing
+        name: .Some("Combo")
+        entries: [SupersetEntry { program_id: "b-1", repeats: 2, rest_after_ms: 1000 }]
+    })
+    let loaded = must_library(encode_library(lib))
+    assert loaded.library.supersets.len() == 1
+    assert loaded.library.supersets[0].entries[0].repeats == 2
+    assert loaded.library.supersets[0].entries[0].rest_after_ms == 1000
+
+    let bad = must_library(r#"{"schema_version":1,"breathing":[],"strength":[],"supersets":[{"id":"x","entries":[{"program_id":"gone"}]}]}"#)
+    assert bad.library.supersets.len() == 0
+    assert bad.errors == ["supersets[0]: invalid"]
+}

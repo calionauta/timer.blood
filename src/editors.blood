@@ -2,6 +2,26 @@
 /// save/cancel with unsaved-changes confirm. State changes only through `BreathEditorMsg`.
 namespace app
 
+/// Clamp a numeric editor value into its inclusive bounds.
+pub fn editor_clamp(v: u64, lo: u64, hi: u64) -> u64 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+/// Step a numeric editor value by `delta`, clamping at both bounds.
+pub fn editor_step(cur: u64, delta: i64, lo: u64, hi: u64) -> u64 {
+    let base = editor_clamp(cur, lo, hi)
+    if delta < 0 {
+        let mag = (0i64 - delta).to_u64()
+        if mag >= base - lo { lo } else { base - mag }
+    } else if delta > 0 {
+        let add = delta.to_u64()
+        if add >= hi - base { hi } else { base + add }
+    } else {
+        base
+    }
+}
+
+
 @derive(Copy, Eq)
 pub enum BreathPhaseSlot {
     Inhale
@@ -10,9 +30,22 @@ pub enum BreathPhaseSlot {
     HoldEmpty
 }
 
+@derive(Copy, Eq)
+pub enum BreathNumberField {
+    Inhale
+    HoldFull
+    Exhale
+    HoldEmpty
+    Rounds
+    Total
+    Prepare
+    Amplitude
+}
+
 @derive(Eq)
 pub enum BreathEditorMsg {
     SetName { value: str }
+    NumberEdit { field: BreathNumberField, edit: NumberEdit }
     StepPhase { phase: BreathPhaseSlot, delta_ms: i64 }
     SetPhase { phase: BreathPhaseSlot, ms: u64 }
     StepRounds { delta: i64 }
@@ -42,6 +75,7 @@ pub struct BreathPreviewPhase {
 pub struct BreathEditorState {
     pub draft: core.BreathingProgram = core.BreathingProgram {}
     pub original: core.BreathingProgram = core.BreathingProgram {}
+    pub number_draft: NumberDraft = NumberDraft {}
     pub confirm_discard: bool = false
     pub saved: Option<core.BreathingProgram> = .None
     pub cancelled: bool = false
@@ -167,23 +201,6 @@ pub fn breath_preview_text(p: core.BreathingProgram, entry: BreathPreviewPhase) 
     out
 }
 
-priv fn be_clamp_u64(v: u64, lo: u64, hi: u64) -> u64 {
-    if v < lo { lo } else if v > hi { hi } else { v }
-}
-
-priv fn be_step_bounded(cur: u64, delta: i64, lo: u64, hi: u64) -> u64 {
-    let base = be_clamp_u64(cur, lo, hi)
-    if delta < 0 {
-        let mag = (0i64 - delta).to_u64()
-        if mag >= base - lo { lo } else { base - mag }
-    } else if delta > 0 {
-        let add = delta.to_u64()
-        if add >= hi - base { hi } else { base + add }
-    } else {
-        base
-    }
-}
-
 priv fn be_step_phase_ms(cur: u64, phase: BreathPhaseSlot, delta_ms: i64) -> u64 {
     let floor = breath_phase_floor(phase)
     if delta_ms < 0 {
@@ -204,62 +221,133 @@ priv fn be_sync_rounds(mut s: BreathEditorState) {
     }
 }
 
-priv fn be_apply_phase_ms(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) {
+priv fn be_number_key(field: BreathNumberField) -> str {
+    match field {
+        .Inhale => "breath.inhale",
+        .HoldFull => "breath.hold_full",
+        .Exhale => "breath.exhale",
+        .HoldEmpty => "breath.hold_empty",
+        .Rounds => "breath.rounds",
+        .Total => "breath.total",
+        .Prepare => "breath.prepare",
+        .Amplitude => "breath.amplitude",
+    }
+}
+
+priv fn be_number_decimal(field: BreathNumberField) -> bool {
+    match field {
+        .Rounds | .Amplitude => false,
+        _ => true,
+    }
+}
+
+priv fn be_number_canonical(s: BreathEditorState, field: BreathNumberField) -> str {
+    let d = s.draft
+    match field {
+        .Inhale => fmt_ms(d.inhale_ms),
+        .HoldFull => fmt_ms(d.hold_full_ms),
+        .Exhale => fmt_ms(d.exhale_ms),
+        .HoldEmpty => fmt_ms(d.hold_empty_ms),
+        .Rounds => number_u64_text(d.rounds),
+        .Total => fmt_ms(d.total_ms),
+        .Prepare => fmt_ms(d.prepare_ms),
+        .Amplitude => number_u64_text(d.variation.amplitude_pct),
+    }
+}
+
+priv fn be_set_phase(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) {
+    let floor = breath_phase_floor(phase)
+    let v = if ms < floor { floor } else { ms }
     match phase {
-        .Inhale => { s.draft.inhale_ms = ms }
-        .HoldFull => { s.draft.hold_full_ms = ms }
-        .Exhale => { s.draft.exhale_ms = ms }
-        .HoldEmpty => { s.draft.hold_empty_ms = ms }
+        .Inhale => { s.draft.inhale_ms = v },
+        .HoldFull => { s.draft.hold_full_ms = v },
+        .Exhale => { s.draft.exhale_ms = v },
+        .HoldEmpty => { s.draft.hold_empty_ms = v },
     }
     be_sync_rounds(mut s)
 }
 
 pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg) {
     s.saved = .None
+    let keep_draft = match msg {
+        .NumberEdit { .. } => true,
+        _ => false,
+    }
+    if !keep_draft { s.number_draft = NumberDraft {} }
     match msg {
         .SetName { value } => { s.draft.name = value }
-        .SetPhase { phase, ms } => {
-            let v = if ms < breath_phase_floor(phase) { breath_phase_floor(phase) } else { ms }
-            be_apply_phase_ms(mut s, phase, v)
-        }
+        .NumberEdit { field, edit } => {
+            let key = be_number_key(field)
+            let decimal = be_number_decimal(field)
+            let canonical = be_number_canonical(s, field)
+            let clean = number_edit_text(s.number_draft, key, canonical, edit, decimal)
+            s.number_draft = NumberDraft { key: key.clone(), text: clean.clone() }
+            if clean.len() == 0u64 { return }
+            match field {
+                .Inhale => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .Inhale, t * 100u64), .None => {} },
+                .HoldFull => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldFull, t * 100u64), .None => {} },
+                .Exhale => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .Exhale, t * 100u64), .None => {} },
+                .HoldEmpty => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldEmpty, t * 100u64), .None => {} },
+                .Rounds => match number_parse_whole(clean) {
+                    .Some(v) => { s.draft.rounds = editor_clamp(v, MIN_ROUNDS, MAX_ROUNDS) },
+                    .None => {},
+                },
+                .Total => match number_parse_tenths(clean) {
+                    .Some(t) => {
+                        s.draft.total_ms = editor_clamp(t * 100u64, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
+                        be_sync_rounds(mut s)
+                    },
+                    .None => {},
+                },
+                .Prepare => match number_parse_tenths(clean) {
+                    .Some(t) => { s.draft.prepare_ms = editor_clamp(t * 100u64, 0u64, MAX_PREPARE_SECONDS * 1000u64) },
+                    .None => {},
+                },
+                .Amplitude => match number_parse_whole(clean) {
+                    .Some(v) => { s.draft.variation.amplitude_pct = editor_clamp(v, 0u64, MAX_AMPLITUDE_PCT) },
+                    .None => {},
+                },
+            }
+        },
+        .SetPhase { phase, ms } => be_set_phase(mut s, phase, ms)
         .StepPhase { phase, delta_ms } => {
             let v = be_step_phase_ms(breath_phase_ms(s.draft, phase), phase, delta_ms)
-            be_apply_phase_ms(mut s, phase, v)
+            be_set_phase(mut s, phase, v)
         }
-        .SetRounds { rounds } => { s.draft.rounds = be_clamp_u64(rounds, MIN_ROUNDS, MAX_ROUNDS) }
-        .StepRounds { delta } => { s.draft.rounds = be_step_bounded(s.draft.rounds, delta, MIN_ROUNDS, MAX_ROUNDS) }
+        .SetRounds { rounds } => { s.draft.rounds = editor_clamp(rounds, MIN_ROUNDS, MAX_ROUNDS) }
+        .StepRounds { delta } => { s.draft.rounds = editor_step(s.draft.rounds, delta, MIN_ROUNDS, MAX_ROUNDS) }
         .SetDurationMode { mode } => {
             let was_total = s.draft.duration_mode is .Total
             let now_total = mode is .Total
             if was_total != now_total {
                 if now_total {
                     let total = s.draft.rounds * core.round_base_ms(s.draft)
-                    s.draft.total_ms = be_clamp_u64(total, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
+                    s.draft.total_ms = editor_clamp(total, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
                     s.draft.duration_mode = .Total
                     be_sync_rounds(mut s)
                 } else {
                     let rounds = core.effective_rounds(s.draft)
-                    s.draft.rounds = be_clamp_u64(rounds, MIN_ROUNDS, MAX_ROUNDS)
+                    s.draft.rounds = editor_clamp(rounds, MIN_ROUNDS, MAX_ROUNDS)
                     s.draft.duration_mode = .Rounds
                 }
             }
         }
         .StepTotal { delta_ms } => {
-            s.draft.total_ms = be_step_bounded(s.draft.total_ms, delta_ms, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
+            s.draft.total_ms = editor_step(s.draft.total_ms, delta_ms, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
             be_sync_rounds(mut s)
         }
         .SetTotal { ms } => {
-            s.draft.total_ms = be_clamp_u64(ms, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
+            s.draft.total_ms = editor_clamp(ms, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
             be_sync_rounds(mut s)
         }
         .SetPrepare { seconds } => {
-            let v = be_clamp_u64(seconds, 0u64, MAX_PREPARE_SECONDS)
+            let v = editor_clamp(seconds, 0u64, MAX_PREPARE_SECONDS)
             s.draft.prepare_ms = v * 1000u64
         }
         .StepPrepare { delta_seconds } => {
-            s.draft.prepare_ms = be_step_bounded(s.draft.prepare_ms, delta_seconds * 1000i64, 0u64, MAX_PREPARE_SECONDS * 1000u64)
+            s.draft.prepare_ms = editor_step(s.draft.prepare_ms, delta_seconds * 1000i64, 0u64, MAX_PREPARE_SECONDS * 1000u64)
         }
-        .SetAmplitude { pct } => { s.draft.variation.amplitude_pct = be_clamp_u64(pct, 0u64, MAX_AMPLITUDE_PCT) }
+        .SetAmplitude { pct } => { s.draft.variation.amplitude_pct = editor_clamp(pct, 0u64, MAX_AMPLITUDE_PCT) }
         .ToggleVariation => { s.draft.variation.enabled = !s.draft.variation.enabled }
         .TogglePhase { phase } => {
             match phase {
@@ -334,6 +422,7 @@ pub enum StrengthEditorMsg {
     MoveUp { index: u64 }
     MoveDown { index: u64 }
     SetItemName { index: u64, value: str }
+    NumberEdit { index: u64, field: StrengthNumberField, edit: NumberEdit }
     StepSets { index: u64, delta: i64 }
     SetSets { index: u64, sets: u64 }
     SetKind { index: u64, kind: StrengthSetKind }
@@ -355,12 +444,23 @@ pub enum StrengthEditorMsg {
     KeepEditing
 }
 
+@derive(Copy, Eq)
+pub enum StrengthNumberField {
+    Sets
+    Duration
+    Target
+    Pace
+    Rest
+    RestAfter
+}
+
 @derive(std.Json)
 pub struct StrengthEditorState {
     pub id: str = ""
     pub name: str = ""
     pub items: Vec<StrengthItemDraft> = []
     pub original: core.StrengthProgram = core.StrengthProgram {}
+    pub number_draft: NumberDraft = NumberDraft {}
     pub confirm_discard: bool = false
     pub saved: Option<core.StrengthProgram> = .None
     pub cancelled: bool = false
@@ -526,20 +626,7 @@ pub fn strength_kind_from_index(index: u64) -> StrengthSetKind {
     if index == 0u64 { .Time } else { .Reps }
 }
 
-/// First step on an out-of-range value snaps it to the nearest bound.
-priv fn se_step(cur: u64, delta: i64, lo: u64, hi: u64) -> u64 {
-    if cur < lo { return lo }
-    if cur > hi { return hi }
-    if delta < 0 {
-        let mag = (0i64 - delta).to_u64()
-        if mag >= cur - lo { lo } else { cur - mag }
-    } else if delta > 0 {
-        let add = delta.to_u64()
-        if add >= hi - cur { hi } else { cur + add }
-    } else {
-        cur
-    }
-}
+
 
 priv fn se_apply_at(mut s: StrengthEditorState, index: u64, f: (mut StrengthItemDraft) -> ()) {
     if index >= s.items.len() { return }
@@ -548,10 +635,65 @@ priv fn se_apply_at(mut s: StrengthEditorState, index: u64, f: (mut StrengthItem
     let _ = s.items.set(index, move it) ?? ()
 }
 
+priv fn se_number_key(index: u64, field: StrengthNumberField) -> str {
+    let names = match field {
+        .Sets => "sets",
+        .Duration => "duration",
+        .Target => "target",
+        .Pace => "pace",
+        .Rest => "rest",
+        .RestAfter => "rest_after",
+    }
+    "strength.${index}.${names}"
+}
+
+priv fn se_number_decimal(field: StrengthNumberField) -> bool {
+    match field {
+        .Sets | .Target => false,
+        _ => true,
+    }
+}
+
+priv fn se_number_canonical(it: StrengthItemDraft, field: StrengthNumberField) -> str {
+    match field {
+        .Sets => number_u64_text(it.sets),
+        .Duration => fmt_ms(it.duration_ms),
+        .Target => number_u64_text(it.target),
+        .Pace => fmt_ms(it.pace_ms),
+        .Rest => fmt_ms(it.rest_ms),
+        .RestAfter => fmt_ms(it.rest_after_item_ms),
+    }
+}
+
 pub fn strength_editor_update(mut s: StrengthEditorState, move msg: StrengthEditorMsg) {
     s.saved = .None
+    let keep_draft = match msg {
+        .NumberEdit { .. } => true,
+        _ => false,
+    }
+    if !keep_draft { s.number_draft = NumberDraft {} }
     match msg {
         .SetName { value } => { s.name = value }
+        .NumberEdit { index, field, edit } => {
+            if index < s.items.len() {
+                let it = s.items[index]
+                let key = se_number_key(index, field)
+                let decimal = se_number_decimal(field)
+                let canonical = se_number_canonical(it, field)
+                let clean = number_edit_text(s.number_draft, key, canonical, edit, decimal)
+                s.number_draft = NumberDraft { key: key.clone(), text: clean.clone() }
+                if clean.len() > 0u64 {
+                    match field {
+                        .Sets => match number_parse_whole(clean) { .Some(v) => s.items[index].sets = v, .None => {} },
+                        .Target => match number_parse_whole(clean) { .Some(v) => s.items[index].target = v, .None => {} },
+                        .Duration => match number_parse_tenths(clean) { .Some(t) => s.items[index].duration_ms = t * 100u64, .None => {} },
+                        .Pace => match number_parse_tenths(clean) { .Some(t) => s.items[index].pace_ms = t * 100u64, .None => {} },
+                        .Rest => match number_parse_tenths(clean) { .Some(t) => s.items[index].rest_ms = t * 100u64, .None => {} },
+                        .RestAfter => match number_parse_tenths(clean) { .Some(t) => s.items[index].rest_after_item_ms = t * 100u64, .None => {} },
+                    }
+                }
+            }
+        },
         .AddItem => {
             let it = StrengthItemDraft {}
             s.items.push(move it)
@@ -599,22 +741,22 @@ pub fn strength_editor_update(mut s: StrengthEditorState, move msg: StrengthEdit
         .SetRest { index, ms } => { se_apply_at(mut s, index, |mut it| { it.rest_ms = ms }) }
         .SetRestAfter { index, ms } => { se_apply_at(mut s, index, |mut it| { it.rest_after_item_ms = ms }) }
         .StepSets { index, delta } => {
-            se_apply_at(mut s, index, |mut it| { it.sets = se_step(it.sets, delta, SE_MIN_SETS, SE_MAX_SETS) })
+            se_apply_at(mut s, index, |mut it| { it.sets = editor_step(it.sets, delta, SE_MIN_SETS, SE_MAX_SETS) })
         }
         .StepDuration { index, delta_ms } => {
-            se_apply_at(mut s, index, |mut it| { it.duration_ms = se_step(it.duration_ms, delta_ms, SE_MIN_DURATION_MS, SE_MAX_DURATION_MS) })
+            se_apply_at(mut s, index, |mut it| { it.duration_ms = editor_step(it.duration_ms, delta_ms, SE_MIN_DURATION_MS, SE_MAX_DURATION_MS) })
         }
         .StepTarget { index, delta } => {
-            se_apply_at(mut s, index, |mut it| { it.target = se_step(it.target, delta, SE_MIN_TARGET, SE_MAX_TARGET) })
+            se_apply_at(mut s, index, |mut it| { it.target = editor_step(it.target, delta, SE_MIN_TARGET, SE_MAX_TARGET) })
         }
         .StepPace { index, delta_ms } => {
-            se_apply_at(mut s, index, |mut it| { it.pace_ms = se_step(it.pace_ms, delta_ms, SE_MIN_PACE_MS, SE_MAX_PACE_MS) })
+            se_apply_at(mut s, index, |mut it| { it.pace_ms = editor_step(it.pace_ms, delta_ms, SE_MIN_PACE_MS, SE_MAX_PACE_MS) })
         }
         .StepRest { index, delta_ms } => {
-            se_apply_at(mut s, index, |mut it| { it.rest_ms = se_step(it.rest_ms, delta_ms, 0u64, SE_MAX_REST_MS) })
+            se_apply_at(mut s, index, |mut it| { it.rest_ms = editor_step(it.rest_ms, delta_ms, 0u64, SE_MAX_REST_MS) })
         }
         .StepRestAfter { index, delta_ms } => {
-            se_apply_at(mut s, index, |mut it| { it.rest_after_item_ms = se_step(it.rest_after_item_ms, delta_ms, 0u64, SE_MAX_REST_MS) })
+            se_apply_at(mut s, index, |mut it| { it.rest_after_item_ms = editor_step(it.rest_after_item_ms, delta_ms, 0u64, SE_MAX_REST_MS) })
         }
         .ToggleAutoPace { index } => { se_apply_at(mut s, index, |mut it| { it.auto_pace = !it.auto_pace }) }
         .ToggleRestAfter { index } => { se_apply_at(mut s, index, |mut it| { it.rest_after_item = !it.rest_after_item }) }

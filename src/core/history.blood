@@ -1,0 +1,66 @@
+namespace core
+
+/// One finished breathing or strength session kept in the local history log.
+@derive(Eq, std.Json)
+pub struct HistoryEntry {
+    pub id: u64 = 0
+    pub kind: SessionKind = .Breathing
+    /// Name snapshot at completion; empty means the localized fallback name.
+    pub name: str = ""
+    pub finished_at_ms: u64 = 0
+    pub elapsed_ms: u64 = 0
+    pub completed: bool = true
+    pub rounds_done: u64 = 0
+    pub rounds_total: u64 = 0
+    pub sets_completed: u64 = 0
+    pub reps_total: u64 = 0
+    pub skipped_count: u64 = 0
+    pub exercises_total: u64 = 0
+}
+
+/// Appended-only workout log, newest last.
+@derive(Eq, std.Json)
+pub struct History {
+    pub schema_version: u32 = 1
+    pub entries: Vec<HistoryEntry> = []
+    pub next_id: u64 = 1
+}
+
+pub fn History.add(mut h: History, move entry: HistoryEntry) {
+    let e = move entry
+    e.id = h.next_id
+    h.next_id += 1u64
+    h.entries.push(move e)
+}
+
+pub fn History.remove(mut h: History, id: u64) -> bool {
+    let i = 0u64
+    while i < h.entries.len() {
+        if h.entries[i].id == id {
+            try { let _removed = h.entries.remove(i)? } catch { std.NotFound { .. } => { return false } }
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+pub fn History.clear_kind(mut h: History, kind: SessionKind) -> u64 {
+    let removed = 0u64
+    let i = 0u64
+    while i < h.entries.len() {
+        if h.entries[i].kind == kind {
+            try { let _removed = h.entries.remove(i)? } catch { std.NotFound { .. } => {} }
+            removed += 1u64
+        } else {
+            i += 1u64
+        }
+    }
+    removed
+}
+
+pub fn History.count_kind(h: History, kind: SessionKind) -> u64 {
+    let count = 0u64
+    for e in h.entries { if e.kind == kind { count += 1u64 } }
+    count
+}

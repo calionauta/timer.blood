@@ -19,11 +19,15 @@ pub enum PersistError {
 @derive(Copy, Eq, std.Json)
 pub struct SoundToggles {
     pub phase: bool = true
+    pub phase_bell: bool = true
+    pub action_bell: bool = true
     pub set: bool = true
     pub rest: bool = true
     pub countdown: bool = true
     pub complete: bool = true
     pub ambient: bool = true
+    pub metronome_work: bool = false
+    pub metronome_rest: bool = false
 }
 
 /// UI language; English ships as the default.
@@ -53,6 +57,7 @@ pub struct Library {
     pub schema_version: u32 = 1
     pub breathing: Vec<BreathingProgram> = []
     pub strength: Vec<StrengthProgram> = []
+    pub supersets: Vec<SupersetProgram> = []
 }
 
 /// Result of decoding a library: valid programs kept, rejected entries reported.
@@ -78,6 +83,14 @@ pub struct SessionSnapshot {
     pub step: u64 = 0
     /// Elapsed milliseconds within the current step.
     pub progress_ms: u64 = 0
+    /// Total active elapsed ms at save time (0 in older saves).
+    pub elapsed_ms: u64 = 0
+    /// Extra ms added to the current strength rest beyond its base duration.
+    pub extra_ms: u64 = 0
+    /// Strength counters at save time; recomputed only for older saves.
+    pub sets_completed: u64 = 0
+    pub reps_total: u64 = 0
+    pub skipped_count: u64 = 0
     pub saved_at_ms: u64 = 0
 }
 
@@ -86,6 +99,7 @@ priv struct LibraryRaw {
     schema_version: u32 = 1
     breathing: Vec<std.json.Value> = []
     strength: Vec<std.json.Value> = []
+    supersets: Vec<std.json.Value> = []
 }
 
 // Verifies the document starts with an object and returns its supported version.
@@ -176,6 +190,18 @@ pub fn decode_library(text: str) -> LibraryLoad fails { PersistError } {
             },
         }
         si += 1
+    }
+    let ui: u64 = 0
+    for value in raw.supersets {
+        let item_text = std.json.encode(value)
+        match try std.json.decode<SupersetProgram>(item_text) {
+            .Err(_) => load.errors.push("supersets[${ui}]: unreadable"),
+            .Ok(p) => match try validate_superset(p, load.library) {
+                .Err(_) => load.errors.push("supersets[${ui}]: invalid"),
+                .Ok(_) => load.library.supersets.push(p),
+            },
+        }
+        ui += 1
     }
     load
 }

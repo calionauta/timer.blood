@@ -32,20 +32,46 @@ Core/sound tests live in `src/core/` and `src/sound/`.
 
 ## State and persistence
 
-`State` in `src/main.blood` is `std.Json`; Venule's `Simple` wrapper autosaves it. `App.forget`
+`State` in `src/main.blood` is `std.Json`; Venule's `Simple` wrapper autosaves it, including the
+home tab and the `core.History` workout log (`src/core/history.blood`). `App.forget`
 clears live players, ambient requests, sheet and transient flags in the saved copy and sends
 player screens back to Home. An interrupted session is kept as a `resume` snapshot (`has_resume`)
-and offered on Home after relaunch; `App.start` drops snapshots older than 24 h.
+and offered on Home after relaunch; it records step, current progress, total elapsed time,
+extended rest and strength counters so resume keeps rings/history accurate. `App.start` drops
+snapshots older than 24 h.
 
 ## Manual Android checks
 
 1. Install `dist/timer-blood.apk` with `adb install -r dist/timer-blood.apk`.
 2. On a device (not just emulator): create a breathing program (by rounds and by total duration),
-   run a session, check phase changes, orb with elapsed/remaining ring, rounds done/left text,
-   pause/resume/skip/stop and resume card after force-closing the app.
-3. Strength: effort core pulse/ring, manual tap set, paced reps, rest `+15 s`, item rest,
-   summary; verify touch targets.
-4. Listen to cues and ambient; toggle each sound switch in Settings; check volume at 0 mutes all.
-5. Rotate, use system Back on home (exits), editor Back (discard prompt when dirty), player Back
-   (stop confirm), and TalkBack labels on orb/steppers/sheets.
-6. Portuguese: switch language in Settings and check labels, sheets and summaries.
+   run a session, check phase changes, centered orb with inner phase ring and outer total-session
+   ring, rounds done/left text, pause/resume/skip/stop and resume card after force-closing the app.
+3. Strength: centered inner/outer rings with time/reps inside, bottom controls visible without
+   scrolling, manual tap set, paced reps, rest `+15 s`, item rest, summary; verify touch targets.
+   Check that active segmented choices (language, duration mode, set type) are visually clear.
+4. Listen to cues and ambient; check the continuous per-phase breathing bed starts/stops on
+   phase change, pause/resume, stop/finish and the phase-sound switch; check the strength
+   metronome toggles independently for exercise and rest (one click per second, no drift, no
+   duplicate after pause/resume). Toggle each sound switch; volume 0 mutes all.
+4b. Check the orb is still visible with 1 s left in exhale, empties exactly at 0 s, stays empty
+   on hold empty and returns on inhale; enable Reduce motion and confirm hold-empty stays hidden while rings/text still progress.
+4c. Check Settings and both players in light/dark and Android grayscale/monochrome: primary/quiet/
+   danger buttons, switches, segmented choices, field outlines, progress-ring tracks/arcs and
+   disabled controls stay distinguishable and readable.
+4d. Start a breathing session, advance to a later phase, background the app and resume: total
+   elapsed and ring progress should continue from the saved point. Repeat on strength with a
+   skipped set and an extended rest (`+15 s`); resume should keep the extra rest and skipped count.
+4e. Settings → Breathing: switch motion/pause textures, preview several of the 11 styles
+   (10 realistic nature textures + Continuous tone) and
+   phase offsets (check cancel on pick/sheet close), type a negative semitone, verify phase sound
+   uses the chosen style/offset after starting a breathing session.
+4f. Rhythm tab per kind: build a schedule with multiple times/day, check sessions/week, duplicate
+   time ignored, save/cancel guard, calendar week/month navigation + Today jump, day detail,
+   history remove/clear confirmations, streak/tolerance and lighter trial keep/revert on device.
+5. Finish and stop both a breathing and a strength session; check each appears in the matching
+   Home tab History card with date/time, status, duration and totals.
+6. Rotate, use system Back on home (exits), editor Back (discard prompt when dirty), player Back
+   (stop confirm), and TalkBack labels on orb/numeric fields/sheets.
+7. Portuguese: switch language in Settings and check labels, sheets, tabs, history and summaries.
+8. Run a WCAG device pass (TalkBack reading order/labels, keyboard/focus, focus not obscured by
+   the keyboard, grayscale contrast, text scaling) using `docs/accessibility.md`.

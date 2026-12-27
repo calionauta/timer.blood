@@ -1,0 +1,338 @@
+/// Reusable superset editor: picks saved programs, repeat counts and per-block rests for
+/// either breathing or strength. Core validation stays the single judge of the draft.
+namespace app
+
+@derive(Eq, std.Json)
+pub struct SupersetEntryDraft {
+    pub program_id: str = ""
+    pub repeats: u64 = 1u64
+    pub rest_after_ms: u64 = 0u64
+}
+
+@derive(Copy, Eq)
+pub enum SupersetNumberField {
+    Repeats
+    Rest
+}
+
+@derive(Eq)
+pub enum SupersetEditorMsg {
+    SetName { value: str }
+    NumberEdit { index: u64, field: SupersetNumberField, edit: NumberEdit }
+    AddEntry
+    DuplicateEntry { index: u64 }
+    RemoveEntry { index: u64 }
+    UndoRemove
+    MoveUp { index: u64 }
+    MoveDown { index: u64 }
+    SelectProgram { index: u64, program_id: str }
+    SetRepeats { index: u64, repeats: u64 }
+    StepRepeats { index: u64, delta: i64 }
+    SetRest { index: u64, ms: u64 }
+    StepRest { index: u64, delta_ms: i64 }
+    ToggleRest { index: u64 }
+    Save
+    Cancel
+    ConfirmDiscard
+    KeepEditing
+}
+
+@derive(std.Json)
+pub struct SupersetEditorState {
+    pub id: str = ""
+    pub kind: core.SessionKind = .Breathing
+    pub name: str = ""
+    pub entries: Vec<SupersetEntryDraft> = []
+    pub original: core.SupersetProgram = core.SupersetProgram {}
+    pub number_draft: NumberDraft = NumberDraft {}
+    pub confirm_discard: bool = false
+    pub saved: Option<core.SupersetProgram> = .None
+    pub cancelled: bool = false
+    pub removed: Option<SupersetEntryDraft> = .None
+    pub removed_at: u64 = 0u64
+}
+
+pub const SS_EDITOR_MIN_REPEATS: u64 = 1u64
+pub const SS_EDITOR_MAX_REPEATS: u64 = 99u64
+pub const SS_EDITOR_MAX_REST_MS: u64 = 3_600_000u64
+pub const SS_EDITOR_REST_STEP_MS: u64 = 5000u64
+pub const SS_EDITOR_DEFAULT_REST_MS: u64 = 60_000u64
+
+pub fn superset_editor_kind(lib: core.Library, kind: core.SessionKind) -> Vec<str> {
+    let ids: Vec<str> = []
+    match kind {
+        .Breathing => {
+            for p in lib.breathing { ids.push(p.id.clone()) }
+        },
+        .Strength => {
+            for p in lib.strength { ids.push(p.id.clone()) }
+        },
+    }
+    ids
+}
+
+priv fn ss_program_exists(lib: core.Library, kind: core.SessionKind, id: str) -> bool {
+    match kind {
+        .Breathing => {
+            let i = 0u64
+            while i < lib.breathing.len() {
+                if lib.breathing[i].id == id { return true }
+                i += 1u64
+            }
+        },
+        .Strength => {
+            let i = 0u64
+            while i < lib.strength.len() {
+                if lib.strength[i].id == id { return true }
+                i += 1u64
+            }
+        },
+    }
+    false
+}
+
+pub fn superset_editor_new(kind: core.SessionKind, lib: core.Library) -> SupersetEditorState {
+    let st = SupersetEditorState { kind: kind }
+    let ids = superset_editor_kind(lib, kind)
+    let first = if ids.len() > 0u64 { ids[0].clone() } else { "" }
+    st.entries.push(SupersetEntryDraft { program_id: first })
+    superset_editor_sync(mut st, lib)
+    st
+}
+
+pub fn superset_editor_open(lib: core.Library, move p: core.SupersetProgram) -> SupersetEditorState {
+    let name = match p.name {
+        .Some(n) => n.clone(),
+        .None => "",
+    }
+    let entries: Vec<SupersetEntryDraft> = []
+    for e in p.entries {
+        entries.push(SupersetEntryDraft {
+            program_id: e.program_id.clone()
+            repeats: e.repeats
+            rest_after_ms: e.rest_after_ms
+        })
+    }
+    SupersetEditorState {
+        id: p.id.clone()
+        kind: p.kind
+        name: name
+        entries: entries
+        original: p
+    }
+}
+
+pub fn superset_editor_sync(mut s: SupersetEditorState, lib: core.Library) {
+    s.original = superset_editor_program(s)
+}
+
+pub fn superset_editor_program(s: SupersetEditorState) -> core.SupersetProgram {
+    let entries: Vec<core.SupersetEntry> = []
+    for e in s.entries {
+        entries.push(core.SupersetEntry {
+            program_id: e.program_id.clone()
+            repeats: e.repeats
+            rest_after_ms: e.rest_after_ms
+        })
+    }
+    core.SupersetProgram {
+        id: s.id.clone()
+        kind: s.kind
+        name: if s.name.len() > 0u64 { .Some(s.name.clone()) } else { .None }
+        entries: entries
+    }
+}
+
+pub fn superset_editor_dirty(s: SupersetEditorState) -> bool {
+    let p = superset_editor_program(s)
+    !(p == s.original)
+}
+
+pub fn superset_validation(p: core.SupersetProgram, lib: core.Library) -> Option<core.SupersetError> {
+    match try core.validate_superset(p, lib) {
+        .Err(e) => .Some(e),
+        .Ok(_) => .None,
+    }
+}
+
+pub fn superset_error_text(e: core.SupersetError, c: Copy) -> str {
+    match e {
+        .NoEntries => c.error_superset_empty.clone(),
+        .TooManyEntries => c.error_superset_many.clone(),
+        .MissingProgram => c.error_superset_program.clone(),
+        .RepeatsOutOfRange => c.error_superset_repeats.clone(),
+        .RestOutOfRange => c.error_superset_rest.clone(),
+    }
+}
+
+/// Planned duration of the draft, or 0 when it is not resolvable yet.
+pub fn superset_estimate_ms(s: SupersetEditorState, lib: core.Library) -> u64 {
+    let p = superset_editor_program(s)
+    match p.kind {
+        .Breathing => {
+            let blocks = match try core.resolve_breath_blocks(lib, p) {
+                .Err(_) => return 0u64,
+                .Ok(v) => v,
+            }
+            let total: u64 = 0u64
+            let bi = 0u64
+            while bi < blocks.len() {
+                let block = blocks[bi]
+                let one = core.breathing_program_estimate_ms(block.program)
+                let r = 0u64
+                while r < block.repeats {
+                    total += one
+                    let last = bi + 1u64 == blocks.len() && r + 1u64 == block.repeats
+                    if !last && block.rest_ms > 0u64 {
+                        total += block.rest_ms
+                    }
+                    r += 1u64
+                }
+                bi += 1u64
+            }
+            total
+        },
+        .Strength => {
+            let flat = match try core.resolve_strength_program(lib, p) {
+                .Err(_) => return 0u64,
+                .Ok(v) => v,
+            }
+            core.strength_program_estimate_ms(flat)
+        },
+    }
+}
+
+priv fn ss_apply_at(mut s: SupersetEditorState, index: u64, f: (mut SupersetEntryDraft) -> ()) {
+    if index >= s.entries.len() { return }
+    let e = s.entries[index].clone()
+    f(mut e)
+    let _ = s.entries.set(index, move e) ?? ()
+}
+
+pub fn superset_editor_update(mut s: SupersetEditorState, lib: core.Library, move msg: SupersetEditorMsg) {
+    s.saved = .None
+    let keep_draft = match msg {
+        .NumberEdit { .. } => true,
+        _ => false,
+    }
+    if !keep_draft { s.number_draft = NumberDraft {} }
+    match msg {
+        .SetName { value } => { s.name = value },
+        .NumberEdit { index, field, edit } => {
+            if index < s.entries.len() {
+                let e = s.entries[index]
+                let key = match field { .Repeats => "superset.${index}.repeats", .Rest => "superset.${index}.rest" }
+                let decimal = field is .Rest
+                let canonical = match field {
+                    .Repeats => number_u64_text(e.repeats),
+                    .Rest => fmt_ms(e.rest_after_ms),
+                }
+                let clean = number_edit_text(s.number_draft, key, canonical, edit, decimal)
+                s.number_draft = NumberDraft { key: key.clone(), text: clean.clone() }
+                if clean.len() > 0u64 {
+                    match field {
+                        .Repeats => match number_parse_whole(clean) {
+                            .Some(v) => { s.entries[index].repeats = v },
+                            .None => {},
+                        },
+                        .Rest => match number_parse_tenths(clean) {
+                            .Some(t) => { s.entries[index].rest_after_ms = t * 100u64 },
+                            .None => {},
+                        },
+                    }
+                }
+            }
+        },
+        .AddEntry => {
+            let ids = superset_editor_kind(lib, s.kind)
+            let default_id = if ids.len() > 0u64 { ids[0].clone() } else { "" }
+            s.entries.push(SupersetEntryDraft { program_id: default_id })
+        },
+        .DuplicateEntry { index } => {
+            if index < s.entries.len() {
+                let copy = s.entries[index].clone()
+                let _ = s.entries.insert(index + 1u64, move copy) ?? ()
+            }
+        },
+        .RemoveEntry { index } => {
+            if index < s.entries.len() {
+                let gone = s.entries.remove(index) ?? SupersetEntryDraft {}
+                s.removed = .Some(move gone)
+                s.removed_at = index
+            }
+        },
+        .UndoRemove => {
+            let gone = std.mem.take(mut s.removed)
+            match gone {
+                .Some(e) => {
+                    let at = if s.removed_at > s.entries.len() { s.entries.len() } else { s.removed_at }
+                    let _ = s.entries.insert(at, move e) ?? ()
+                },
+                .None => {},
+            }
+        },
+        .MoveUp { index } => {
+            if index > 0u64 && index < s.entries.len() {
+                s.entries.swap(index, index - 1u64)
+            }
+        },
+        .MoveDown { index } => {
+            if index + 1u64 < s.entries.len() {
+                s.entries.swap(index, index + 1u64)
+            }
+        },
+        .SelectProgram { index, program_id } => {
+            ss_apply_at(mut s, index, |mut e| { e.program_id = program_id.clone() })
+        },
+        .SetRepeats { index, repeats } => {
+            ss_apply_at(mut s, index, |mut e| { e.repeats = repeats })
+        },
+        .StepRepeats { index, delta } => {
+            ss_apply_at(mut s, index, |mut e| {
+                e.repeats = editor_step(e.repeats, delta, SS_EDITOR_MIN_REPEATS, SS_EDITOR_MAX_REPEATS)
+            })
+        },
+        .SetRest { index, ms } => {
+            ss_apply_at(mut s, index, |mut e| { e.rest_after_ms = ms })
+        },
+        .StepRest { index, delta_ms } => {
+            ss_apply_at(mut s, index, |mut e| {
+                e.rest_after_ms = editor_step(e.rest_after_ms, delta_ms, 0u64, SS_EDITOR_MAX_REST_MS)
+            })
+        },
+        .ToggleRest { index } => {
+            ss_apply_at(mut s, index, |mut e| {
+                e.rest_after_ms = if e.rest_after_ms > 0u64 { 0u64 } else { SS_EDITOR_DEFAULT_REST_MS }
+            })
+        },
+        .Save => {
+            let p = superset_editor_program(s)
+            if superset_validation(p, lib) is .None {
+                s.original = p.clone()
+                s.saved = .Some(p)
+                s.confirm_discard = false
+                s.cancelled = false
+                s.removed = .None
+            }
+        },
+        .Cancel => {
+            if superset_editor_dirty(s) {
+                s.confirm_discard = true
+            } else {
+                s.confirm_discard = false
+                s.cancelled = true
+            }
+        },
+        .ConfirmDiscard => {
+            let back = superset_editor_open(lib, s.original.clone())
+            s.id = back.id
+            s.kind = back.kind
+            s.name = back.name
+            s.entries = back.entries
+            s.confirm_discard = false
+            s.cancelled = true
+            s.removed = .None
+        },
+        .KeepEditing => { s.confirm_discard = false },
+    }
+}

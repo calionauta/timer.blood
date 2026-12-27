@@ -1,0 +1,188 @@
+namespace core
+
+priv fn all_week_days() -> WeeklyRhythm {
+    let days: Vec<RhythmDay> = []
+    let wd = 0u8
+    while wd < 7u8 {
+        days.push(RhythmDay { weekday: wd, times: [RhythmTime { hour: 8u8, minute: 0u8 }] })
+        wd += 1u8
+    }
+    WeeklyRhythm { days: move days }
+}
+
+priv fn times_list(hours: [u8; 3]) -> Vec<RhythmTime> {
+    let out: Vec<RhythmTime> = []
+    for h in hours { out.push(RhythmTime { hour: h, minute: 0u8 }) }
+    out
+}
+
+test "rhythm: weekdays and normalized schedule" {
+    assert weekday_of(0i64) == 3u8
+    assert weekday_of(4i64) == 0u8
+    assert weekday_of(10i64) == 6u8
+    let raw = WeeklyRhythm {
+        days: [
+            RhythmDay { weekday: 1u8, times: [RhythmTime { hour: 20u8, minute: 0u8 }, RhythmTime { hour: 8u8, minute: 0u8 }, RhythmTime { hour: 8u8, minute: 0u8 }] }
+            RhythmDay { weekday: 9u8, times: [RhythmTime { hour: 8u8, minute: 0u8 }] }
+            RhythmDay { weekday: 0u8, times: [] }
+        ]
+    }
+    let clean = raw.normalized()
+    assert clean.days.len() == 1u64
+    assert clean.expected_on(1u8) == 2u64
+    assert clean.times_on(1u8)[0u64].hour == 8u8
+    assert clean.times_on(1u8)[1u64].hour == 20u8
+    assert clean.expected_on(0u8) == 0u64
+    let with_wed = clean.with_day(2u8, times_list([18u8, 7u8, 18u8]))
+    assert with_wed.days.len() == 2u64
+    assert with_wed.expected_on(2u8) == 2u64
+    assert with_wed.times_on(2u8)[0u64].hour == 7u8
+    assert with_wed.without_day(1u8).expected_on(1u8) == 0u64
+}
+
+test "rhythm: lighter schedule drops one time or one day" {
+    let w = WeeklyRhythm {
+        days: [
+            RhythmDay { weekday: 0u8, times: times_list([8u8, 20u8, 21u8]) }
+            RhythmDay { weekday: 2u8, times: times_list([8u8, 0u8, 0u8]) }
+        ]
+    }
+    let lighter = w.lighten()
+    assert lighter.expected_on(0u8) == 2u64
+    assert lighter.expected_on(2u8) == 2u64
+    let single = all_week_days().lighten()
+    assert single.days.len() == 6u64
+    assert single.is_empty() == false
+    assert WeeklyRhythm {}.lighten().is_empty()
+}
+
+test "rhythm: day status distinguishes open, full and drift" {
+    assert day_status(0u64, 3u64, 10i64, 10i64) is .Free
+    assert day_status(2u64, 0u64, 11i64, 10i64) is .Future
+    assert day_status(2u64, 0u64, 10i64, 10i64) is .TodayOpen
+    assert day_status(2u64, 1u64, 10i64, 10i64) is .TodayPartial
+    assert day_status(2u64, 2u64, 10i64, 10i64) is .Full
+    assert day_status(2u64, 2u64, 9i64, 10i64) is .Full
+    assert day_status(2u64, 1u64, 9i64, 10i64) is .Partial
+    assert day_status(2u64, 0u64, 9i64, 10i64) is .Missed
+}
+
+test "rhythm: isolated drift keeps streak and next full day advances" {
+    let start = 20_000i64
+    let today = start + 3i64
+    let records: Vec<RhythmDayCount> = [
+        RhythmDayCount { day_key: start, done: 1u64 },
+        RhythmDayCount { day_key: start + 1i64, done: 0u64 },
+        RhythmDayCount { day_key: start + 2i64, done: 1u64 },
+        RhythmDayCount { day_key: today, done: 1u64 },
+    ]
+    let stats = analyze(all_week_days(), start, today, records)
+    assert stats.streak == 3u64
+    assert stats.resets == 0u64
+    assert stats.drifts == 1u64
+    assert stats.active_drift == false
+    assert stats.restart == false
+}
+
+test "rhythm: active single drift is shown without breaking" {
+    let start = 20_000i64
+    let today = start + 2i64
+    let records: Vec<RhythmDayCount> = [
+        RhythmDayCount { day_key: start, done: 1u64 },
+        RhythmDayCount { day_key: start + 1i64, done: 0u64 },
+    ]
+    let stats = analyze(all_week_days(), start, today, records)
+    assert stats.streak == 1u64
+    assert stats.active_drift
+    assert stats.resets == 0u64
+    assert stats.restart == false
+}
+
+test "rhythm: two consecutive incomplete expected days restart" {
+    let start = 20_000i64
+    let today = start + 3i64
+    let records: Vec<RhythmDayCount> = [
+        RhythmDayCount { day_key: start, done: 1u64 },
+        RhythmDayCount { day_key: start + 1i64, done: 0u64 },
+        RhythmDayCount { day_key: start + 2i64, done: 0u64 },
+    ]
+    let stats = analyze(all_week_days(), start, today, records)
+    assert stats.streak == 0u64
+    assert stats.resets == 1u64
+    assert stats.drifts == 2u64
+    assert stats.restart
+    assert stats.active_drift == false
+    // Today still open: the restart card remains until a full day.
+    let still = analyze(all_week_days(), start, today, records)
+    assert still.restart
+}
+
+test "rhythm: today full after restart resumes and clears restart card" {
+    let start = 20_000i64
+    let today = start + 3i64
+    let records: Vec<RhythmDayCount> = [
+        RhythmDayCount { day_key: start, done: 1u64 },
+        RhythmDayCount { day_key: start + 1i64, done: 0u64 },
+        RhythmDayCount { day_key: start + 2i64, done: 0u64 },
+        RhythmDayCount { day_key: today, done: 1u64 },
+    ]
+    let stats = analyze(all_week_days(), start, today, records)
+    assert stats.streak == 1u64
+    assert stats.resets == 1u64
+    assert stats.restart == false
+    assert stats.active_drift == false
+}
+
+test "rhythm: drifts outside two weeks stay out of the summary count" {
+    let start = 100i64
+    let today = 140i64
+    let wd1 = weekday_of(100i64)
+    let wd2 = weekday_of(101i64)
+    let wd3 = weekday_of(138i64)
+    let wd4 = weekday_of(139i64)
+    let schedule = WeeklyRhythm { days: [
+        RhythmDay { weekday: wd1, times: [RhythmTime {}] },
+        RhythmDay { weekday: wd2, times: [RhythmTime {}] },
+        RhythmDay { weekday: wd3, times: [RhythmTime {}] },
+        RhythmDay { weekday: wd4, times: [RhythmTime {}] },
+    ] }.normalized()
+    let records: Vec<RhythmDayCount> = []
+    let d = start
+    while d < today {
+        if schedule.expected_on(weekday_of(d)) > 0u64 && d != 138i64 && d != 139i64 {
+            records.push(RhythmDayCount { day_key: d, done: 1u64 })
+        }
+        d += 1i64
+    }
+    let stats = analyze(schedule, start, today, records)
+    assert stats.drifts == 2u64
+    assert stats.resets == 1u64
+    assert stats.has_schedule
+    let empty = analyze(WeeklyRhythm {}, start, today, records)
+    assert empty.streak == 0u64 && empty.resets == 0u64
+}
+
+test "rhythm: can_lighten never empties a single-day single-time routine" {
+    let minimal = WeeklyRhythm { days: [RhythmDay { weekday: 1u8, times: [RhythmTime {}] }] }.normalized()
+    assert minimal.can_lighten() == false
+    assert minimal.lighten().expected_on(1u8) == 1u64
+    assert minimal.lighten().is_empty() == false
+    let more_times = minimal.with_day(1u8, times_list([8u8, 20u8, 20u8]))
+    assert more_times.can_lighten()
+    let lighter = more_times.lighten()
+    assert lighter.expected_on(1u8) == 1u64
+    assert all_week_days().can_lighten()
+    assert all_week_days().total_times() == 7u64
+    assert more_times.total_times() == 2u64
+    assert WeeklyRhythm {}.can_lighten() == false
+}
+
+test "rhythm: same_expectations ignores time-of-day changes but sees day/count changes" {
+    let base = WeeklyRhythm { days: [RhythmDay { weekday: 1u8, times: [RhythmTime { hour: 8u8, minute: 0u8 }] }] }.normalized()
+    let shifted = base.with_day(1u8, [RhythmTime { hour: 19u8, minute: 30u8 }])
+    assert shifted.same_expectations(base)
+    let extra = base.with_day(1u8, times_list([8u8, 20u8, 0u8]))
+    assert extra.same_expectations(base) == false
+    let extra_day = base.with_day(2u8, [RhythmTime {}])
+    assert extra_day.same_expectations(base) == false
+}

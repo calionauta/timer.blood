@@ -1,5 +1,177 @@
 namespace app
 
+/// One numeric field's in-progress text, so typing can pass through empty or
+/// partial values without writing them to settings until they parse.
+@derive(Eq, std.Json)
+pub struct NumberDraft {
+    pub key: str = ""
+    pub text: str = ""
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum NumberEditKind {
+    Replace
+    Backspace
+    ForwardDelete
+    Keep
+}
+
+@derive(Eq)
+pub struct NumberEdit {
+    pub start: u64 = 0u64
+    pub end: u64 = 0u64
+    pub kind: NumberEditKind = .Replace
+    pub text: str = ""
+}
+
+/// Applies a phone field change to text without borrowing the old value into
+/// an event closure. Selection offsets are bytes; numeric fields are ASCII.
+pub fn number_edit(text: str, edit: NumberEdit) -> str {
+    if edit.kind is .Keep { return text.clone() }
+    let len = text.len
+    let from = if edit.start > len { len } else { edit.start }
+    let to = if edit.end > len { len } else { edit.end }
+    let start = if from < to { from } else { to }
+    let finish = if from < to { to } else { from }
+    if start == finish && edit.kind is .Backspace && start > 0u64 { start = start - 1u64 }
+    if start == finish && edit.kind is .ForwardDelete && finish < len { finish = finish + 1u64 }
+    if start == finish && (edit.kind is .Backspace || edit.kind is .ForwardDelete) { return text.clone() }
+    "${text[0u64..start]}${edit.text}${text[finish..len]}"
+}
+
+pub fn number_u64_text(value: u64) -> str {
+    let out: str = ""
+    out.push_u64(value)
+    out
+}
+
+/// Keeps digits, plus one decimal separator and one fractional digit when allowed.
+pub fn number_clean(text: str, decimal: bool) -> str {
+    let raw = std.bytes.of_str(text)
+    let out: str = ""
+    let seen_dot = false
+    let frac = 0u64
+    for b in raw.view_of() {
+        if b >= 48u8 && b <= 57u8 {
+            if seen_dot {
+                if frac < 1u64 {
+                    out.push_byte(b)
+                    frac += 1u64
+                }
+            } else {
+                out.push_byte(b)
+            }
+        } else if decimal && !seen_dot && (b == '.' || b == ',') {
+            out.push_byte('.')
+            seen_dot = true
+        }
+    }
+    out
+}
+
+/// Applies a field change to the canonical value on first edit (typing replaces
+/// it, like select-all) or to the draft once focused.
+pub fn number_edit_text(draft: NumberDraft, key: str, canonical: str, edit: NumberEdit, decimal: bool) -> str {
+    let active = draft.key == key
+    if !active && edit.kind is .Replace && edit.text.len() > 0u64 {
+        return number_clean(edit.text, decimal)
+    }
+    let old = if active { draft.text.clone() } else { canonical }
+    number_clean(number_edit(old, edit), decimal)
+}
+
+priv fn parse_uint_text(text: str) -> Option<u64> {
+    let raw = std.bytes.of_str(text)
+    let acc = 0u64
+    let any = false
+    for b in raw.view_of() {
+        if b < 48u8 || b > 57u8 { return .None }
+        if acc > 100_000_000u64 { return .None }
+        acc = acc * 10u64 + (b - 48u8).to_u64()
+        any = true
+    }
+    if any { .Some(acc) } else { .None }
+}
+
+pub fn number_parse_whole(text: str) -> Option<u64> {
+    parse_uint_text(text)
+}
+
+pub fn signed_text(value: i64) -> str {
+    let abs = if value < 0i64 { 0i64 - value } else { value }
+    let out = number_u64_text(abs.to_u64())
+    if value < 0i64 { "-${out}" } else { out }
+}
+
+/// Keeps one leading minus sign and digits only (semitone offsets).
+pub fn signed_clean(text: str) -> str {
+    let raw = std.bytes.of_str(text)
+    let out: str = ""
+    let i: u64 = 0
+    for b in raw.view_of() {
+        if b == 45u8 && i == 0u64 {
+            out.push_byte(b)
+        } else if b >= 48u8 && b <= 57u8 {
+            out.push_byte(b)
+        }
+        i += 1u64
+    }
+    out
+}
+
+pub fn signed_edit_text(draft: NumberDraft, key: str, canonical: str, edit: NumberEdit) -> str {
+    let active = draft.key == key
+    if !active && edit.kind is .Replace && edit.text.len() > 0u64 {
+        return signed_clean(edit.text)
+    }
+    let old = if active { draft.text.clone() } else { canonical }
+    signed_clean(number_edit(old, edit))
+}
+
+pub fn signed_parse(text: str) -> Option<i64> {
+    let raw = std.bytes.of_str(text)
+    if raw.len() == 0u64 { return .None }
+    let negative = raw[0u64] == 45u8
+    let from = if negative { 1u64 } else { 0u64 }
+    if from == raw.len() { return .None }
+    let acc: i64 = 0i64
+    let i = from
+    while i < raw.len() {
+        let b = raw[i]
+        if b < 48u8 || b > 57u8 { return .None }
+        if acc > 999_999_999i64 { return .None }
+        acc = acc * 10i64 + (b - 48u8).to_i64()
+        i += 1u64
+    }
+    .Some(if negative { 0i64 - acc } else { acc })
+}
+
+/// Parses clean text into tenths (e.g. `4.5` -> 45); `.None` while empty/invalid.
+pub fn number_parse_tenths(text: str) -> Option<u64> {
+    let clean = number_clean(text, true)
+    if clean.len() == 0u64 { return .None }
+    let raw = std.bytes.of_str(clean)
+    let whole = 0u64
+    let frac = 0u64
+    let seen_dot = false
+    let any = false
+    for b in raw.view_of() {
+        if b == '.' {
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_u64()
+            any = true
+            if !seen_dot {
+                if whole > 100_000_000u64 { return .None }
+                whole = whole * 10u64 + d
+            } else if frac == 0u64 {
+                frac = d
+            }
+        }
+    }
+    if any { .Some(whole * 10u64 + frac) } else { .None }
+}
+
 /// Formats milliseconds as seconds with at most one decimal (e.g. `4`, `4.5`).
 pub fn fmt_ms(ms: u64) -> str {
     let tenths = (ms + 50u64) / 100u64
@@ -28,6 +200,62 @@ pub fn breath_phases(p: core.BreathingProgram) -> str {
 }
 
 /// Example: `4-7-8 · 8 rounds · 152 s`.
+pub fn breath_name(p: core.BreathingProgram, c: Copy) -> str {
+    if p.name.len() > 0u64 { p.name.clone() } else { c.default_breathing_name.clone() }
+}
+
+pub fn superset_name(p: core.SupersetProgram, c: Copy) -> str {
+    match p.name {
+        .Some(n) => if n.len() > 0u64 { n.clone() } else { c.superset.clone() },
+        .None => c.superset.clone(),
+    }
+}
+
+/// Resolved display name of the saved program referenced by a superset entry.
+pub fn superset_member_name(lib: core.Library, kind: core.SessionKind, id: str, c: Copy) -> str {
+    match kind {
+        .Breathing => {
+            let i = 0u64
+            while i < lib.breathing.len() {
+                if lib.breathing[i].id == id { return breath_name(lib.breathing[i], c) }
+                i += 1u64
+            }
+            id.clone()
+        },
+        .Strength => {
+            let i = 0u64
+            while i < lib.strength.len() {
+                if lib.strength[i].id == id { return strength_name(lib.strength[i], c) }
+                i += 1u64
+            }
+            id.clone()
+        },
+    }
+}
+
+/// One-line superset summary: resolved member names with repeat counts and rests.
+pub fn superset_summary(p: core.SupersetProgram, lib: core.Library, c: Copy) -> str {
+    let out: str = ""
+    let i = 0u64
+    while i < p.entries.len() {
+        let entry = p.entries[i]
+        if i > 0u64 { out.push(" · ") }
+        let name = superset_member_name(lib, p.kind, entry.program_id.clone(), c)
+        out.push(name)
+        out.push(" ×")
+        out.push_u64(entry.repeats)
+        if entry.rest_after_ms > 0u64 {
+            out.push(" · ")
+            out.push(c.rest.clone())
+            out.push(" ")
+            out.push(fmt_ms(entry.rest_after_ms))
+            out.push(" s")
+        }
+        i += 1u64
+    }
+    out
+}
+
 pub fn breath_summary(p: core.BreathingProgram, c: Copy) -> str {
     let rounds = core.effective_rounds(p)
     let out = breath_phases(p)
@@ -45,6 +273,88 @@ pub fn strength_name(p: core.StrengthProgram, c: Copy) -> str {
     match p.name {
         .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
         .None => c.strength.clone(),
+    }
+}
+
+pub fn history_name(e: core.HistoryEntry, c: Copy) -> str {
+    if e.name.len() > 0u64 {
+        e.name.clone()
+    } else {
+        match e.kind {
+            .Breathing => c.default_breathing_name.clone(),
+            .Strength => c.strength.clone(),
+        }
+    }
+}
+
+/// Compact user-facing duration: `45 s`, `2 min 5 s`, `1 h 2 min`.
+pub fn fmt_history_duration(ms: u64) -> str {
+    if ms < 60_000u64 {
+        let out = fmt_ms(ms)
+        out.push(" s")
+        return out
+    }
+    let total_s = ms / 1000u64
+    let hours = total_s / 3600u64
+    let mins = (total_s % 3600u64) / 60u64
+    let secs = total_s % 60u64
+    let out: str = ""
+    if hours > 0u64 {
+        out.push_u64(hours)
+        out.push(" h")
+        if mins > 0u64 {
+            out.push(" ")
+            out.push_u64(mins)
+            out.push(" min")
+        }
+    } else {
+        out.push_u64(mins)
+        out.push(" min")
+        if secs > 0u64 {
+            out.push(" ")
+            out.push_u64(secs)
+            out.push(" s")
+        }
+    }
+    out
+}
+
+pub fn history_detail(e: core.HistoryEntry, c: Copy) -> str {
+    match e.kind {
+        .Breathing => {
+            let out: str = ""
+            out.push_u64(e.rounds_done)
+            out.push(" ")
+            out.push(c.of.clone())
+            out.push(" ")
+            out.push_u64(e.rounds_total)
+            out.push(" ")
+            out.push(if e.rounds_total == 1u64 { c.round_lower.clone() } else { c.rounds_lower.clone() })
+            out
+        },
+        .Strength => {
+            let out: str = ""
+            if e.completed && e.exercises_total > 0u64 {
+                out.push_u64(e.exercises_total)
+                out.push(" ")
+                out.push(if e.exercises_total == 1u64 { c.exercise.clone() } else { c.exercises.clone() })
+                out.push(" · ")
+            }
+            out.push_u64(e.sets_completed)
+            out.push(" ")
+            out.push(if e.sets_completed == 1u64 { c.set_lower.clone() } else { c.sets_lower.clone() })
+            out.push(" · ")
+            out.push_u64(e.reps_total)
+            out.push(" ")
+            out.push(if e.reps_total == 1u64 { c.rep_lower.clone() } else { c.reps_lower.clone() })
+            if e.skipped_count > 0u64 {
+                out.push(" · ")
+                out.push(c.skipped.clone())
+                out.push(": ")
+                out.push_u64(e.skipped_count)
+            }
+            out
+        },
     }
 }
 
@@ -73,9 +383,9 @@ pub fn strength_summary(p: core.StrengthProgram, c: Copy) -> str {
 
 pub fn cue_settings(settings: core.Settings) -> core.CueSettings {
     core.CueSettings {
-        breath_cues: settings.sounds.phase
+        breath_cues: settings.sounds.phase_bell
         countdown_cues: settings.sounds.countdown
-        strength_cues: settings.sounds.set || settings.sounds.rest
+        strength_cues: settings.sounds.action_bell && (settings.sounds.set || settings.sounds.rest)
         ambient: settings.sounds.ambient
         volume: settings.volume
     }
@@ -83,24 +393,20 @@ pub fn cue_settings(settings: core.Settings) -> core.CueSettings {
 
 pub fn cue_allowed(toggles: core.SoundToggles, kind: core.CueKind) -> bool {
     match kind {
-        .BreathPhase { .. } => toggles.phase,
+        // Breathing phases (including a superset rest step) share the phase bell toggle.
+        .BreathPhase { .. } => toggles.phase_bell,
         .Countdown { .. } => toggles.countdown,
-        .SetEnd => toggles.set,
-        .RestEnd => toggles.rest,
+        .SetEnd => toggles.action_bell && toggles.set,
+        .RestEnd => toggles.action_bell && toggles.rest,
         .SessionComplete => toggles.complete,
     }
 }
 
 pub fn sound_kind(kind: core.CueKind) -> Option<sound.CueKind> {
     match kind {
-        .BreathPhase { phase } => match phase {
-            .Prepare => .None,
-            .Inhale => .Some(sound.CueKind.BreathInhale),
-            .HoldFull => .Some(sound.CueKind.BreathHoldFull),
-            .Exhale => .Some(sound.CueKind.BreathExhale),
-            .HoldEmpty => .Some(sound.CueKind.BreathHoldEmpty),
-            .Done => .None,
-        },
+        // Each breathing phase entry gets one clear bell; the continuous bed is
+        // controlled separately by the phase-bed setting.
+        .BreathPhase { .. } => .Some(sound.CueKind.PhaseChange),
         .Countdown { .. } => .Some(sound.CueKind.Tick),
         .SetEnd => .Some(sound.CueKind.SetEnd),
         .RestEnd => .Some(sound.CueKind.RestEnd),
