@@ -204,29 +204,27 @@ priv fn be_sync_rounds(mut s: BreathEditorState) {
     }
 }
 
+priv fn be_apply_phase_ms(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) {
+    match phase {
+        .Inhale => { s.draft.inhale_ms = ms }
+        .HoldFull => { s.draft.hold_full_ms = ms }
+        .Exhale => { s.draft.exhale_ms = ms }
+        .HoldEmpty => { s.draft.hold_empty_ms = ms }
+    }
+    be_sync_rounds(mut s)
+}
+
 pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg) {
     s.saved = .None
     match msg {
         .SetName { value } => { s.draft.name = value }
         .SetPhase { phase, ms } => {
             let v = if ms < breath_phase_floor(phase) { breath_phase_floor(phase) } else { ms }
-            match phase {
-                .Inhale => { s.draft.inhale_ms = v }
-                .HoldFull => { s.draft.hold_full_ms = v }
-                .Exhale => { s.draft.exhale_ms = v }
-                .HoldEmpty => { s.draft.hold_empty_ms = v }
-            }
-            be_sync_rounds(mut s)
+            be_apply_phase_ms(mut s, phase, v)
         }
         .StepPhase { phase, delta_ms } => {
             let v = be_step_phase_ms(breath_phase_ms(s.draft, phase), phase, delta_ms)
-            match phase {
-                .Inhale => { s.draft.inhale_ms = v }
-                .HoldFull => { s.draft.hold_full_ms = v }
-                .Exhale => { s.draft.exhale_ms = v }
-                .HoldEmpty => { s.draft.hold_empty_ms = v }
-            }
-            be_sync_rounds(mut s)
+            be_apply_phase_ms(mut s, phase, v)
         }
         .SetRounds { rounds } => { s.draft.rounds = be_clamp_u64(rounds, MIN_ROUNDS, MAX_ROUNDS) }
         .StepRounds { delta } => { s.draft.rounds = be_step_bounded(s.draft.rounds, delta, MIN_ROUNDS, MAX_ROUNDS) }

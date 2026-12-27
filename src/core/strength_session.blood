@@ -170,20 +170,7 @@ priv fn StrengthSession.enter_next(mut s: StrengthSession, boundary: u64, mut ou
                     },
                 }
             },
-            .Rest { duration_ms } => {
-                if duration_ms == 0 {
-                    continue
-                }
-                s.state = .Rest
-                s.step_start_ms = boundary
-                s.step_ms = duration_ms
-                s.deadline_ms = boundary + duration_ms
-                s.reps_done = 0
-                s.pace_ms = 0
-                out.push(.StepEntered { step, planned_ms: duration_ms })
-                return
-            },
-            .ItemRest { duration_ms } => {
+            .Rest { duration_ms } | .ItemRest { duration_ms } => {
                 if duration_ms == 0 {
                     continue
                 }
@@ -410,17 +397,24 @@ pub fn StrengthSession.resume(mut s: StrengthSession) -> Vec<StrengthEvent> need
     s.resume_at(ss_clock_ms())
 }
 
-/// Ends the current segment now: a skipped work set counts as skipped, not done.
-pub fn StrengthSession.skip_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
-    let out: Vec<StrengthEvent> = []
+priv fn StrengthSession.prepare_active_mutation(mut s: StrengthSession, now_ms: u64, mut out: Vec<StrengthEvent>) -> bool {
     if !s.started || s.state is .Done {
-        return out
+        return false
     }
     if !s.paused {
         s.tick_ms(now_ms, mut out)
         if s.state is .Done {
-            return out
+            return false
         }
+    }
+    true
+}
+
+/// Ends the current segment now: a skipped work set counts as skipped, not done.
+pub fn StrengthSession.skip_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
+    let out: Vec<StrengthEvent> = []
+    if !s.prepare_active_mutation(now_ms, mut out) {
+        return out
     }
     let boundary = s.active_ms
     match s.state {
@@ -528,14 +522,8 @@ pub fn StrengthSession.extend_rest(mut s: StrengthSession) -> Vec<StrengthEvent>
 /// Stops mid-session: finishes with the elapsed active time marked stopped.
 pub fn StrengthSession.stop_at(mut s: StrengthSession, now_ms: u64) -> Vec<StrengthEvent> {
     let out: Vec<StrengthEvent> = []
-    if !s.started || s.state is .Done {
+    if !s.prepare_active_mutation(now_ms, mut out) {
         return out
-    }
-    if !s.paused {
-        s.tick_ms(now_ms, mut out)
-        if s.state is .Done {
-            return out
-        }
     }
     s.finish(s.active_ms, true, mut out)
     out

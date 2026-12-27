@@ -12,6 +12,7 @@ Scripts that need the Android SDK source `scripts/android-env.sh` (`ANDROID_HOME
 | Doctor / prerequisites | `bash scripts/venule doctor` |
 | App check | `bash scripts/venule check` |
 | Tests (all / filter) | `bash scripts/venule test` · `bash scripts/venule test "<substring>"` |
+| Static analysis | `bandage --fail-on warn` |
 | Build Android APK | `bash scripts/build-android.sh` (output `dist/timer-blood.apk`) |
 | Verify APK | `bash scripts/check-android-apk.sh` |
 | Full gate | `bash scripts/verify-all.sh` |
@@ -33,5 +34,5 @@ Scripts that need the Android SDK source `scripts/android-env.sh` (`ANDROID_HOME
 
 - State persists through Venule `Simple` (`State` is `std.Json`); `App.forget` clears live sessions,
   ambient requests and transient flags before saving. Active sessions survive only as `resume` snapshot.
-- Never add `blood-lint.json` allow lists or weaken checks to pass; fix the code.
+- Never add `blood-lint.json` allow lists or weaken checks to pass; fix the code. Do not add `bandage-ignore-next-line` without a concrete reason.
 - `dist/`, `build/` are gitignored build outputs.
