@@ -34,5 +34,5 @@ Scripts that need the Android SDK source `scripts/android-env.sh` (`ANDROID_HOME
 
 - State persists through Venule `Simple` (`State` is `std.Json`); `App.forget` clears live sessions,
   ambient requests and transient flags before saving. Active sessions survive only as `resume` snapshot.
-- Never add `blood-lint.json` allow lists or weaken checks to pass; fix the code. Do not add `bandage-ignore-next-line` without a concrete reason.
+- Run `blood lint` on edited files and resolve warnings and applicable advice; keep touched functions within `bandage` complexity limits (`bandage complexity`). Never add `blood-lint.json` allow lists, weaken checks to pass, or add unjustified `bandage-ignore-next-line` comments; fix the code.
 - `dist/`, `build/` are gitignored build outputs.
