@@ -77,7 +77,8 @@ no topo, dois anéis concêntricos no mesmo componente, posição e tamanho resp
 tempo/fase/próximo passo logo abaixo e os controles na mesma área inferior alinhada, com margem de
 segurança da barra do sistema. Na respiração, o orbe cresce/diminui conforme a fase dentro dos
 anéis — o interno marca a fase atual e o externo, maior e colado a ele, marca o tempo total da
-sessão (preparo mais as voltas com a variação aplicada). O orbe se contrai até sumir ao final de
+sessão (preparo mais as voltas com a variação aplicada). Na contagem **Prepare-se**, o orbe começa
+cheio e se esvazia até o início da sessão; depois, enche em **Inspire** e se contrai até sumir ao final de
 **Expire** e permanece vazio em **Segure vazio**; com **Reduzir movimento** ele fica oculto nessa
 fase, estático nas outras, e os anéis continuam marcando o progresso. Também aparecem o tempo
 restante, o nome da fase, **Em seguida**, a volta atual, **Voltas feitas** e **Voltas restantes**.

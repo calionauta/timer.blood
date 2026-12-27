@@ -67,6 +67,8 @@ priv fn orb_frame(kind: PhaseKind, progress: f32, reduced: bool) -> OrbFrame {
     match kind {
         // Linear scale/opacity against the phase clock: the orb disappears exactly
         // at the exhale deadline, not a second early from an eased curve.
+        // Pre-start countdown drains from a full orb, opposite to the inhale fill.
+        .Prepare => OrbFrame { scale: 1.0 - t, opacity: 1.0 },
         .Inhale => OrbFrame { scale: t, opacity: 1.0 },
         .Exhale => OrbFrame { scale: 1.0 - t, opacity: 1.0 },
         .HoldFull => OrbFrame { scale: 1.0, opacity: 0.88 + 0.08 * std.f32.sin(PI * t) },

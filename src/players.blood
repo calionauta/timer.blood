@@ -2,7 +2,7 @@
 namespace app
 
 @derive(Copy, Eq, Show)
-pub enum PhaseKind { Inhale, HoldFull, Exhale, HoldEmpty }
+pub enum PhaseKind { Prepare, Inhale, HoldFull, Exhale, HoldEmpty }
 
 @derive(std.Json)
 pub struct BreathPlayerState {
@@ -80,7 +80,7 @@ pub fn breath_player_next_state(s: BreathPlayerState) -> Option<core.BreathState
 
 pub fn breath_player_kind(state: core.BreathState) -> PhaseKind {
     match state {
-        .Prepare => .Inhale,
+        .Prepare => .Prepare,
         .Inhale => .Inhale,
         .HoldFull => .HoldFull,
         .Exhale => .Exhale,

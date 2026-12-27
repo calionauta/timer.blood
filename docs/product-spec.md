@@ -29,8 +29,9 @@ total-duration steps, 1 s prepare steps) and shows both round total, calculated 
 
 Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
 two concentric rings centered in the shared player card: the inner ring fills with elapsed phase time and the
-larger outer ring tracks total session time (prepare plus the actual varied rounds). Exhale
-shrinks the orb linearly to full disappearance at the phase deadline so hold empty starts empty; reduced motion shows no orb
+larger outer ring tracks total session time (prepare plus the actual varied rounds). The prepare lead-in starts
+with a full orb and drains it linearly to empty at the phase start; inhale fills it and exhale
+shrinks it linearly to full disappearance at the phase deadline so hold empty starts empty; reduced motion shows no orb
 during hold empty and a static orb in other phases while both rings keep tracking progress. The player also shows phase
 label, seconds, next-phase preview, current round, rounds done and rounds left. Both active players
 use the same card template and vertical slots: fixed-height title/subtitle head, shared ring-stack

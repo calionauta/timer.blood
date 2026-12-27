@@ -126,6 +126,10 @@ test "settings numeric field accepts typed digits" {
 }
 
 test "breathing orb collapses at exhale end and stays empty through hold empty" {
+    assert app.breath_orb_scale(.Prepare, 0.0, false) > 0.99
+    assert app.breath_orb_scale(.Prepare, 1.0, false) == 0.0
+    assert app.breath_orb_scale(.Prepare, 0.9, false) > 0.09
+    assert app.breath_orb_scale(.Prepare, 0.9, false) < 0.11
     assert app.breath_orb_scale(.Exhale, 0.0, false) > 0.99
     assert app.breath_orb_scale(.Exhale, 1.0, false) == 0.0
     assert app.breath_orb_scale(.Exhale, 0.9, false) > 0.09
