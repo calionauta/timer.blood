@@ -571,7 +571,7 @@
     {
       "id": "QCU-27",
       "title": "Add generic open holds to breathing programs and complete Wim Hof timer",
-      "state": "todo",
+      "state": "review",
       "group": "QCU",
       "at": "2026-12-28T13:25:26Z",
       "by": "agent",
@@ -581,8 +581,22 @@
           "at": "2026-12-28T13:33:58Z",
           "by": "agent",
           "text": "Refined: open hold is a generic per-hold mode for any breathing program (full, empty, or both), not a Wim Hof-only feature; Wim Hof uses it as one step of its cycle."
+        },
+        {
+          "at": "2026-12-28T15:58:40Z",
+          "by": "agent",
+          "text": "Implementação já concluída no commit efd6c15 (release v0.17.0); registrando para revisão."
+        },
+        {
+          "at": "2026-12-28T15:58:40Z",
+          "by": "agent",
+          "text": "Implementado no commit `efd6c15` e liberado na versão **0.17.0** do app (APK verificado).\n\n- **Hold aberto genérico:** `Tempo` / `Até tocar` em segura e segura vazio, para programas comuns e supersets; contagem crescente, pausa, pular, parar, retomar e anéis sem fração falsa.\n- **Wim Hof completo:** configuração compacta (respirações, ritmo, ciclos, recuperação), ciclo com 30 respirações → retenção aberta até tocar → recuperação de 15 s, histórico em ciclos, retomada e aviso de segurança.\n- **Editor e documentação:** seletor por fase, bloqueio de duração total quando há hold aberto, textos e guia atualizados.\n- **Verificação:** `verify-all.sh` com 198 testes, bandage sem achados e APK 0.17.0 verificado.\n\nO que conferir no aparelho: criar um programa com hold aberto (cheio e vazio), pausar/retomar e pular; rodar o Método Wim Hof por pelo menos dois ciclos; conferir acessibilidade com movimento reduzido."
         }
       ],
+      "started": {
+        "at": "2026-12-28T15:58:40Z",
+        "by": "agent"
+      },
       "history": [
         {
           "at": "2026-12-28T14:12:58Z",
