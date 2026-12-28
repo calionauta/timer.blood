@@ -257,15 +257,44 @@ pub fn superset_summary(p: core.SupersetProgram, lib: core.Library, c: Copy) -> 
 }
 
 pub fn breath_summary(p: core.BreathingProgram, c: Copy) -> str {
+    if p.protocol is .WimHof {
+        let out = "${p.rounds} × ${fmt_ms(p.inhale_ms + p.exhale_ms)} s"
+        out.push(" · ")
+        out.push(c.wim_hof_cycles.clone())
+        out.push(": ")
+        out.push_u64(p.cycles)
+        out.push(" · ")
+        out.push(c.wim_hof_retention.clone())
+        out.push(": ")
+        out.push(c.hold_until_tap.clone())
+        return out
+    }
     let rounds = core.effective_rounds(p)
-    let out = breath_phases(p)
+    let out: str = ""
+    let phases: [u64] = [p.inhale_ms, p.hold_full_ms, p.exhale_ms, p.hold_empty_ms]
+    let i = 0u64
+    while i < 4u64 {
+        let open = (i == 1u64 && p.hold_full_mode is .UntilTap) || (i == 3u64 && p.hold_empty_mode is .UntilTap)
+        if open || phases[i] > 0u64 {
+            if out.len() > 0u64 { out.push("-") }
+            if open { out.push(c.hold_until_tap.clone()) } else { out.push(fmt_ms(phases[i])) }
+        }
+        i += 1u64
+    }
     out.push(" · ")
     out.push_u64(rounds)
     out.push(" ")
     out.push(if rounds == 1u64 { c.round_lower } else { c.rounds_lower })
     out.push(" · ")
-    out.push(fmt_ms(core.effective_total_ms(p)))
-    out.push(" s")
+    if core.breath_program_has_open(p) {
+        out.push(c.open_holds_timed_total.clone())
+        out.push(": ")
+        out.push(fmt_ms(core.effective_total_ms(p)))
+        out.push(" s")
+    } else {
+        out.push(fmt_ms(core.effective_total_ms(p)))
+        out.push(" s")
+    }
     out
 }
 
@@ -377,15 +406,6 @@ pub fn breath_purpose_label(purpose: core.BreathPurpose, c: Copy) -> str {
     }
 }
 
-pub fn breath_purpose_list(purposes: Vec<core.BreathPurpose>, c: Copy) -> str {
-    let out = ""
-    for purpose in purposes {
-        if out.len() > 0u64 { out.push(" · ") }
-        out.push(breath_purpose_label(purpose, c))
-    }
-    out
-}
-
 pub fn strength_name(p: core.StrengthProgram, c: Copy) -> str {
     match p.name {
         .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
@@ -451,7 +471,11 @@ priv fn history_counts(done: u64, total: u64, one: str, many: str, c: Copy) -> s
 
 pub fn history_detail(e: core.HistoryEntry, c: Copy) -> str {
     match e.kind {
-        .Breathing => history_counts(e.rounds_done, e.rounds_total, c.round_lower, c.rounds_lower, c),
+        .Breathing => if e.rounds_are_cycles {
+            history_counts(e.rounds_done, e.rounds_total, c.wim_hof_cycle_lower, c.wim_hof_cycles_lower, c)
+        } else {
+            history_counts(e.rounds_done, e.rounds_total, c.round_lower, c.rounds_lower, c)
+        },
         .Strength => {
             if e.phased {
                 history_counts(e.rounds_done, e.rounds_total, c.rep_lower, c.reps_lower, c)

@@ -149,6 +149,19 @@ pub fn superset_error_text(e: core.SupersetError, c: Copy) -> str {
     }
 }
 
+pub fn superset_has_open(s: SupersetEditorState, lib: core.Library) -> bool {
+    let p = superset_editor_program(s)
+    if !(p.kind is .Breathing) { return false }
+    let blocks = match try core.resolve_breath_blocks(lib, p) {
+        .Err(_) => return false,
+        .Ok(v) => v,
+    }
+    for block in blocks {
+        if core.breath_program_has_open(block.program) { return true }
+    }
+    false
+}
+
 /// Planned duration of the draft, or 0 when it is not resolvable yet.
 pub fn superset_estimate_ms(s: SupersetEditorState, lib: core.Library) -> u64 {
     let p = superset_editor_program(s)

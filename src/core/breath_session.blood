@@ -37,12 +37,16 @@ pub struct BreathSession {
     pub routine: Vec<BreathRoutineBlock> = []
     pub routine_id: str = ""
     pub routine_name: str = ""
+    pub from_superset: bool = false
     pub block_index: u64 = 0
     pub block_repeat: u64 = 0
     /// Completed rounds across every superset copy (used by summary, history and UI).
     pub rounds_completed: u64 = 0
     /// Zero-based index of the current phase across the whole session (used by resume).
     pub phase_index: u64 = 0
+    pub protocol: BreathProtocol = .Standard
+    pub cycles_total: u64 = 0
+    pub breaths_per_cycle: u64 = 0
     priv started: bool = false
     priv plan_ms: Vec<u64> = []
     priv deadline_ms: u64 = 0
@@ -50,10 +54,187 @@ pub struct BreathSession {
     priv anchor_ms: u64 = 0
     priv finished_ms: u64 = 0
     priv phase_seen: bool = false
+    priv phase_started_ms: u64 = 0
 }
 
 pub fn BreathSession.new(move program: BreathingProgram, seed: u64) -> BreathSession {
     BreathSession { program, seed }
+}
+
+/// Builds the synthetic routine blocks for a Wim Hof program: per cycle
+/// breaths, open empty-lung retention, and recovery inhale/hold/release.
+/// All blocks are ordinary standard programs using the generic open-hold mode.
+priv fn wim_hof_breath_block(p: BreathingProgram, prepare_ms: u64) -> BreathingProgram {
+    BreathingProgram {
+        inhale_ms: p.inhale_ms
+        hold_full_ms: 0u64
+        exhale_ms: p.exhale_ms
+        hold_empty_ms: 0u64
+        rounds: p.rounds
+        duration_mode: .Rounds
+        prepare_ms: prepare_ms
+        variation: Variation {}
+        progressions: Progressions {}
+    }
+}
+
+priv fn wim_hof_retention_block() -> BreathingProgram {
+    BreathingProgram {
+        inhale_ms: 0u64
+        hold_full_ms: 0u64
+        exhale_ms: 0u64
+        hold_empty_ms: 0u64
+        rounds: 1u64
+        duration_mode: .Rounds
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+        progressions: Progressions {}
+    }
+}
+
+priv fn wim_hof_recovery_block(p: BreathingProgram) -> BreathingProgram {
+    BreathingProgram {
+        inhale_ms: p.inhale_ms
+        hold_full_ms: p.hold_full_ms
+        exhale_ms: p.exhale_ms
+        hold_empty_ms: 0u64
+        rounds: 1u64
+        duration_mode: .Rounds
+        hold_full_mode: .Timed
+        variation: Variation {}
+        progressions: Progressions {}
+    }
+}
+
+pub fn wim_hof_blocks(p: BreathingProgram) -> Vec<BreathRoutineBlock> {
+    let out: Vec<BreathRoutineBlock> = []
+    let cycles = if p.cycles < 1u64 { 1u64 } else { p.cycles }
+    let c = 0u64
+    while c < cycles {
+        let prep = if c == 0u64 { p.prepare_ms } else { 0u64 }
+        out.push(BreathRoutineBlock {
+            program: wim_hof_breath_block(p, prep)
+            repeats: 1u64
+            rest_ms: 0u64
+            wim_stage: 0u64
+            wim_cycle: c + 1u64
+            wim_cycles_total: cycles
+            wim_breaths: p.rounds
+        })
+        out.push(BreathRoutineBlock {
+            program: wim_hof_retention_block()
+            repeats: 1u64
+            rest_ms: 0u64
+            wim_stage: 1u64
+            wim_cycle: c + 1u64
+            wim_cycles_total: cycles
+            wim_breaths: p.rounds
+        })
+        out.push(BreathRoutineBlock {
+            program: wim_hof_recovery_block(p)
+            repeats: 1u64
+            rest_ms: 0u64
+            wim_stage: 2u64
+            wim_cycle: c + 1u64
+            wim_cycles_total: cycles
+            wim_breaths: p.rounds
+        })
+        c += 1u64
+    }
+    out
+}
+
+pub fn BreathSession.new_wim_hof(move program: BreathingProgram, seed: u64) -> BreathSession {
+    let cycles = if program.cycles < 1u64 { 1u64 } else { program.cycles }
+    let breaths = program.rounds
+    let blocks = wim_hof_blocks(program.clone())
+    let first = if blocks.len() > 0u64 { blocks[0].program.clone() } else { BreathingProgram {} }
+    BreathSession {
+        program: move first
+        seed
+        routine: move blocks
+        routine_id: program.id.clone()
+        routine_name: program.name.clone()
+        protocol: .WimHof
+        cycles_total: cycles
+        breaths_per_cycle: breaths
+    }
+}
+
+pub fn breath_session_new(move program: BreathingProgram, seed: u64) -> BreathSession {
+    if program.protocol is .WimHof {
+        return BreathSession.new_wim_hof(move program, seed)
+    }
+    BreathSession.new(move program, seed)
+}
+
+/// 0 = breaths, 1 = open retention, 2 = recovery, for the current Wim Hof cycle.
+pub fn breath_session_in_wim_hof(s: BreathSession) -> bool {
+    if s.protocol is .WimHof { return true }
+    if s.routine.is_empty() || s.block_index >= s.routine.len() { return false }
+    s.routine[s.block_index].wim_cycle > 0u64
+}
+
+pub fn breath_session_all_wim_hof(s: BreathSession) -> bool {
+    if s.protocol is .WimHof { return true }
+    if s.routine.is_empty() { return false }
+    let i = 0u64
+    while i < s.routine.len() {
+        if s.routine[i].wim_cycle == 0u64 { return false }
+        i += 1u64
+    }
+    true
+}
+
+pub fn breath_session_wim_stage(s: BreathSession) -> u64 {
+    if s.protocol is .WimHof { return s.block_index % 3u64 }
+    if s.routine.is_empty() || s.block_index >= s.routine.len() { return 0u64 }
+    s.routine[s.block_index].wim_stage
+}
+
+pub fn breath_session_wim_cycle(s: BreathSession) -> u64 {
+    if s.protocol is .WimHof {
+        let c = s.block_index / 3u64 + 1u64
+        return if s.cycles_total > 0u64 && c > s.cycles_total { s.cycles_total } else { c }
+    }
+    if s.routine.is_empty() || s.block_index >= s.routine.len() { return 0u64 }
+    s.routine[s.block_index].wim_cycle
+}
+
+pub fn breath_session_wim_breaths(s: BreathSession) -> u64 {
+    if !s.routine.is_empty() && s.block_index < s.routine.len() {
+        let breaths = s.routine[s.block_index].wim_breaths
+        if breaths > 0u64 { return breaths }
+    }
+    if s.breaths_per_cycle > 0u64 { return s.breaths_per_cycle }
+    1u64
+}
+
+pub fn breath_session_wim_cycles_done(s: BreathSession) -> u64 {
+    if !(s.protocol is .WimHof) { return 0u64 }
+    if s.state is .Done { return s.cycles_total }
+    let done = s.block_index / 3u64
+    if done > s.cycles_total { s.cycles_total } else { done }
+}
+
+pub fn breath_session_phase_open(s: BreathSession) -> bool {
+    let slot: u64 = match s.state {
+        .HoldFull => 1u64,
+        .HoldEmpty => 3u64,
+        _ => return false,
+    }
+    breath_phase_is_open(s.program, slot)
+}
+
+pub fn breath_session_has_open(s: BreathSession) -> bool {
+    if s.protocol is .WimHof { return true }
+    if !s.routine.is_empty() {
+        for block in s.routine {
+            if breath_program_has_open(block.program) { return true }
+        }
+        return false
+    }
+    breath_program_has_open(s.program)
 }
 
 /// Creates a session that plays resolved superset blocks in order, with repeats and rests.
@@ -65,12 +246,29 @@ pub fn BreathSession.new_routine(
     } else {
         BreathingProgram {}
     }
+    let all_wim = routine.len() > 0u64
+    let cycles = 0u64
+    let breaths = 0u64
+    let i = 0u64
+    while i < routine.len() {
+        if routine[i].wim_cycle == 0u64 {
+            all_wim = false
+        } else if routine[i].wim_stage == 0u64 {
+            cycles += 1u64
+            if breaths == 0u64 { breaths = routine[i].wim_breaths }
+        }
+        i += 1u64
+    }
     BreathSession {
         program: move first
         seed
         routine: move routine
         routine_id: move routine_id
         routine_name: move routine_name
+        from_superset: true
+        protocol: if all_wim { .WimHof } else { .Standard }
+        cycles_total: if all_wim { cycles } else { 0u64 }
+        breaths_per_cycle: if all_wim { breaths } else { 0u64 }
     }
 }
 
@@ -108,6 +306,14 @@ priv fn BreathSession.emit_phase(mut s: BreathSession, phase: BreathState, dur: 
     s.state = phase
     s.phase_ms = dur
     out.push(.PhaseEntered { phase, planned_ms: dur })
+}
+
+priv fn BreathSession.arm_deadline(mut s: BreathSession, boundary: u64, dur: u64) {
+    if breath_session_phase_open(s) {
+        s.deadline_ms = 0u64
+    } else {
+        s.deadline_ms = boundary + dur
+    }
 }
 
 priv fn BreathSession.has_next_copy(s: BreathSession) -> bool {
@@ -167,7 +373,8 @@ priv fn BreathSession.enter_from(
             return s.start_copy(next[0], next[1], mut out)
         }
         let dur = s.plan_ms[cur]
-        if dur > 0u64 {
+        let open = breath_phase_is_open(s.program, cur)
+        if dur > 0u64 || open {
             let phase: BreathState = match cur {
                 0u64 => .Inhale,
                 1u64 => .HoldFull,
@@ -230,13 +437,21 @@ priv fn BreathSession.tick_ms(mut s: BreathSession, now_ms: u64, mut out: Vec<Br
         s.anchor_ms = now_ms
         s.active_ms = now_active
     }
+    if breath_session_phase_open(s) {
+        return
+    }
     loop {
         if now_active < s.deadline_ms {
             break
         }
         let boundary = s.deadline_ms
-        match s.enter_next(mut out) {
-            .Some(dur) => { s.deadline_ms = boundary + dur },
+        s.phase_started_ms = boundary
+        let entered = s.enter_next(mut out)
+        match entered {
+            .Some(dur) => {
+                s.arm_deadline(boundary, dur)
+                if breath_session_phase_open(s) { break }
+            },
             .None => {
                 s.finish(boundary, mut out)
                 break
@@ -262,6 +477,7 @@ pub fn BreathSession.start_at(mut s: BreathSession, now_ms: u64) -> Vec<BreathEv
     s.rounds_completed = 0u64
     s.phase_index = 0u64
     s.phase_seen = false
+    s.phase_started_ms = 0u64
     s.plan_ms = []
     if !s.routine.is_empty() {
         let first = match s.start_copy(0u64, 0u64, mut out) {
@@ -271,17 +487,17 @@ pub fn BreathSession.start_at(mut s: BreathSession, now_ms: u64) -> Vec<BreathEv
                 return out
             },
         }
-        s.deadline_ms = first
+        s.arm_deadline(0u64, first)
         return out
     }
     if s.program.prepare_ms > 0u64 {
         let ms = s.program.prepare_ms
         s.emit_phase(.Prepare, ms, mut out)
-        s.deadline_ms = ms
+        s.arm_deadline(0u64, ms)
         return out
     }
     match s.enter_next(mut out) {
-        .Some(dur) => { s.deadline_ms = dur },
+        .Some(dur) => { s.arm_deadline(0u64, dur) },
         .None => { s.finish(0u64, mut out) },
     }
     out
@@ -348,8 +564,9 @@ pub fn BreathSession.skip_at(mut s: BreathSession, now_ms: u64) -> Vec<BreathEve
         }
         boundary = s.active_ms
     }
+    s.phase_started_ms = boundary
     match s.enter_next(mut out) {
-        .Some(dur) => { s.deadline_ms = boundary + dur },
+        .Some(dur) => { s.arm_deadline(boundary, dur) },
         .None => { s.finish(boundary, mut out) },
     }
     out
@@ -357,6 +574,23 @@ pub fn BreathSession.skip_at(mut s: BreathSession, now_ms: u64) -> Vec<BreathEve
 
 pub fn BreathSession.skip(mut s: BreathSession) -> Vec<BreathEvent> needs { std.sys.Clock } {
     s.skip_at(bs_clock_ms())
+}
+
+/// Ends an open hold when the user taps; timed phases are unaffected.
+pub fn BreathSession.complete_open_at(mut s: BreathSession, now_ms: u64) -> Vec<BreathEvent> {
+    let out: Vec<BreathEvent> = []
+    if !s.started || s.paused || s.state is .Done || !breath_session_phase_open(s) {
+        return out
+    }
+    let now_active = bs_active_ms(s, now_ms)
+    s.anchor_ms = now_ms
+    s.active_ms = now_active
+    s.phase_started_ms = now_active
+    match s.enter_next(mut out) {
+        .Some(dur) => { s.arm_deadline(now_active, dur) },
+        .None => { s.finish(now_active, mut out) },
+    }
+    out
 }
 
 /// Stops mid-phase: clears paused and finishes with the elapsed active time.
@@ -381,11 +615,34 @@ pub fn BreathSession.stop(mut s: BreathSession) -> Vec<BreathEvent> needs { std.
 
 /// Time left in the current phase in ms (frozen while paused, 0 when done).
 pub fn BreathSession.remaining_ms(s: BreathSession, now_ms: u64) -> u64 {
-    if !s.started || s.state is .Done {
+    if !s.started || s.state is .Done || breath_session_phase_open(s) {
         return 0
     }
     let active = bs_active_ms(s, now_ms)
     if active >= s.deadline_ms { 0 } else { s.deadline_ms - active }
+}
+
+pub fn BreathSession.phase_elapsed_ms(s: BreathSession, now_ms: u64) -> u64 {
+    if !s.started || s.state is .Done {
+        return 0
+    }
+    let active = bs_active_ms(s, now_ms)
+    let elapsed = if active > s.phase_started_ms { active - s.phase_started_ms } else { 0u64 }
+    if !breath_session_phase_open(s) && elapsed > s.phase_ms { s.phase_ms } else { elapsed }
+}
+
+/// Restores the current phase directly at `progress_ms` within a `base_ms` active timeline.
+pub fn BreathSession.restore_phase_at(mut s: BreathSession, now_ms: u64, base_ms: u64, progress_ms: u64) {
+    if !s.started || s.state is .Done { return }
+    s.active_ms = base_ms + progress_ms
+    s.anchor_ms = now_ms
+    s.phase_started_ms = base_ms
+    s.paused = false
+    if breath_session_phase_open(s) {
+        s.deadline_ms = 0u64
+    } else {
+        s.deadline_ms = base_ms + s.phase_ms
+    }
 }
 
 /// Re-anchors a snapshot-restored session at `now_ms`, shifting the current phase
@@ -410,6 +667,9 @@ pub fn BreathSession.elapsed_ms(s: BreathSession, now_ms: u64) -> u64 {
 
 /// Total breathing rounds across every copy of a routine (or one program).
 pub fn breath_session_rounds_total(s: BreathSession) -> u64 {
+    if s.protocol is .WimHof && s.cycles_total > 0u64 {
+        return s.cycles_total
+    }
     if s.routine.is_empty() {
         return effective_rounds(s.program)
     }
@@ -452,7 +712,7 @@ priv fn program_first_phase(p: BreathingProgram, round_index: u64, seed: u64) ->
     let plan = round_plan(p, round_index, seed)
     let slot = 0u64
     while slot < 4u64 {
-        if plan[slot] > 0u64 {
+        if plan[slot] > 0u64 || breath_phase_is_open(p, slot) {
             return .Some(match slot {
                 0u64 => .Inhale,
                 1u64 => .HoldFull,
@@ -489,7 +749,7 @@ pub fn breath_session_next_phase(s: BreathSession) -> Option<BreathState> {
     let plan = round_plan(s.program, round_ix, s.seed)
     let cur = slot
     while cur < 4u64 {
-        if plan[cur] > 0u64 {
+        if plan[cur] > 0u64 || breath_phase_is_open(s.program, cur) {
             return .Some(match cur {
                 0u64 => .Inhale,
                 1u64 => .HoldFull,

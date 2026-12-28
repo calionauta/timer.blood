@@ -12,6 +12,7 @@ pub struct HistoryEntry {
     pub completed: bool = true
     pub rounds_done: u64 = 0
     pub rounds_total: u64 = 0
+    pub rounds_are_cycles: bool = false
     pub sets_completed: u64 = 0
     pub reps_total: u64 = 0
     pub skipped_count: u64 = 0

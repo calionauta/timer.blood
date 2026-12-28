@@ -151,6 +151,7 @@ pub enum Msg {
     SupersetEdit { msg: SupersetEditorMsg }
     Tick
     TogglePause
+    BreathOpenTap
     Skip
     StrengthTap
     ExtendRest
@@ -181,6 +182,7 @@ pub enum Msg {
 /// Extra audio kept after a phase deadline so the outgoing bed covers the next
 /// phase's synthesis and MediaPlayer preparation before handoff cancels it.
 const PHASE_HANDOFF_PAD_MS: u64 = 3000u64
+const OPEN_PHASE_BED_MS: u64 = 15_000u64
 
 @derive(std.Json)
 pub struct State {
@@ -205,6 +207,7 @@ pub struct State {
     pub breath_tone_req: u32 = 0u32
     pub breath_tone_old_req: u32 = 0u32
     pub breath_tone_started: bool = false
+    pub breath_tone_open_renew_ms: u64 = 0u64
     pub breath_tone_sig: str = ""
     pub breath_tone_phase: Option<core.BreathState> = .None
     pub preview_req: u32 = 0u32
@@ -266,11 +269,8 @@ priv fn record_breath_finished(mut s: State, now_ms: u64) {
                 phased: true
             })
         } else {
-            let name = if !bp.session.routine.is_empty() {
-                if bp.session.routine_name.len() > 0u64 { bp.session.routine_name.clone() } else { copy(s.settings.lang).superset.clone() }
-            } else {
-                p.name.clone()
-            }
+            let c = copy(s.settings.lang)
+            let name = breath_player_name(bp.session, bp.domain, c)
             s.history.add(core.HistoryEntry {
                 kind: .Breathing
                 name: name
@@ -279,6 +279,7 @@ priv fn record_breath_finished(mut s: State, now_ms: u64) {
                 completed: !bp.stopped
                 rounds_done: breath_player_rounds_done(bp)
                 rounds_total: breath_player_rounds_total(bp)
+                rounds_are_cycles: core.breath_session_all_wim_hof(bp.session)
             })
         }
     }
@@ -381,8 +382,7 @@ priv fn breath_snapshot(s: State, now_ms: u64) -> Option<core.SessionSnapshot> {
     let bp = s.breath_player
     if bp.session.state is .Done || bp.stopped { return .None }
     let step = app_breath_step(bp.session)
-    let rem = bp.session.remaining_ms(now_ms)
-    let progress = if bp.session.phase_ms > rem { bp.session.phase_ms - rem } else { 0u64 }
+    let progress = bp.session.phase_elapsed_ms(now_ms)
     let program_id = if bp.session.routine.is_empty() {
         bp.session.program.id.clone()
     } else {
@@ -512,7 +512,7 @@ priv fn launch_strength(mut s: State, move program: core.StrengthProgram, now_ms
 priv fn start_breath(mut s: State, index: u64, now_ms: u64, mut phone: venule.Cmds<Msg>) {
     if index >= s.library.breathing.len() { return }
     let program = s.library.breathing[index].clone()
-    let session = core.BreathSession.new(move program, 0u64)
+    let session = core.breath_session_new(move program, 0u64)
     launch_breath(mut s, move session, now_ms, mut phone)
 }
 
@@ -595,15 +595,8 @@ priv fn restore_breath_session(
         i += 1u64
     }
     let base = if snap.elapsed_ms > snap.progress_ms { snap.elapsed_ms - snap.progress_ms } else { 0u64 }
-    if !(session.state is .Done) && snap.elapsed_ms > 0u64 {
-        session.restore_elapsed_at(now_ms, base)
-    }
-    if !(session.state is .Done) && snap.progress_ms > 0u64 {
-        let _tick = session.tick(now_ms + snap.progress_ms)
-        if !(session.state is .Done) {
-            let _p = session.pause_at(now_ms + snap.progress_ms)
-            let _r = session.resume_at(now_ms)
-        }
+    if !(session.state is .Done) && (snap.elapsed_ms > 0u64 || snap.progress_ms > 0u64) {
+        session.restore_phase_at(now_ms, base, snap.progress_ms)
     }
     s.breath_player = BreathPlayerState {
         session
@@ -619,7 +612,7 @@ priv fn restore_breath(mut s: State, snap: core.SessionSnapshot, now_ms: u64) ->
     let session = match snapshot_program(s.library, snap) {
         .Some(idx) => {
             let program = s.library.breathing[idx].clone()
-            core.BreathSession.new(move program, 0u64)
+            core.breath_session_new(move program, 0u64)
         },
         .None => {
             let sp = match resume_superset(s, snap, .Breathing) {
@@ -720,7 +713,6 @@ priv fn restore_simple_strength(
         if snap.extra_ms > 0u64 { session.add_rest_ms(snap.extra_ms) }
         session.restore_elapsed_at(now_ms, base)
     }
-    // bandage-ignore-next-line code-duplication -- distinct concrete session types (BreathSession vs StrengthSession) share identical pause/resume fast-forward sequence
     if !(session.state is .Done) && snap.progress_ms > 0u64 {
         let _tick = session.tick(now_ms + snap.progress_ms)
         if !(session.state is .Done) {
@@ -888,6 +880,7 @@ priv fn stop_breath_tone(mut s: State, mut phone: venule.Cmds<Msg>) {
     }
     s.breath_tone_playing = false
     s.breath_tone_started = false
+    s.breath_tone_open_renew_ms = 0u64
     s.breath_tone_sig = ""
     s.breath_tone_phase = .None
 }
@@ -917,39 +910,60 @@ priv fn breath_tone_pick(s: State, phase: core.BreathState) -> BreathTonePick {
 /// Keeps one seamless phase loop playing, handing over to the next loop only when
 /// the new player reports "started" so the old sound covers synthesis and prepare.
 /// When adjacent phases resolve to the same style and semitones, the loop keeps playing.
+priv fn start_breath_tone_bed(
+    mut s: State, mut phone: venule.Cmds<Msg>, pick: BreathTonePick, phase: core.BreathState,
+    open: bool, open_elapsed: u64,
+) {
+    let old_req = s.breath_tone_old_req
+    if s.breath_tone_req != 0u32 {
+        if s.breath_tone_started {
+            if old_req != 0u32 && old_req != s.breath_tone_req {
+                phone.raw.cancel(old_req)
+            }
+            s.breath_tone_old_req = s.breath_tone_req
+        } else {
+            phone.raw.cancel(s.breath_tone_req)
+        }
+    }
+    let remaining = s.breath_player.session.remaining_ms(s.breath_player.now_ms)
+    let bed_ms = if open { OPEN_PHASE_BED_MS } else { remaining + PHASE_HANDOFF_PAD_MS }
+    let data = sound.wav16(sound.phase_bed(pick.style, pick.semitones, bed_ms))
+    if data.len() > 0u64 {
+        let vol = s.settings.volume.to_f32() / 100.0
+        s.breath_tone_req = phone.raw.play_sound_bytes(data, false, vol)
+        s.breath_tone_playing = true
+        s.breath_tone_started = false
+        s.breath_tone_sig = pick.sig.clone()
+        s.breath_tone_phase = .Some(phase)
+        s.breath_tone_open_renew_ms = if open { open_elapsed + OPEN_PHASE_BED_MS - PHASE_HANDOFF_PAD_MS } else { 0u64 }
+    }
+}
+
+priv fn breath_tone_current(s: State, pick: BreathTonePick, phase: core.BreathState) -> bool {
+    s.breath_tone_playing && s.breath_tone_sig == pick.sig && s.breath_tone_phase == .Some(phase)
+}
+
 priv fn sync_breath_tone(mut s: State, mut phone: venule.Cmds<Msg>) {
     match breath_tone_wanted(s) {
         .Some(phase) => {
             let pick = breath_tone_pick(s, phase)
-            if s.breath_tone_playing {
-                if s.breath_tone_sig == pick.sig && s.breath_tone_phase == .Some(phase) {
-                    return
-                }
-            }
-            let old_req = s.breath_tone_old_req
-            if s.breath_tone_req != 0u32 {
-                if s.breath_tone_started {
-                    if old_req != 0u32 && old_req != s.breath_tone_req {
-                        phone.raw.cancel(old_req)
-                    }
-                    s.breath_tone_old_req = s.breath_tone_req
-                } else {
-                    phone.raw.cancel(s.breath_tone_req)
-                }
-            }
-            let remaining = s.breath_player.session.remaining_ms(s.breath_player.now_ms)
-            let bed_ms = remaining + PHASE_HANDOFF_PAD_MS
-            let data = sound.wav16(sound.phase_bed(pick.style, pick.semitones, bed_ms))
-            if data.len() > 0u64 {
-                let vol = s.settings.volume.to_f32() / 100.0
-                s.breath_tone_req = phone.raw.play_sound_bytes(data, false, vol)
-                s.breath_tone_playing = true
-                s.breath_tone_started = false
-                s.breath_tone_sig = pick.sig
-                s.breath_tone_phase = .Some(phase)
-            }
+            let open = core.breath_session_phase_open(s.breath_player.session)
+            let open_elapsed = if open { s.breath_player.session.phase_elapsed_ms(s.breath_player.now_ms) } else { 0u64 }
+            if breath_tone_current(s, pick, phase) && (!open || open_elapsed < s.breath_tone_open_renew_ms) { return }
+            start_breath_tone_bed(mut s, mut phone, pick, phase, open, open_elapsed)
         },
         .None => stop_breath_tone(mut s, mut phone),
+    }
+}
+
+priv fn finish_breath_events(mut s: State, events: Vec<core.BreathEvent>, now_ms: u64, mut phone: venule.Cmds<Msg>) {
+    let done = s.breath_player.session.state is .Done
+    app_breath_plan(mut s, events, .Running, now_ms, mut phone)
+    if done {
+        let _ = phone.haptic(.Success)
+        clear_resume(mut s)
+    } else {
+        update_snapshot(mut s, now_ms)
     }
 }
 
@@ -1746,14 +1760,7 @@ impl venule.App<Msg> for State {
                         if !(s.breath_player.session.state is .Done) && !s.breath_player.stopped && !s.breath_player.session.paused {
                             s.breath_player.now_ms = now
                             let events = s.breath_player.session.tick(now)
-                            let done = s.breath_player.session.state is .Done
-                            app_breath_plan(mut s, events, .Running, now, mut phone)
-                            if done {
-                                let _ = phone.haptic(.Success)
-                                clear_resume(mut s)
-                            } else {
-                                update_snapshot(mut s, now)
-                            }
+                            finish_breath_events(mut s, events, now, mut phone)
                         }
                     },
                     .StrengthPlayer => {
@@ -1806,6 +1813,16 @@ impl venule.App<Msg> for State {
                         }
                     },
                     _ => {},
+                }
+            },
+            .BreathOpenTap => {
+                if current_screen(s) is .BreathPlayer && !(s.breath_player.session.state is .Done) && !s.breath_player.stopped && !s.breath_player.session.paused {
+                    s.breath_player.now_ms = now
+                    let was_open = core.breath_session_phase_open(s.breath_player.session)
+                    if was_open {
+                        let events = s.breath_player.session.complete_open_at(now)
+                        finish_breath_events(mut s, events, now, mut phone)
+                    }
                 }
             },
             .Skip => {
@@ -2022,9 +2039,14 @@ impl venule.App<Msg> for State {
                 return true
             }
             // Failed or ended early: forget the request without retrying every tick.
-            // Any previous loop stays tracked in breath_tone_old_req until the next change.
+            // Open holds have no timed phase end, so renew the bed on its next tick.
+            let renew = reply.ok && s.breath_tone_playing && core.breath_session_phase_open(s.breath_player.session)
             s.breath_tone_req = 0u32
             s.breath_tone_started = false
+            if renew {
+                s.breath_tone_playing = false
+                s.breath_tone_open_renew_ms = 0u64
+            }
             return true
         }
         if s.breath_tone_old_req != 0u32 && reply.id == s.breath_tone_old_req { return true }
@@ -2056,6 +2078,7 @@ impl venule.App<Msg> for State {
         s.breath_tone_req = 0u32
         s.breath_tone_old_req = 0u32
         s.breath_tone_started = false
+        s.breath_tone_open_renew_ms = 0u64
         s.breath_tone_sig = ""
         s.breath_tone_phase = .None
         s.preview_req = 0u32

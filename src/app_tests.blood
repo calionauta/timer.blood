@@ -1890,11 +1890,10 @@ test "breathing templates have localized method names, how and reusable purpose 
     assert app.breath_template_name(core.WIM_HOF_TEMPLATE_ID, pt) == "Método Wim Hof"
     assert app.breath_template_name("unknown", en) == ""
     assert app.breath_template_how("unknown", pt) == ""
-    let relax_focus: Vec<core.BreathPurpose> = [.Relax, .Focus]
-    assert app.breath_purpose_list(relax_focus, en) == "Relax · Focus"
-    assert app.breath_purpose_list(relax_focus, pt) == "Relaxar · Focar"
-    let relax_sleep: Vec<core.BreathPurpose> = [.Relax, .Sleep]
-    assert app.breath_purpose_list(relax_sleep, pt) == "Relaxar · Dormir"
+    assert app.breath_purpose_label(core.BreathPurpose.Relax, en) == "Relax"
+    assert app.breath_purpose_label(core.BreathPurpose.Focus, pt) == "Focar"
+    assert app.breath_purpose_label(core.BreathPurpose.Sleep, pt) == "Dormir"
+    assert app.breath_purpose_label(core.BreathPurpose.Control, pt) == "Controle da respiração"
     for t in core.breathing_templates() {
         let id = t.program.id
         let c_en = app.copy(core.Lang.English)
@@ -1917,27 +1916,35 @@ test "breathing template picker shows method names, how and purposes for every m
     assert phone.shows("From scratch")
     assert phone.shows("Templates")
     assert phone.shows("Buteyko")
-    assert phone.shows("Best for: Relax · Breathing control")
-    assert phone.shows("How: Breathe through the nose with a smaller volume and gentle pauses; keep the empty hold comfortable (8-11 s), never forced.")
+    assert phone.shows("Relax")
+    assert phone.shows("Breathing control")
+    assert phone.shows("Breathe through the nose with a smaller volume and gentle pauses; keep the empty hold comfortable (8-11 s), never forced.")
     assert scroll_to(mut phone, "4-7-8 breathing")
-    assert scroll_to(mut phone, "Best for: Relax · Sleep")
+    assert scroll_to(mut phone, "Sleep")
     assert scroll_to(mut phone, "Box breathing")
-    assert scroll_to(mut phone, "Best for: Relax · Focus")
+    assert scroll_to(mut phone, "Focus")
     assert scroll_to(mut phone, "Cyclic sighing")
     assert scroll_to(mut phone, "Prolonged exhale")
     assert scroll_to(mut phone, "Coherent breathing")
     assert scroll_to(mut phone, "Alternate nostril breathing")
     assert scroll_to(mut phone, "Wim Hof method")
-    assert scroll_to(mut phone, "Best for: Energize")
-    assert scroll_to(mut phone, "How: Take 30 deep, fast breaths; release the air and hold as long as comfortable. Repeat 3-4 rounds. The timer covers the 30 breaths.")
+    assert scroll_to(mut phone, "Energize")
+    assert scroll_to(mut phone, "Take 30 deep breaths, then hold your breath until you need to breathe. Breathe in deeply, hold for 15 s and let go; repeat the cycle 3-4 times.")
     assert scroll_back_to(mut phone, "Wim Hof method")
     assert phone.tap("Wim Hof method")
     assert phone.shows("Breathing program")
     let p = phone.app.state.breath_editor.draft
     assert p.id == "" && p.name == "Wim Hof method"
     assert p.rounds == 30u64 && p.inhale_ms == 2000u64 && p.exhale_ms == 2000u64
-    assert p.hold_full_ms == 0u64 && p.hold_empty_ms == 0u64
+    assert p.hold_full_ms == 15_000u64 && p.hold_empty_ms == 0u64
+    assert p.protocol is .WimHof && p.cycles == 4u64
+    assert p.hold_empty_mode is .UntilTap
     assert p.duration_mode is .Rounds
+    assert phone.shows("Wim Hof protocol")
+    assert phone.shows("Breaths per cycle")
+    assert phone.shows("Cycles")
+    assert scroll_to(mut phone, "Retention: Until tap")
+    assert phone.shows("Sit or lie down. Never practice in or near water, or while driving. Stop if you feel dizzy.")
 }
 
 test "breathing template picker uses Brazilian method names and purposes" {
@@ -1947,13 +1954,16 @@ test "breathing template picker uses Brazilian method names and purposes" {
     assert phone.tap("Nova respiração")
     assert phone.shows("Do zero")
     assert phone.shows("Buteyko")
-    assert phone.shows("Melhor para: Relaxar · Controle da respiração")
-    assert phone.shows("Como: Respire pelo nariz com volume menor e pausas suaves; mantenha a retenção vazia confortável (8-11 s), sem forçar.")
+    assert phone.shows("Relaxar")
+    assert phone.shows("Controle da respiração")
+    assert phone.shows("Respire pelo nariz com volume menor e pausas suaves; mantenha a retenção vazia confortável (8-11 s), sem forçar.")
     assert scroll_to(mut phone, "Respiração 4-7-8")
-    assert scroll_to(mut phone, "Melhor para: Relaxar · Dormir")
-    assert scroll_to(mut phone, "Respiração quadrada")
-    assert scroll_to(mut phone, "Melhor para: Relaxar · Focar")
-    assert scroll_to(mut phone, "Como: Inspire 4 s pelo nariz, segure 4 s, expire 4 s, segure 4 s. Diminua a contagem se ficar esforçado.")
+    assert scroll_to(mut phone, "Dormir")
+    assert scroll_to(mut phone, "Método Wim Hof")
+    assert scroll_to(mut phone, "Faça 30 respirações profundas e depois segure o ar até precisar respirar. Inspire fundo, segure por 15 s e solte; repita o ciclo 3-4 vezes.")
+    assert scroll_back_to(mut phone, "Respiração quadrada")
+    assert scroll_to(mut phone, "Focar")
+    assert scroll_to(mut phone, "Inspire 4 s pelo nariz, segure 4 s, expire 4 s, segure 4 s. Diminua a contagem se ficar esforçado.")
     assert scroll_back_to(mut phone, "Respiração quadrada")
     assert phone.tap("Respiração quadrada")
     assert phone.shows("Programa de respiração")
@@ -2155,6 +2165,7 @@ test "progression card renders Portuguese copy" {
     assert phone.shows("Progressão por fase")
     assert scroll_to(mut phone, "Segure vazio · 8 → 11 s · ±10%")
     assert phone.tap("Segure vazio · 8 → 11 s · ±10%")
+    assert scroll_to(mut phone, "Progressão desta fase")
     assert phone.shows("Progressão desta fase")
     assert scroll_to(mut phone, "Começa em (s)")
     assert phone.shows("Começa em (s)")
@@ -2840,4 +2851,252 @@ test "phased strength playback uses strength sounds and bells only" {
     assert phone4.tap("Start Phased bell")
     assert phone4.app.state.breath_tone_playing == false
     assert sound_requests(phone4) == 1u64
+}
+
+test "breathing editor open holds disable total duration and save per phase" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
+    assert scroll_to(mut phone, "Until tap")
+    assert phone.tap("Until tap")
+    assert phone.app.state.breath_editor.draft.hold_full_mode is .UntilTap
+    assert scroll_to(mut phone, "Hold: Tap when ready to continue")
+    assert phone.shows("Hold: Tap when ready to continue")
+    assert scroll_to(mut phone, "No fixed time — the person taps to continue.")
+    assert scroll_to(mut phone, "Open holds use rounds, not total duration.")
+    let open_total = app.fmt_ms(core.effective_total_ms(phone.app.state.breath_editor.draft))
+    assert scroll_to(mut phone, "Timed total (open holds not counted): ${open_total} s")
+    assert phone.shows("Total duration") == false
+    assert phone.shows("Round total") == false
+    assert phone.app.state.breath_editor.draft.duration_mode is .Rounds
+    let ed = phone.app.state.breath_editor
+    app.breath_editor_update(mut ed, app.BreathEditorMsg.SetHoldMode { phase: .HoldEmpty, mode: .UntilTap })
+    assert ed.draft.hold_empty_mode is .UntilTap && ed.draft.hold_full_mode is .UntilTap
+    phone.app.state.breath_editor = ed
+    assert phone.tap("Save")
+    assert phone.app.state.library.breathing.len() == 1u64
+    let saved = phone.app.state.library.breathing[0u64]
+    assert saved.hold_full_mode is .UntilTap && saved.hold_empty_mode is .UntilTap
+    assert saved.duration_mode is .Rounds
+    let summary = app.breath_summary(saved, app.copy(core.Lang.English))
+    assert summary.contains("Timed total (open holds not counted)")
+    assert phone.shows(summary)
+}
+
+test "Wim Hof player waits on retention, recovers and records cycles" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.phase = false
+    st.settings.sounds.phase_bell = false
+    st.settings.sounds.complete = false
+    st.library.breathing.push(core.BreathingProgram {
+        id: "wim-test"
+        name: "Wim Hof test"
+        protocol: .WimHof
+        inhale_ms: 2000
+        hold_full_ms: 15_000
+        exhale_ms: 2000
+        rounds: 1
+        cycles: 1
+        prepare_ms: 0
+        hold_full_mode: .Timed
+        hold_empty_mode: .UntilTap
+        variation: core.Variation { enabled: false }
+    })
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Wim Hof test")
+    assert phone.shows("Wim Hof test")
+    phone.wait(4100u64)
+    assert phone.app.state.breath_player.session.state is .HoldEmpty
+    assert phone.shows("Retention")
+    assert phone.shows("I need to breathe")
+    assert phone.shows("Tap when you need to breathe")
+    phone.wait(2000u64)
+    assert phone.app.state.breath_player.session.state is .HoldEmpty
+    assert phone.tap("I need to breathe")
+    assert phone.app.state.breath_player.session.state is .Inhale
+    assert phone.shows("Breathe in deeply")
+    phone.wait(2500u64)
+    assert phone.app.state.breath_player.session.state is .HoldFull
+    phone.wait(15_000u64)
+    assert phone.app.state.breath_player.session.state is .Exhale
+    phone.wait(2000u64)
+    assert phone.shows("Summary")
+    assert phone.app.state.history.entries.len() == 1u64
+    let e = phone.app.state.history.entries[0u64]
+    assert e.kind is .Breathing && e.rounds_are_cycles
+    assert e.rounds_done == 1u64 && e.rounds_total == 1u64
+    assert app.history_detail(e, app.copy(core.Lang.English)) == "1 of 1 cycle"
+    assert phone.shows("Cycles")
+    assert phone.shows("1 of 1")
+}
+
+test "open hold phase bed renews ahead of its tail with overlap" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.phase_bell = false
+    st.library.breathing.push(core.BreathingProgram {
+        id: "open-audio"
+        name: "Open audio"
+        inhale_ms: 500
+        exhale_ms: 500
+        hold_empty_ms: 0
+        rounds: 1
+        hold_empty_mode: .UntilTap
+        variation: core.Variation { enabled: false }
+    })
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Open audio")
+    phone.wait(500u64)
+    phone.wait(500u64)
+    assert phone.app.state.breath_player.session.state is .HoldEmpty
+    let first = phone.app.state.breath_tone_req
+    assert first != 0u32 && phone.app.state.breath_tone_playing
+    assert phone.app.state.breath_tone_phase == .Some(.HoldEmpty)
+    assert phone.event(venule.PhoneEvent.Reply { reply: venule.Reply {
+        id: first, ok: true, values: ["started"], body: [], more: true,
+    } })
+    assert phone.app.state.breath_tone_started
+    phone.wait(12_200u64)
+    let second = phone.app.state.breath_tone_req
+    assert second != 0u32 && second != first
+    assert phone.app.state.breath_tone_old_req == first
+    assert phone.app.state.breath_tone_playing
+    assert phone.app.state.breath_tone_started == false
+    assert phone.app.state.breath_tone_phase == .Some(.HoldEmpty)
+    assert phone.event(venule.PhoneEvent.Reply { reply: venule.Reply {
+        id: second, ok: true, values: ["started"], body: [], more: true,
+    } })
+    assert phone.app.state.breath_tone_started
+    assert phone.app.state.breath_tone_old_req == 0u32
+}
+
+test "open hold tap completion plays completion cue" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.phase = false
+    st.settings.sounds.phase_bell = false
+    st.settings.sounds.complete = true
+    st.library.breathing.push(core.BreathingProgram {
+        id: "open-cue"
+        name: "Open cue"
+        inhale_ms: 500
+        exhale_ms: 500
+        hold_empty_ms: 0
+        rounds: 1
+        hold_empty_mode: .UntilTap
+        variation: core.Variation { enabled: false }
+    })
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Open cue")
+    phone.wait(500u64)
+    phone.wait(500u64)
+    assert phone.app.state.breath_player.session.state is .HoldEmpty
+    let before = sound_requests(phone)
+    assert phone.tap("I need to breathe")
+    assert phone.app.state.breath_player.session.state is .Done
+    assert sound_requests(phone) == before + 1u64
+}
+
+test "superset estimate is qualified when a member has an open hold" {
+    let lib = core.Library {}
+    lib.breathing.push(core.BreathingProgram {
+        id: "wim-open"
+        name: "Wim open"
+        protocol: .WimHof
+        inhale_ms: 500
+        hold_full_ms: 500
+        exhale_ms: 500
+        rounds: 1
+        cycles: 1
+        hold_empty_mode: .UntilTap
+        variation: core.Variation { enabled: false }
+    })
+    let p = core.SupersetProgram {
+        id: "ss-open"
+        kind: .Breathing
+        name: .Some("Wim superset")
+        entries: [core.SupersetEntry { program_id: "wim-open", repeats: 1, rest_after_ms: 0 }]
+    }
+    let ed = app.superset_editor_open(lib, p)
+    assert app.superset_has_open(ed, lib)
+}
+
+test "unnamed Wim Hof falls back to breathing name, not superset" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.volume = 0u64
+    st.library.breathing.push(core.BreathingProgram {
+        id: "wim-unnamed"
+        name: ""
+        protocol: .WimHof
+        inhale_ms: 500
+        hold_full_ms: 500
+        exhale_ms: 500
+        rounds: 1
+        cycles: 1
+        hold_empty_mode: .UntilTap
+        variation: core.Variation { enabled: false }
+    })
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Breathing")
+    assert phone.shows("Breathing")
+    assert phone.shows("Superset") == false
+    assert phone.tap("Stop")
+    assert phone.tap("Stop")
+    assert phone.shows("Summary")
+    assert phone.tap("Done")
+    let e = phone.app.state.history.entries[0u64]
+    assert e.name == "Breathing"
+}
+
+test "Wim Hof inside a breathing superset keeps retention and recovery cycles" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.phase = false
+    st.settings.sounds.phase_bell = false
+    st.settings.sounds.complete = false
+    st.library.breathing.push(core.BreathingProgram {
+        id: "wim-block"
+        name: "Wim block"
+        protocol: .WimHof
+        inhale_ms: 500
+        hold_full_ms: 500
+        exhale_ms: 500
+        rounds: 2
+        cycles: 1
+        prepare_ms: 0
+        hold_full_mode: .Timed
+        hold_empty_mode: .UntilTap
+        variation: core.Variation { enabled: false }
+    })
+    st.library.supersets.push(core.SupersetProgram {
+        id: "ss-wim"
+        kind: .Breathing
+        name: .Some("Wim combo")
+        entries: [core.SupersetEntry { program_id: "wim-block", repeats: 1, rest_after_ms: 0 }]
+    })
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Wim combo")
+    assert phone.app.state.breath_player.session.protocol is .WimHof
+    assert phone.shows("Cycle 1 of 1")
+    assert phone.shows("Breath 1 of 2")
+    phone.wait(2000u64)
+    assert phone.app.state.breath_player.session.state is .HoldEmpty
+    assert phone.shows("Retention")
+    assert phone.shows("Tap when you need to breathe")
+    assert phone.tap("I need to breathe")
+    assert phone.shows("Recovery")
+    assert phone.shows("Breathe in deeply")
+    assert phone.app.state.breath_player.session.from_superset
+    let un = phone.app.state.breath_player.session
+    un.routine_name = ""
+    assert app.breath_player_name(un, app.PhasedDomain.Breathing, app.copy(core.Lang.English)) == "Superset"
+    phone.wait(1600u64)
+    assert phone.shows("Summary")
+    let e = phone.app.state.history.entries[0u64]
+    assert e.name == "Wim combo"
+    assert e.rounds_are_cycles
+    assert e.rounds_done == 1u64 && e.rounds_total == 1u64
+    assert app.history_detail(e, app.copy(core.Lang.English)) == "1 of 1 cycle"
 }

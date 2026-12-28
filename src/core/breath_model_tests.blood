@@ -823,11 +823,15 @@ test "breath_model: non-Buteyko templates use five-minute cues and method purpos
     while i < cat.len() {
         let t = cat[i]
         if t.program.id == WIM_HOF_TEMPLATE_ID {
+            assert t.program.protocol is .WimHof
             assert t.program.inhale_ms == 2000u64 && t.program.exhale_ms == 2000u64
-            assert t.program.hold_full_ms == 0u64 && t.program.hold_empty_ms == 0u64
-            assert t.program.rounds == 30u64
+            assert t.program.hold_full_ms == 15_000u64 && t.program.hold_empty_ms == 0u64
+            assert t.program.hold_empty_mode is .UntilTap
+            assert t.program.rounds == 30u64 && t.program.cycles == 4u64
             assert t.program.duration_mode is .Rounds
             assert t.purposes.len() == 1 && t.purposes[0] is .Energize
+            assert err_of(t.program) is .None
+            assert round_plan(t.program, 0, 0) == [2000, 0, 2000, 0]
         } else {
             assert t.program.duration_mode is .Total
             assert t.program.total_ms == five_min
@@ -865,4 +869,69 @@ priv fn find_template(cat: Vec<BreathingTemplate>, id: str) -> BreathingTemplate
     }
     assert(false)
     cat[0]
+}
+
+test "breath_model: open holds are generic, timed or tap-ended, and require rounds" {
+    let open_full = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 4000
+        exhale_ms: 1000
+        rounds: 2
+        hold_full_mode: .UntilTap
+        variation: Variation {}
+    }
+    assert err_of(open_full) is .None
+    assert round_plan(open_full, 1, 0) == [1000, 0, 1000, 0]
+    let ignored = open_full.clone()
+    ignored.variation = Variation { enabled: true, amplitude_pct: 50, inhale: false, exhale: false }
+    ignored.progressions.hold_full = PhaseProgression { enabled: true, mode: .Span, from_ms: 4000, to_ms: 8000 }
+    assert err_of(ignored) is .None
+    assert round_plan(ignored, 1, 0)[1] == 0
+    assert progression_error(ignored, 1) is .None
+    let total = ignored.clone()
+    total.duration_mode = .Total
+    total.total_ms = 60_000
+    assert err_of(total) is .Some(.OpenHoldNeedsRounds)
+
+    let open_empty = BreathingProgram {
+        inhale_ms: 1000
+        exhale_ms: 1000
+        rounds: 2
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    }
+    assert err_of(open_empty) is .None
+    assert round_plan(open_empty, 0, 0) == [1000, 0, 1000, 0]
+    let both = open_full.clone()
+    both.hold_empty_mode = .UntilTap
+    assert err_of(both) is .None
+    assert round_plan(both, 0, 0) == [1000, 0, 1000, 0]
+    assert breath_program_has_open(both)
+    assert breath_program_has_open(open_empty)
+    assert breath_program_has_open(open_full)
+    assert !breath_program_has_open(base_program())
+}
+
+test "breath_model: Wim Hof validation checks cycles and runs breath rounds" {
+    let p = BreathingProgram {
+        protocol: .WimHof
+        inhale_ms: 2000
+        hold_full_ms: 15_000
+        exhale_ms: 2000
+        rounds: 30
+        cycles: 4
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    }
+    assert err_of(p) is .None
+    let zero = p.clone()
+    zero.cycles = 0
+    assert err_of(zero) is .Some(.CyclesOutOfRange)
+    let high = p.clone()
+    high.cycles = MAX_CYCLES + 1u64
+    assert err_of(high) is .Some(.CyclesOutOfRange)
+    let total = p.clone()
+    total.duration_mode = .Total
+    total.total_ms = 60_000
+    assert err_of(total) is .Some(.OpenHoldNeedsRounds)
 }

@@ -62,9 +62,9 @@ descanso e conclusão.
 **Nova respiração** abre uma página rolável com **Do zero** e oito **Modelos** de métodos
 conhecidos, na ordem: **Buteyko**, **Respiração 4-7-8**, **Respiração quadrada**, **Suspiro
 fisiológico**, **Expiração prolongada**, **Respiração coerente**, **Respiração alternada** e
-**Método Wim Hof**. Cada modelo é apresentado pelo nome do método e traz dois campos
-reaproveitáveis: **Melhor para** (tags de finalidade compartilhadas: Relaxar, Dormir, Focar,
-Energizar, Controle da respiração) e **Como** (instruções traduzidas). Escolher **Do zero** abre
+**Método Wim Hof**. Cada modelo é apresentado pelo nome do método, seguido de pills de finalidade reaproveitáveis
+(Relaxar, Dormir, Focar, Energizar, Controle da respiração) e de uma instrução traduzida de como
+fazer, sem rótulo. A seção **Modelos** tem título próprio na hierarquia da página. Escolher **Do zero** abre
 um **Programa de respiração** vazio; escolher um modelo copia os valores dele com nome do método
 editável e id novo ao salvar, e cancelar nunca adiciona nada à biblioteca. O botão **Salvar** fica
 no topo; **Voltar** pergunta **Descartar alterações?** se houver mudanças, com **Descartar** ou
@@ -73,7 +73,9 @@ no topo; **Voltar** pergunta **Descartar alterações?** se houver mudanças, co
 - **Nome (opcional)** — se vazio, o cartão e o cabeçalho usam “Respiração”.
 - **Fases** — **Inspire**, **Segure**, **Expire**, **Segure vazio**, em campos numéricos
   alinhados com − / + em passos de 0,5 s; também dá para digitar o valor direto. Inspire e Expire precisam de ao menos 0,5 s; Segure e Segure vazio podem
-  ficar em 0 s (fase pulada).
+  ficar em 0 s (fase pulada). Cada pausa (**Segure** e **Segure vazio**) pode ser **Com tempo**
+  ou **Até tocar**; em **Até tocar** a fase conta o tempo para cima, fica indeterminada nos anéis,
+  ignora variação/progressão e exige **Voltas** no lugar de duração total.
 - **Duração por** — **Voltas** (1 a 999) ou **Duração total** (15 s a 60 min, em passos de
   15 s). No modo duração total o app calcula as voltas mais próximas do alvo e mostra as voltas
   calculadas e a duração efetiva; a duração total considera as voltas (o preparo é à parte).
@@ -97,26 +99,30 @@ no topo; **Voltar** pergunta **Descartar alterações?** se houver mudanças, co
   biblioteca. Todos usam preparo de 3 s e ficam sem variação/progressão, exceto Buteyko:
   - **Buteyko** — Inspire 3 s, Segure 1 s, Expire 7 s, Segure vazio 8 s, 20 voltas (≈ 7 min,
     6 min 50 s de respiração mais 3 s de preparo), variação aleatória ±10% em todas as fases e
-    progressão de Segure vazio de 8 s até 11 s. **Melhor para:** Relaxar · Controle da
+    progressão de Segure vazio de 8 s até 11 s. **Pills:** Relaxar · Controle da
     respiração.
-  - **Respiração 4-7-8** — Inspire 4 s, Segure 7 s, Expire 8 s, 5 min no total. **Melhor para:**
+  - **Respiração 4-7-8** — Inspire 4 s, Segure 7 s, Expire 8 s, 5 min no total. **Pills:**
     Relaxar · Dormir.
   - **Respiração quadrada** — Inspire 4 s, Segure 4 s, Expire 4 s, Segure vazio 4 s, 5 min.
-    **Melhor para:** Relaxar · Focar.
+    **Pills:** Relaxar · Focar.
   - **Suspiro fisiológico** — Inspire 4 s (com um segundo suspiro curto), Expire 8 s, 5 min.
-    **Melhor para:** Relaxar.
-  - **Expiração prolongada** — Inspire 4 s, Expire 6 s, 5 min. **Melhor para:** Relaxar · Focar.
-  - **Respiração coerente** — Inspire 5 s, Expire 5 s (~6 respirações/min), 5 min. **Melhor
-    para:** Relaxar.
+    **Pills:** Relaxar.
+  - **Expiração prolongada** — Inspire 4 s, Expire 6 s, 5 min. **Pills:** Relaxar · Focar.
+  - **Respiração coerente** — Inspire 5 s, Expire 5 s (~6 respirações/min), 5 min. **Pills:**
+    Relaxar.
   - **Respiração alternada** — Inspire 5 s por uma narina, Expire 5 s pela outra alternando, 5 min.
-    **Melhor para:** Focar.
-  - **Método Wim Hof** — 30 respirações de 2 s inspire / 2 s expire; o tempo cobre as 30
-    respirações e a retenção é feita depois, conforme o **Como**. **Melhor para:** Energizar.
+    **Pills:** Focar.
+  - **Método Wim Hof** — protocolo próprio: 30 respirações de 2 s inspire / 2 s expire, retenção
+    com segure vazio **Até tocar** e uma respiração de recuperação (inspire, segure 15 s, solte),
+    repetido por 4 ciclos. O editor compacto ajusta respirações, ritmo, ciclos, pausa da
+    recuperação e preparo; sente-se ou deite-se, nunca pratique na água ou perto dela, nem
+    dirigindo, e pare se sentir tontura. **Pills:** Energizar.
   Ao salvar, qualquer modelo vira um programa normal: pode ser editado, duplicado ou excluído; se
-  excluir, não volta ao reabrir o app. As tags **Melhor para** são rótulos de finalidade
+  excluir, não volta ao reabrir o app. As pills de finalidade são rótulos
   reutilizados entre modelos, não promessas clínicas.
 - A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
-  total; problemas de validação aparecem junto à fase/controle correspondente e desabilitam
+  total; com **Até tocar**, o total finito aparece como total das fases com tempo (pausas abertas
+  não contam). Problemas de validação aparecem junto à fase/controle correspondente e desabilitam
   **Salvar**.
 
 Durante a sessão, respiração e força usam o mesmo modelo de tela: um cartão com título e subtítulo
@@ -135,7 +141,9 @@ possível salvar a sessão como incompleta, padrão sim, ou descartar sem gravar
 **Concluir** abaixo das estatísticas (a tela rola em aparelhos compactos ou texto grande). Durante cada
 fase toca a textura escolhida para ela (cada fase tem som e tom próprios; 10 texturas realistas,
 Tom contínuo e 10 sons ambientes), trocada sem pausa ao mudar de fase e interrompida ao pausar,
-encerrar ou desligar **Som das fases da respiração**.
+encerrar ou desligar **Som das fases da respiração**. Em fases **Até tocar** o tempo conta para
+cima, pausa congela e o botão **Preciso respirar** / **Soltar o ar** (ou **Pular**) encerra a fase;
+no método Wim Hof o player mostra retenção e recuperação e o histórico conta **ciclos**.
 
 ## 3. Criar um programa de força
 
@@ -203,7 +211,8 @@ Em cada aba, **Novo super set** combina programas já salvos daquele tipo (respi
 - **Blocos** — escolha um programa salvo para cada bloco, **Repetições** (1 a 99, campo numérico
   com − / +), **Descanso após bloco** (chave + duração em passos de 5 s; aplicado após cada repetição, exceto na última
   cópia do super set), e use **Adicionar bloco**, **Subir/Descer**, **Duplicar** ou **Remover**
-  (com **Desfazer**). A **Duração estimada** atualiza conforme os blocos mudam.
+  (com **Desfazer**). A **Duração estimada** atualiza conforme os blocos mudam; se algum bloco
+  tiver pausa aberta, aparece como total com tempo (pausas abertas não contam).
 - O cartão do super set fica numa seção **Super sets** da aba; **Iniciar** executa cada bloco na
   ordem, repetindo o programa e inserindo os descansos, com os mesmos controles, pausa, resumo e
   retomada de uma sessão comum. O histórico mostra o nome do super set e os totais agregados

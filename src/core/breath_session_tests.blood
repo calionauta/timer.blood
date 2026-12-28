@@ -317,3 +317,114 @@ test "breath_session: total duration program runs the calculated rounds" {
     assert s.elapsed_ms(100_000) == 16_000
     assert events[events.len() - 1u64] == BreathEvent.SessionFinished { elapsed_ms: 16_000 }
 }
+
+test "breath_session: Wim Hof breathes, waits on open retention, recovers and repeats cycles" {
+    let p = BreathingProgram {
+        protocol: .WimHof
+        inhale_ms: 2000
+        hold_full_ms: 15_000
+        exhale_ms: 2000
+        rounds: 2
+        cycles: 2
+        hold_full_mode: .Timed
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    }
+    let s = breath_session_new(p, 0)
+    let _ = s.start_at(0)
+    assert s.protocol is .WimHof
+    assert s.state is .Inhale && s.phase_ms == 2000
+    assert breath_session_wim_stage(s) == 0u64 && breath_session_wim_cycle(s) == 1u64
+    let _ = s.tick(2000)
+    assert s.state is .Exhale
+    let _ = s.tick(4000)
+    assert s.state is .Inhale && s.round == 2u64
+    let _ = s.tick(6000)
+    assert s.state is .Exhale
+    let _ = s.tick(8000)
+    assert s.state is .HoldEmpty
+    assert breath_session_phase_open(s)
+    assert breath_session_wim_stage(s) == 1u64
+    assert breath_session_wim_cycles_done(s) == 0u64
+    assert s.remaining_ms(20_000) == 0u64
+    let _ = s.tick(20_000)
+    assert s.state is .HoldEmpty
+    assert s.phase_elapsed_ms(20_000) == 12_000u64
+    let _ = s.complete_open_at(20_000)
+    assert s.state is .Inhale
+    assert breath_session_wim_stage(s) == 2u64
+    let _ = s.tick(22_000)
+    assert s.state is .HoldFull && s.phase_ms == 15_000u64
+    let _ = s.tick(37_000)
+    assert s.state is .Exhale
+    let _ = s.tick(39_000)
+    assert s.state is .Inhale
+    assert breath_session_wim_cycle(s) == 2u64
+    assert breath_session_wim_cycles_done(s) == 1u64
+    let _ = s.tick(47_000)
+    assert s.state is .HoldEmpty && breath_session_phase_open(s)
+    let _ = s.complete_open_at(50_000)
+    assert s.state is .Inhale
+    let _ = s.tick(52_000)
+    assert s.state is .HoldFull
+    let _ = s.tick(67_000)
+    assert s.state is .Exhale
+    let _ = s.tick(69_000)
+    assert s.state is .Done
+    assert s.rounds_completed == 8u64
+    assert breath_session_wim_cycles_done(s) == 2u64
+}
+
+test "breath_session: generic open holds pause, restore progress and skip" {
+    let p = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 4000
+        exhale_ms: 1000
+        hold_empty_ms: 5000
+        rounds: 1
+        hold_full_mode: .UntilTap
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    }
+    let s = BreathSession.new(p, 0)
+    let _ = s.start_at(0)
+    let _ = s.tick(1000)
+    assert s.state is .HoldFull && breath_session_phase_open(s)
+    let _ = s.tick(4000)
+    assert s.phase_elapsed_ms(4000) == 3000u64
+    let _ = s.pause_at(4000)
+    let _ = s.tick(9000)
+    assert s.phase_elapsed_ms(9000) == 3000u64
+    let _ = s.resume_at(9000)
+    let _ = s.tick(11_000)
+    assert s.phase_elapsed_ms(11_000) == 5000u64
+    let _ = s.complete_open_at(11_000)
+    assert s.state is .Exhale
+    let _ = s.tick(12_000)
+    assert s.state is .HoldEmpty && breath_session_phase_open(s)
+    let _ = s.tick(15_000)
+    assert s.phase_elapsed_ms(15_000) == 3000u64
+    let _ = s.skip_at(15_000)
+    assert s.state is .Done
+    assert s.rounds_completed == 1u64
+
+    let s2 = BreathSession.new(BreathingProgram {
+        inhale_ms: 500
+        exhale_ms: 500
+        rounds: 1
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    }, 0)
+    let _ = s2.start_at(1000)
+    let _ = s2.tick(1500)
+    assert s2.state is .Exhale
+    let _ = s2.tick(2000)
+    assert s2.state is .HoldEmpty && breath_session_phase_open(s2)
+    s2.restore_phase_at(50_000, 1000, 3000)
+    assert s2.phase_elapsed_ms(50_000) == 3000u64
+    let _ = s2.tick(60_000)
+    assert s2.state is .HoldEmpty
+    assert s2.phase_elapsed_ms(60_000) == 13_000u64
+    let _ = s2.complete_open_at(60_000)
+    assert s2.state is .Done
+}

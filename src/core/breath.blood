@@ -13,6 +13,8 @@ pub enum BreathError {
     ProgressionCadenceOutOfRange
     ProgressionRangeOutOfRange
     ProgressionNeedsTwoRounds
+    OpenHoldNeedsRounds
+    CyclesOutOfRange
 }
 
 /// Whether the program is configured by fixed rounds or by a total duration target.
@@ -22,10 +24,25 @@ pub enum BreathDurationMode {
     Total
 }
 
+/// Whether a hold phase ends on a deadline or when the user taps.
+@derive(Copy, Eq, std.Json)
+pub enum BreathHoldMode {
+    Timed
+    UntilTap
+}
+
+/// Structured breathing protocol; standard programs use the four-phase loop.
+@derive(Copy, Eq, std.Json)
+pub enum BreathProtocol {
+    Standard
+    WimHof
+}
+
 pub const MIN_TOTAL_MS: u64 = 15_000u64
 pub const MAX_TOTAL_MS: u64 = 3_600_000u64
 pub const TOTAL_STEP_MS: u64 = 15_000u64
 pub const MAX_PHASE_MS: u64 = 3_600_000u64
+pub const MAX_CYCLES: u64 = 99u64
 
 const U64_MAX: u64 = 18_446_744_073_709_551_615u64
 
@@ -94,6 +111,26 @@ pub struct BreathingProgram {
     variation: Variation = Variation {}
     progressions: Progressions = Progressions {}
     seed: u64 = 0
+    hold_full_mode: BreathHoldMode = .Timed
+    hold_empty_mode: BreathHoldMode = .Timed
+    protocol: BreathProtocol = .Standard
+    cycles: u64 = 4u64
+}
+
+/// Slot 0..3: inhale, hold full, exhale, hold empty.
+pub fn breath_phase_is_open(p: BreathingProgram, slot: u64) -> bool {
+    if slot == 1u64 {
+        p.hold_full_mode is .UntilTap
+    } else if slot == 3u64 {
+        p.hold_empty_mode is .UntilTap
+    } else {
+        false
+    }
+}
+
+pub fn breath_program_has_open(p: BreathingProgram) -> bool {
+    if p.protocol is .WimHof { return true }
+    p.hold_full_mode is .UntilTap || p.hold_empty_mode is .UntilTap
 }
 
 pub const BUTEYKO_TEMPLATE_ID: str = "template-buteyko"
@@ -160,12 +197,17 @@ pub fn breathing_templates() -> Vec<BreathingTemplate> {
     let wim_hof = BreathingProgram {
         id: WIM_HOF_TEMPLATE_ID
         name: "Wim Hof method"
+        protocol: .WimHof
         inhale_ms: 2000
-        hold_full_ms: 0
+        hold_full_ms: 15_000
         exhale_ms: 2000
         hold_empty_ms: 0
         rounds: 30
+        cycles: 4
+        duration_mode: .Rounds
         prepare_ms: 3000
+        hold_full_mode: .Timed
+        hold_empty_mode: .UntilTap
     }
     [
         BreathingTemplate { program: buteyko_template(), purposes: [.Relax, .Control] },
@@ -206,18 +248,34 @@ pub fn breathing_program_estimate_ms(p: BreathingProgram) -> u64 {
 }
 
 pub fn validate(p: BreathingProgram) fails { BreathError } {
+    if p.protocol is .WimHof {
+        validate_wim_hof(p)?
+    } else {
+        validate_standard_phases(p)?
+        validate_duration(p)?
+        validate_progressions(p)?
+    }
+}
+
+priv fn validate_wim_hof(p: BreathingProgram) fails { BreathError } {
+    if p.duration_mode is .Total { fail BreathError.OpenHoldNeedsRounds }
+    if p.inhale_ms < 500 { fail BreathError.InhaleTooShort }
+    if p.exhale_ms < 500 { fail BreathError.ExhaleTooShort }
+    if p.rounds < 1 || p.rounds > 999 { fail BreathError.RoundsOutOfRange }
+    if p.cycles < 1 || p.cycles > MAX_CYCLES { fail BreathError.CyclesOutOfRange }
+    if p.variation.amplitude_pct > 50 { fail BreathError.AmplitudeOutOfRange }
+}
+
+priv fn validate_standard_phases(p: BreathingProgram) fails { BreathError } {
     if p.inhale_ms == 0 && p.hold_full_ms == 0 && p.exhale_ms == 0 && p.hold_empty_ms == 0 {
         fail BreathError.AllPhasesZero
     }
-    if p.inhale_ms < 500 {
-        fail BreathError.InhaleTooShort
-    }
-    if p.exhale_ms < 500 {
-        fail BreathError.ExhaleTooShort
-    }
-    if p.variation.amplitude_pct > 50 {
-        fail BreathError.AmplitudeOutOfRange
-    }
+    if p.inhale_ms < 500 { fail BreathError.InhaleTooShort }
+    if p.exhale_ms < 500 { fail BreathError.ExhaleTooShort }
+    if p.variation.amplitude_pct > 50 { fail BreathError.AmplitudeOutOfRange }
+}
+
+priv fn validate_duration(p: BreathingProgram) fails { BreathError } {
     match p.duration_mode {
         .Rounds => {
             if p.rounds < 1 || p.rounds > 999 {
@@ -225,6 +283,9 @@ pub fn validate(p: BreathingProgram) fails { BreathError } {
             }
         },
         .Total => {
+            if breath_program_has_open(p) {
+                fail BreathError.OpenHoldNeedsRounds
+            }
             if p.total_ms < MIN_TOTAL_MS || p.total_ms > MAX_TOTAL_MS {
                 fail BreathError.TotalOutOfRange
             }
@@ -234,6 +295,9 @@ pub fn validate(p: BreathingProgram) fails { BreathError } {
             }
         },
     }
+}
+
+priv fn validate_progressions(p: BreathingProgram) fails { BreathError } {
     let rounds = effective_rounds(p)
     validate_progression(p, 0u64, p.progressions.inhale, rounds)?
     validate_progression(p, 1u64, p.progressions.hold_full, rounds)?
@@ -244,7 +308,7 @@ pub fn validate(p: BreathingProgram) fails { BreathError } {
 priv fn validate_progression(
     p: BreathingProgram, slot: u64, prog: PhaseProgression, rounds: u64
 ) fails { BreathError } {
-    if !prog.enabled {
+    if !prog.enabled || breath_phase_is_open(p, slot) {
         return
     }
     match prog.mode {
@@ -280,6 +344,7 @@ priv fn validate_progression(
 
 /// Validation error for one phase's progression rule, or `.None` when valid.
 pub fn progression_error(p: BreathingProgram, slot: u64) -> Option<BreathError> {
+    if p.protocol is .WimHof || breath_phase_is_open(p, slot) { return .None }
     let prog = prog_for(p, slot)
     let rounds = effective_rounds(p)
     match try validate_progression(p, slot, prog, rounds) {
@@ -290,6 +355,7 @@ pub fn progression_error(p: BreathingProgram, slot: u64) -> Option<BreathError> 
 
 /// Base duration of one breathing round in ms (round 1, before variation).
 pub fn round_base_ms(p: BreathingProgram) -> u64 {
+    if p.protocol is .WimHof { return p.inhale_ms + p.exhale_ms }
     p.inhale_ms + p.hold_full_ms + p.exhale_ms + p.hold_empty_ms
 }
 
@@ -303,6 +369,7 @@ pub fn rounds_for_total(p: BreathingProgram, total_ms: u64) -> u64 {
 
 /// Effective number of rounds for validation, session and UI.
 pub fn effective_rounds(p: BreathingProgram) -> u64 {
+    if p.protocol is .WimHof { return p.rounds }
     match p.duration_mode {
         .Rounds => p.rounds,
         .Total => rounds_for_total(p, p.total_ms),
@@ -471,12 +538,20 @@ priv fn progressive_baseline(
 priv fn round_plan_at(
     p: BreathingProgram, round_index: u64, session_seed: u64, planned_elapsed_ms: u64
 ) -> [u64; 4] {
+    if p.protocol is .WimHof {
+        return [p.inhale_ms, 0u64, p.exhale_ms, 0u64]
+    }
     let out: [u64; 4] = [0u64, 0u64, 0u64, 0u64]
     let v = p.variation
     let random_on = v.enabled && v.amplitude_pct > 0u64 && round_index > 0u64
     let effective_seed = mix64(p.seed) ^ session_seed
     let slot = 0u64
     while slot < 4u64 {
+        if breath_phase_is_open(p, slot) {
+            out[slot] = 0u64
+            slot += 1u64
+            continue
+        }
         let baseline = progressive_baseline(p, slot, round_index, planned_elapsed_ms)
         if random_on && phase_varies(v, slot) {
             let d = vary(baseline, v.amplitude_pct, phase_rand(effective_seed, round_index, slot))

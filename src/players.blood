@@ -58,6 +58,71 @@ pub fn breath_player_fallback_name(domain: PhasedDomain, c: Copy) -> str {
     }
 }
 
+pub fn breath_player_name(session: core.BreathSession, domain: PhasedDomain, c: Copy) -> str {
+    if session.from_superset {
+        if session.routine_name.len() > 0u64 { session.routine_name.clone() } else { c.superset.clone() }
+    } else if session.protocol is .WimHof {
+        if session.routine_name.len() > 0u64 { session.routine_name.clone() } else { breath_player_fallback_name(domain, c) }
+    } else if !session.routine.is_empty() {
+        if session.routine_name.len() > 0u64 { session.routine_name.clone() } else { c.superset.clone() }
+    } else if session.program.name.len() > 0u64 {
+        session.program.name.clone()
+    } else {
+        breath_player_fallback_name(domain, c)
+    }
+}
+
+pub fn breath_player_phase_open(s: BreathPlayerState) -> bool {
+    core.breath_session_phase_open(s.session)
+}
+
+pub fn breath_player_session_has_open(s: BreathPlayerState) -> bool {
+    core.breath_session_has_open(s.session)
+}
+
+pub fn breath_player_phase_label(
+    s: BreathPlayerState, domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy
+) -> str {
+    if core.breath_session_in_wim_hof(s.session) {
+        match core.breath_session_wim_stage(s.session) {
+            1u64 => return c.wim_hof_retention.clone(),
+            2u64 => match s.session.state {
+                .Inhale => return c.wim_hof_recovery_inhale.clone(),
+                .Exhale => return c.wim_hof_recovery_exhale.clone(),
+                _ => {},
+            },
+            _ => {},
+        }
+    }
+    breath_state_label_for(s.session.state, domain, order, c)
+}
+
+pub fn breath_player_open_button_text(s: BreathPlayerState, c: Copy) -> str {
+    match s.session.state {
+        .HoldFull => c.hold_tap_button_full.clone(),
+        .HoldEmpty => c.hold_tap_button_empty.clone(),
+        _ => "",
+    }
+}
+
+priv fn breath_clock_text(seconds: u64) -> str {
+    let mins = seconds / 60u64
+    let secs = seconds % 60u64
+    let out: str = ""
+    out.push_u64(mins)
+    out.push(":")
+    if secs < 10u64 { out.push("0") }
+    out.push_u64(secs)
+    out
+}
+
+pub fn breath_player_timer_text(s: BreathPlayerState) -> str {
+    if breath_player_phase_open(s) {
+        return breath_clock_text(s.session.phase_elapsed_ms(s.now_ms) / 1000u64)
+    }
+    breath_player_seconds_text(s)
+}
+
 /// Maps a playback slot phase to the fixed semantic tone used by settings and synthesis.
 pub fn phased_phase_voice(
     domain: PhasedDomain, order: core.PhaseBlockOrder, phase: core.BreathState
@@ -147,6 +212,12 @@ pub fn breath_player_next_text_for(
     s: BreathPlayerState, domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy
 ) -> str {
     if s.session.state is .Done { return "" }
+    if breath_player_phase_open(s) {
+        if core.breath_session_in_wim_hof(s.session) {
+            return c.wim_hof_retention_hint.clone()
+        }
+        return c.hold_open_next_hint.clone()
+    }
     let label = match breath_player_next_state(s) {
         .Some(st) => breath_state_label_for(st, domain, order, c),
         .None => c.complete.clone(),
@@ -163,6 +234,18 @@ pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
 }
 
 pub fn breath_player_round_text_for(s: BreathPlayerState, domain: PhasedDomain, c: Copy) -> str {
+    if core.breath_session_in_wim_hof(s.session) {
+        let total = if s.session.protocol is .WimHof {
+            if s.session.cycles_total > 0u64 { s.session.cycles_total } else { 1u64 }
+        } else if s.session.block_index < s.session.routine.len() && s.session.routine[s.session.block_index].wim_cycles_total > 0u64 {
+            s.session.routine[s.session.block_index].wim_cycles_total
+        } else {
+            1u64
+        }
+        let cyc = core.breath_session_wim_cycle(s.session)
+        let cur = if cyc == 0u64 { 1u64 } else { cyc }
+        return "${c.wim_hof_cycle.clone()} ${cur} ${c.of} ${total}"
+    }
     let total = core.effective_rounds(s.session.program)
     let cur = if s.session.round == 0u64 {
         1u64
@@ -188,6 +271,10 @@ pub fn breath_player_rounds_done(s: BreathPlayerState) -> u64 {
     if s.session.state is .Done && !s.stopped {
         return total
     }
+    if s.session.protocol is .WimHof {
+        let cycles = core.breath_session_wim_cycles_done(s.session)
+        return if cycles > total { total } else { cycles }
+    }
     if s.session.rounds_completed > total { total } else { s.session.rounds_completed }
 }
 
@@ -196,6 +283,20 @@ pub fn breath_player_rounds_count_text(s: BreathPlayerState, c: Copy) -> str {
 }
 
 pub fn breath_player_rounds_count_text_for(s: BreathPlayerState, domain: PhasedDomain, c: Copy) -> str {
+    if core.breath_session_in_wim_hof(s.session) {
+        if s.session.state is .Done && s.session.protocol is .WimHof {
+            return "${c.wim_hof_cycles.clone()}: ${breath_player_rounds_done(s)} ${c.of} ${breath_player_rounds_total(s)}"
+        }
+        if s.session.state is .Prepare { return c.prepare.clone() }
+        match core.breath_session_wim_stage(s.session) {
+            1u64 => return c.wim_hof_retention.clone(),
+            2u64 => return c.wim_hof_recovery.clone(),
+            _ => {},
+        }
+        let breaths = core.breath_session_wim_breaths(s.session)
+        let cur = if s.session.round == 0u64 { 1u64 } else if s.session.round > breaths { breaths } else { s.session.round }
+        return "${c.wim_hof_breath.clone()} ${cur} ${c.of} ${breaths}"
+    }
     if !s.session.routine.is_empty() {
         let block = s.session.block_index + 1u64
         let blocks = s.session.routine.len()

@@ -85,6 +85,17 @@ pub fn breath_orb_opacity(kind: PhaseKind, progress: f32, reduced: bool) -> f32 
     orb_frame(kind, progress, reduced).opacity
 }
 
+priv fn orb_frame_open(kind: PhaseKind, pulse: f32, reduced: bool) -> OrbFrame {
+    match kind {
+        .HoldFull => OrbFrame {
+            scale: 1.0
+            opacity: if reduced { 0.86 } else { 0.82 + 0.14 * pulse }
+        },
+        .HoldEmpty => OrbFrame { scale: 0.0, opacity: 0.0 },
+        _ => orb_frame(kind, 0.0, reduced),
+    }
+}
+
 priv fn filled_circle(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, r: f32, ink: ui.Color, segments: u64) {
     if r <= 0.0 { return }
     let prev = ui.canvas.Pt.new(center.x + r, center.y)
@@ -108,30 +119,36 @@ priv fn inner_ring_r(size: ui.Size) -> f32 {
 
 priv fn ring_paint(
     mut c: ui.canvas.Ctx, center: ui.canvas.Pt, radius: f32, width: f32, progress: f32,
-    track_ink: ui.Color, lit_ink: ui.Color,
+    track_ink: ui.Color, lit_ink: ui.Color, pulse: f32,
 ) {
     let a0 = -PI * 0.5
     let a1 = PI * 1.5
-    let p = if progress < 0.0 { 0.0 } else if progress > 1.0 { 1.0 } else { progress }
     let track = ui.canvas.StrokeStyle { width, ink: track_ink, caps: ui.CAP_ROUND }
-    let lit = ui.canvas.StrokeStyle { width, ink: lit_ink, caps: ui.CAP_ROUND }
     ui.canvas.Ctx.ring(mut c, center, radius, a0, a1, 1.0, track)
+    if progress < 0.0 {
+        let start = a0 + TAU * pulse
+        let lit = ui.canvas.StrokeStyle { width, ink: lit_ink, caps: ui.CAP_ROUND }
+        ui.canvas.Ctx.ring(mut c, center, radius, start, start + TAU * 0.28, 1.0, lit)
+        return
+    }
+    let p = if progress > 1.0 { 1.0 } else { progress }
+    let lit = ui.canvas.StrokeStyle { width, ink: lit_ink, caps: ui.CAP_ROUND }
     ui.canvas.Ctx.ring(mut c, center, radius, a0, a1, p, lit)
 }
 
 /// Inner ring tracks the current phase/set; the larger ring against it tracks the whole session.
-/// Tracks and filled arcs keep >= 3:1 contrast against their neighbors in both themes.
+/// Negative progress means an indeterminate open hold: no fake fraction is drawn.
 priv fn rings_paint(
     mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, total_progress: f32,
-    look: venule.Look, dark: bool,
+    look: venule.Look, dark: bool, pulse: f32,
 ) {
     if !(size.w > 0.0 && size.h > 0.0) { return }
     let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
     let track = if dark { look.ink } else { ui.Color.from_rgb(LIGHT_RING_TRACK_RGB, 1.0) }
     ring_paint(mut c, center, outer_ring_r(size), ORB_OUTER_W, total_progress,
-        track, look.accent)
+        track, look.accent, pulse)
     ring_paint(mut c, center, inner_ring_r(size), ORB_RING_W, progress,
-        track, look.accent)
+        track, look.accent, pulse)
 }
 
 const PLAYER_RING_SIZE: f32 = 240.0
@@ -199,19 +216,27 @@ priv fn summary_elapsed(mut v: venule.View<Msg>, value: str) {
 /// Shared player ring component: strength and breathing use the same stack, ring geometry and optional center orb.
 priv fn player_ring_paint(
     mut c: ui.canvas.Ctx, size: ui.Size, progress: f32, total_progress: f32,
-    orb: Option<OrbFrame>, look: venule.Look, dark: bool,
+    orb: Option<OrbFrame>, look: venule.Look, dark: bool, pulse: f32,
 ) {
     if !(size.w > 0.0 && size.h > 0.0) { return }
+    let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
+    let orb_max = std.num.max<f32>(4.0, inner_ring_r(size) - ORB_RING_W - 6.0)
     if orb is .Some(frame) {
-        let center = ui.canvas.Pt.new(size.w * 0.5, size.h * 0.5)
-        let orb_max = std.num.max<f32>(4.0, inner_ring_r(size) - ORB_RING_W - 6.0)
+        if progress < 0.0 && frame.scale <= 0.0 {
+            // Empty-lung open hold: a hollow pulsing margin keeps the orb alive.
+            let st = ui.canvas.StrokeStyle {
+                width: 3.0, ink: look.accent, caps: ui.CAP_ROUND
+            }
+            let r = orb_max * (0.56 + 0.08 * pulse)
+            ui.canvas.Ctx.ring(mut c, center, r, -PI * 0.5, PI * 1.5, 1.0, st)
+        }
         filled_circle(mut c, center, orb_max * frame.scale, look.accent.with_alpha(frame.opacity), ORB_SEGMENTS)
     }
-    rings_paint(mut c, size, progress, total_progress, look, dark)
+    rings_paint(mut c, size, progress, total_progress, look, dark, pulse)
 }
 
 priv fn player_ring_open(
-    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>, pulse: f32,
 ) -> RingStage {
     let look = v.look
     let dark = v.dark
@@ -220,7 +245,7 @@ priv fn player_ring_open(
     let slot = v.ui.open_col("orb_center", ui.Box { w: .Fill, h: .Hug, align: .Center })
     let stack = v.ui.open_stack("orb_stack", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } })
     v.ui.canvas("orb", box, |mut c, _| {
-        player_ring_paint(mut c, box, progress, total_progress, orb, look, dark)
+        player_ring_paint(mut c, box, progress, total_progress, orb, look, dark, pulse)
     })
     v.ui.decorative()
     RingStage { stack, slot }
@@ -260,9 +285,9 @@ priv fn player_head(
 }
 
 priv fn player_ring_stage(
-    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+    mut v: venule.View<Msg>, progress: f32, total_progress: f32, orb: Option<OrbFrame>, pulse: f32,
 ) {
-    let stage = player_ring_open(mut v, progress, total_progress, orb)
+    let stage = player_ring_open(mut v, progress, total_progress, orb, pulse)
     player_ring_close(mut v, move stage)
 }
 
@@ -293,7 +318,7 @@ priv fn player_info(
 
 priv fn player_card(
     mut v: venule.View<Msg>, title: str, subtitle: str,
-    progress: f32, total_progress: f32, orb: Option<OrbFrame>,
+    progress: f32, total_progress: f32, orb: Option<OrbFrame>, pulse: f32,
     main_text: str, phase_text: str, next_text: str, warn: bool,
 ) {
     let look = v.look
@@ -302,9 +327,9 @@ priv fn player_card(
         player_head(mut v, title, subtitle, look, scale)
         if scale > 1.0 {
             player_info(mut v, main_text, phase_text, next_text, warn, look, scale)
-            player_ring_stage(mut v, progress, total_progress, orb)
+            player_ring_stage(mut v, progress, total_progress, orb, pulse)
         } else {
-            player_ring_stage(mut v, progress, total_progress, orb)
+            player_ring_stage(mut v, progress, total_progress, orb, pulse)
             player_info(mut v, main_text, phase_text, next_text, warn, look, scale)
         }
     }
@@ -530,19 +555,7 @@ priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
             }
         },
         .SoundPicker { tone } => "${phase_tone_label(tone, sound_domain_for_settings(s), c)} · ${c.sound.clone()}",
-        .BreathPlayer => {
-            if s.breath_player.session.routine.is_empty() {
-                if s.breath_player.session.program.name.len() > 0u64 {
-                    s.breath_player.session.program.name.clone()
-                } else {
-                    breath_player_fallback_name(s.breath_player.domain, c)
-                }
-            } else if s.breath_player.session.routine_name.len() > 0u64 {
-                s.breath_player.session.routine_name.clone()
-            } else {
-                c.superset.clone()
-            }
-        },
+        .BreathPlayer => breath_player_name(s.breath_player.session, s.breath_player.domain, c),
         .StrengthPlayer => strength_player_program_text(s.strength_player, c),
         _ => screen_title(route, c),
     }
@@ -1415,11 +1428,151 @@ priv fn draw_strength_order_block(ed: BreathEditorState, mut v: venule.View<Msg>
     }
 }
 
+priv fn draw_wim_hof_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let ed = s.breath_editor
+    let d = ed.draft
+    let err = breath_validation(d)
+    v.page { v =>
+        v.card { v =>
+            labeled_field(mut v, c.optional_name, d.name, { move value =>
+                Msg.BreathEdit { msg: BreathEditorMsg.SetName { value } }
+            })
+        }
+        match err {
+            .Some(e) => { v.card { v => v.problem(breath_error_text(e, c)) } },
+            .None => {},
+        }
+        v.card { v =>
+            section_title(mut v, c.wim_hof_protocol)
+            v.note(c.wim_hof_flow)
+            v.note(c.wim_hof_safety)
+            number_control(mut v, "breath.rounds", c.wim_hof_breaths, number_u64_text(d.rounds), ed.number_draft, false,
+                d.rounds > MIN_ROUNDS, d.rounds < MAX_ROUNDS,
+                Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Rounds, edit } } },
+                c.decrease, c.increase)
+            number_control(mut v, "breath.inhale", "${c.inhale.clone()} (s)", fmt_ms(d.inhale_ms), ed.number_draft, true,
+                d.inhale_ms > MIN_PHASE_MS, d.inhale_ms < core.MAX_PHASE_MS,
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: -500i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: .Inhale, delta_ms: 500i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Inhale, edit } } },
+                c.decrease, c.increase)
+            number_control(mut v, "breath.exhale", "${c.exhale.clone()} (s)", fmt_ms(d.exhale_ms), ed.number_draft, true,
+                d.exhale_ms > MIN_PHASE_MS, d.exhale_ms < core.MAX_PHASE_MS,
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: .Exhale, delta_ms: -500i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: .Exhale, delta_ms: 500i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Exhale, edit } } },
+                c.decrease, c.increase)
+            number_control(mut v, "breath.cycles", c.wim_hof_cycles, number_u64_text(d.cycles), ed.number_draft, false,
+                d.cycles > 1u64, d.cycles < core.MAX_CYCLES,
+                Msg.BreathEdit { msg: BreathEditorMsg.StepCycles { delta: -1i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepCycles { delta: 1i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Cycles, edit } } },
+                c.decrease, c.increase)
+            number_control(mut v, "breath.hold_full", c.wim_hof_recovery_hold, fmt_ms(d.hold_full_ms), ed.number_draft, true,
+                d.hold_full_ms > 0u64, d.hold_full_ms < core.MAX_PHASE_MS,
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: -500i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: .HoldFull, delta_ms: 500i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .HoldFull, edit } } },
+                c.decrease, c.increase)
+            draw_breath_prepare(ed, mut v, c)
+            v.note("${c.wim_hof_retention.clone()}: ${c.hold_until_tap.clone()}")
+            let fixed = (d.inhale_ms + d.exhale_ms) * d.rounds + d.inhale_ms + d.hold_full_ms + d.exhale_ms
+            v.note("${c.wim_hof_timed_cycle.clone()}: ${fmt_ms(fixed)} s")
+        }
+    }
+}
+
+priv fn breath_number_field_for(slot: BreathPhaseSlot) -> BreathNumberField {
+    match slot {
+        .Inhale => .Inhale,
+        .HoldFull => .HoldFull,
+        .Exhale => .Exhale,
+        .HoldEmpty => .HoldEmpty,
+    }
+}
+
+priv fn draw_breath_prepare(ed: BreathEditorState, mut v: venule.View<Msg>, c: Copy) {
+    let d = ed.draft
+    number_control(mut v, "breath.prepare", c.prepare_field, fmt_ms(d.prepare_ms), ed.number_draft, true,
+        d.prepare_ms > 0u64, d.prepare_ms < MAX_PREPARE_SECONDS * 1000u64,
+        Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: -1i64 } },
+        Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: 1i64 } },
+        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Prepare, edit } } },
+        c.decrease, c.increase)
+}
+
+priv fn draw_breath_rounds_number(ed: BreathEditorState, rounds_label: str, mut v: venule.View<Msg>, c: Copy) {
+    let d = ed.draft
+    number_control(mut v, "breath.rounds", rounds_label, number_u64_text(d.rounds), ed.number_draft, false,
+        d.rounds > MIN_ROUNDS, d.rounds < MAX_ROUNDS,
+        Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
+        Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
+        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Rounds, edit } } },
+        c.decrease, c.increase)
+}
+
+priv fn draw_breath_phase_row(ed: BreathEditorState, slot: BreathPhaseSlot, mut v: venule.View<Msg>, c: Copy) {
+    let d = ed.draft
+    let label = phase_label(slot, ed.domain, ed.strength_order, c)
+    let key = breath_phase_key(slot)
+    let open_phase = breath_phase_is_open(d, slot)
+    if open_phase {
+        v.note("${label.clone()}: ${c.hold_open_next_hint.clone()}")
+    } else {
+        number_control(mut v, key, "${label} (s)", fmt_ms(breath_phase_ms(d, slot)), ed.number_draft, true,
+            breath_phase_ms(d, slot) > breath_phase_floor(slot), true,
+            Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: -500i64 } },
+            Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: 500i64 } },
+            { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: breath_number_field_for(slot), edit } } },
+            c.decrease, c.increase)
+    }
+    if ed.domain is .Breathing && (slot is .HoldFull || slot is .HoldEmpty) {
+        choice_tabs(mut v, "hold_mode ${key}", [c.hold_timed.clone(), c.hold_until_tap.clone()],
+            if open_phase { 1u64 } else { 0u64 }, { pick =>
+            Msg.BreathEdit { msg: BreathEditorMsg.SetHoldMode { phase: slot, mode: if pick == 0u64 { .Timed } else { .UntilTap } } }
+        })
+        if open_phase { v.note(c.hold_until_tap_hint) }
+    }
+}
+
+priv fn draw_breath_rounds_control(ed: BreathEditorState, mut v: venule.View<Msg>, c: Copy) {
+    let d = ed.draft
+    let domain = ed.domain
+    let rounds_label = if domain is .Strength { c.reps.clone() } else { c.rounds.clone() }
+    if core.breath_program_has_open(d) {
+        v.note(c.hold_open_rounds_only)
+        draw_breath_rounds_number(ed, rounds_label, mut v, c)
+        return
+    }
+    let rounds_tab = if domain is .Strength { c.reps.clone() } else { c.mode_rounds.clone() }
+    choice_tabs(mut v, "breath_mode_tabs", [rounds_tab, c.mode_total.clone()],
+        match d.duration_mode { .Rounds => 0u64, .Total => 1u64 }, { pick =>
+        Msg.BreathEdit { msg: BreathEditorMsg.SetDurationMode { mode: if pick == 0u64 { .Rounds } else { .Total } } }
+    })
+    match d.duration_mode {
+        .Rounds => { draw_breath_rounds_number(ed, rounds_label, mut v, c) },
+        .Total => {
+            number_control(mut v, "breath.total", c.total_field, fmt_ms(d.total_ms), ed.number_draft, true,
+                d.total_ms > core.MIN_TOTAL_MS, d.total_ms < core.MAX_TOTAL_MS,
+                Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: -15000i64 } },
+                Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: 15000i64 } },
+                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Total, edit } } },
+                c.decrease, c.increase)
+        },
+    }
+}
+
 priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
     let ed = s.breath_editor
     let d = ed.draft
     let domain = ed.domain
     let order = ed.strength_order
+    if d.protocol is .WimHof && domain is .Breathing {
+        draw_wim_hof_editor(s, mut v, c)
+        return
+    }
     let err = breath_validation(d)
     v.page { v =>
         v.card { v =>
@@ -1437,73 +1590,31 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
             }
             if domain is .Strength { draw_strength_order_block(ed, mut v, c) }
             let slots: [BreathPhaseSlot] = [.Inhale, .HoldFull, .Exhale, .HoldEmpty]
-            for slot in slots {
-                let label = phase_label(slot, domain, order, c)
-                let ms = breath_phase_ms(d, slot)
-                let floor = breath_phase_floor(slot)
-                let key = match slot {
-                    .Inhale => "breath.inhale",
-                    .HoldFull => "breath.hold_full",
-                    .Exhale => "breath.exhale",
-                    .HoldEmpty => "breath.hold_empty",
-                }
-                number_control(mut v, key, "${label} (s)", fmt_ms(ms), ed.number_draft, true, ms > floor, true,
-                    Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: -500i64 } },
-                    Msg.BreathEdit { msg: BreathEditorMsg.StepPhase { phase: slot, delta_ms: 500i64 } },
-                    { move edit =>
-                        let field: BreathNumberField = match slot {
-                            .Inhale => .Inhale,
-                            .HoldFull => .HoldFull,
-                            .Exhale => .Exhale,
-                            .HoldEmpty => .HoldEmpty,
-                        }
-                        Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field, edit } }
-                    }, c.decrease, c.increase)
-            }
+            for slot in slots { draw_breath_phase_row(ed, slot, mut v, c) }
             v.note(c.duration_mode)
-            let rounds_tab = if domain is .Strength { c.reps.clone() } else { c.mode_rounds.clone() }
-            choice_tabs(mut v, "breath_mode_tabs", [rounds_tab, c.mode_total.clone()],
-                match d.duration_mode { .Rounds => 0u64, .Total => 1u64 }, { pick =>
-                Msg.BreathEdit { msg: BreathEditorMsg.SetDurationMode { mode: if pick == 0u64 { .Rounds } else { .Total } } }
-            })
-            match d.duration_mode {
-                .Rounds => {
-                    let rounds_label = if domain is .Strength { c.reps.clone() } else { c.rounds.clone() }
-                    number_control(mut v, "breath.rounds", rounds_label, number_u64_text(d.rounds), ed.number_draft, false,
-                        d.rounds > MIN_ROUNDS, d.rounds < MAX_ROUNDS,
-                        Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: -1i64 } },
-                        Msg.BreathEdit { msg: BreathEditorMsg.StepRounds { delta: 1i64 } },
-                        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Rounds, edit } } },
-                        c.decrease, c.increase)
-                },
-                .Total => {
-                    number_control(mut v, "breath.total", c.total_field, fmt_ms(d.total_ms), ed.number_draft, true,
-                        d.total_ms > core.MIN_TOTAL_MS, d.total_ms < core.MAX_TOTAL_MS,
-                        Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: -15000i64 } },
-                        Msg.BreathEdit { msg: BreathEditorMsg.StepTotal { delta_ms: 15000i64 } },
-                        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Total, edit } } },
-                        c.decrease, c.increase)
-                },
-            }
+            draw_breath_rounds_control(ed, mut v, c)
             match err {
                 .Some(.RoundsOutOfRange) => { v.problem(breath_error_text_for(.RoundsOutOfRange, domain, order, c)) },
                 .Some(.TotalOutOfRange) => { v.problem(breath_error_text(.TotalOutOfRange, c)) },
+                .Some(.OpenHoldNeedsRounds) => { v.problem(breath_error_text(.OpenHoldNeedsRounds, c)) },
+                .Some(.CyclesOutOfRange) => { v.problem(breath_error_text(.CyclesOutOfRange, c)) },
                 _ => {},
             }
-            number_control(mut v, "breath.prepare", c.prepare_field, fmt_ms(d.prepare_ms), ed.number_draft, true,
-                d.prepare_ms > 0u64, d.prepare_ms < MAX_PREPARE_SECONDS * 1000u64,
-                Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: -1i64 } },
-                Msg.BreathEdit { msg: BreathEditorMsg.StepPrepare { delta_seconds: 1i64 } },
-                { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .Prepare, edit } } },
-                c.decrease, c.increase)
-            let total_label = if domain is .Strength { c.rep_total.clone() } else { c.round_total.clone() }
-            v.note("${total_label}: ${fmt_ms(breath_preview_total(d))} s")
-            match d.duration_mode {
-                .Rounds => { v.note("${c.total_duration}: ${fmt_ms(core.effective_total_ms(d))} s") },
-                .Total => {
-                    let count_label = if domain is .Strength { c.reps.clone() } else { c.rounds.clone() }
-                    v.note("${count_label}: ${core.effective_rounds(d)} · ${c.actual_total}: ${fmt_ms(core.effective_total_ms(d))} s")
-                },
+            draw_breath_prepare(ed, mut v, c)
+            if !core.breath_program_has_open(d) {
+                let total_label = if domain is .Strength { c.rep_total.clone() } else { c.round_total.clone() }
+                v.note("${total_label}: ${fmt_ms(breath_preview_total(d))} s")
+            }
+            if core.breath_program_has_open(d) {
+                v.note("${c.open_holds_timed_total}: ${fmt_ms(core.effective_total_ms(d))} s")
+            } else {
+                match d.duration_mode {
+                    .Rounds => { v.note("${c.total_duration}: ${fmt_ms(core.effective_total_ms(d))} s") },
+                    .Total => {
+                        let count_label = if domain is .Strength { c.reps.clone() } else { c.rounds.clone() }
+                        v.note("${count_label}: ${core.effective_rounds(d)} · ${c.actual_total}: ${fmt_ms(core.effective_total_ms(d))} s")
+                    },
+                }
             }
         }
         draw_breath_variation_card(ed, err, mut v, c)
@@ -1522,10 +1633,13 @@ priv fn draw_breath_variation_card(
         setting_switch(mut v, c.variation, d.variation.enabled, Msg.BreathEdit { msg: BreathEditorMsg.ToggleVariation })
         if d.variation.enabled {
             v.note(c.variation_phases)
+            let open_full = breath_phase_is_open(d, .HoldFull)
+            let open_empty = breath_phase_is_open(d, .HoldEmpty)
             v.check(phase_label(.Inhale, domain, order, c), d.variation.inhale, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .Inhale } })
-            v.check(phase_label(.HoldFull, domain, order, c), d.variation.hold_full, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldFull } })
+            if !open_full { v.check(phase_label(.HoldFull, domain, order, c), d.variation.hold_full, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldFull } }) }
             v.check(phase_label(.Exhale, domain, order, c), d.variation.exhale, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .Exhale } })
-            v.check(phase_label(.HoldEmpty, domain, order, c), d.variation.hold_empty, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldEmpty } })
+            if !open_empty { v.check(phase_label(.HoldEmpty, domain, order, c), d.variation.hold_empty, Msg.BreathEdit { msg: BreathEditorMsg.TogglePhase { phase: .HoldEmpty } }) }
+            if open_full || open_empty { v.note(c.variation_open_phase_disabled) }
             number_control(mut v, "breath.amplitude", "${c.amplitude.clone()} (%)", number_u64_text(d.variation.amplitude_pct), ed.number_draft, false,
                 d.variation.amplitude_pct > 0u64, d.variation.amplitude_pct < MAX_AMPLITUDE_PCT,
                 Msg.BreathEdit { msg: BreathEditorMsg.SetAmplitude { pct: if d.variation.amplitude_pct >= 5u64 { d.variation.amplitude_pct - 5u64 } else { 0u64 } } },
@@ -1653,7 +1767,10 @@ priv fn draw_breath_progression(s: State, mut v: venule.View<Msg>, c: Copy) {
     v.card { v =>
         section_title(mut v, c.progression)
         v.note(c.progression_hint)
+        let any_open = breath_phase_is_open(d, .HoldFull) || breath_phase_is_open(d, .HoldEmpty)
+        if any_open { v.note(c.prog_open_phase_disabled) }
         for slot in slots {
+            if breath_phase_is_open(d, slot) { continue }
             let open = ed.prog_open == breath_prog_slot_index(slot)
             expandable_summary_row(mut v, "prog row ${breath_phase_key(slot)}", phase_label(slot, domain, order, c),
                 breath_prog_summary_for(d, slot, domain, c), true,
@@ -1806,7 +1923,12 @@ priv fn draw_superset_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
                 Msg.SupersetEdit { msg: SupersetEditorMsg.SetName { value } }
             })
             if err is .None {
-                v.note("${c.estimate}: ${fmt_ms(superset_estimate_ms(ed, s.library))} s")
+                let estimate = fmt_ms(superset_estimate_ms(ed, s.library))
+                if superset_has_open(ed, s.library) {
+                    v.note("${c.open_holds_timed_total}: ${estimate} s")
+                } else {
+                    v.note("${c.estimate}: ${estimate} s")
+                }
             }
         }
         section_title(mut v, c.blocks)
@@ -1851,42 +1973,67 @@ priv fn draw_superset_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
     }
 }
 
+priv fn draw_breath_player_summary(bp: BreathPlayerState, mut v: venule.View<Msg>, c: Copy) {
+    let look = v.look
+    let hero = summary_hero_open(mut v)
+    v.card { v =>
+        section_title(mut v, c.summary)
+        v.styled(if bp.stopped { c.stopped.clone() } else { c.complete.clone() }, ui.Style {
+            font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD), color: .Some(look.ink)
+        })
+        v.note(c.elapsed)
+        summary_elapsed(mut v, breath_player_elapsed_text(bp))
+        let count_label = if bp.domain is .Strength {
+            c.reps.clone()
+        } else if core.breath_session_all_wim_hof(bp.session) {
+            c.wim_hof_cycles.clone()
+        } else {
+            c.rounds.clone()
+        }
+        summary_row(mut v, count_label, "${breath_player_rounds_done(bp)} ${c.of} ${breath_player_rounds_total(bp)}")
+        v.button(c.finish, Msg.Finish)
+    }
+    v.ui.end(move hero)
+}
+
+priv fn draw_breath_player_run(bp: BreathPlayerState, mut v: venule.View<Msg>, c: Copy) {
+    let hero = player_hero_open(mut v)
+    let kind = breath_player_kind(bp.session.state)
+    let open = breath_player_phase_open(bp)
+    let progress = breath_player_progress(bp)
+    let ring_progress = if open { -1.0 } else { progress }
+    let total_progress = if breath_player_session_has_open(bp) { -1.0 } else { breath_player_total_progress(bp) }
+    let pulse_ms = if open { bp.session.phase_elapsed_ms(bp.now_ms) } else { bp.session.elapsed_ms(bp.now_ms) }
+    let pulse = if bp.reduced_motion { 0.5 } else {
+        0.5 + 0.5 * std.f32.sin(TAU * (pulse_ms % 4000u64).to_f32() / 4000.0)
+    }
+    let orb = if open { orb_frame_open(kind, pulse, bp.reduced_motion) } else { orb_frame(kind, progress, bp.reduced_motion) }
+    player_card(mut v, breath_player_round_text_for(bp, bp.domain, c),
+        breath_player_rounds_count_text_for(bp, bp.domain, c),
+        ring_progress, total_progress, .Some(orb), pulse,
+        breath_player_timer_text(bp),
+        breath_player_phase_label(bp, bp.domain, bp.strength_order, c),
+        breath_player_next_text_for(bp, bp.domain, bp.strength_order, c), false)
+    v.ui.end(move hero)
+    let controls = player_controls_open(mut v)
+    if open && !bp.session.paused {
+        v.button(breath_player_open_button_text(bp, c), Msg.BreathOpenTap)
+    }
+    player_controls(mut v, bp.session.paused, false, c)
+    if core.breath_session_in_wim_hof(bp.session) { v.note(c.wim_hof_safety) }
+    v.ui.end(move controls)
+}
+
 priv fn draw_breath_player(s: State, mut v: venule.View<Msg>, c: Copy) {
     let bp = s.breath_player
-    let look = v.look
     if !(bp.session.state is .Done) && !bp.stopped && !bp.session.paused {
         v.every("tick", 100u64, Msg.Tick)
     }
     let body = player_body_open(mut v)
     if bp.session.state is .Done {
-        let hero = summary_hero_open(mut v)
-        v.card { v =>
-            section_title(mut v, c.summary)
-            v.styled(if bp.stopped { c.stopped.clone() } else { c.complete.clone() }, ui.Style {
-                font: ui.Font.sized(look.text, ui.FACE_SEMIBOLD), color: .Some(look.ink)
-            })
-            v.note(c.elapsed)
-            summary_elapsed(mut v, breath_player_elapsed_text(bp))
-            let count_label = if bp.domain is .Strength { c.reps.clone() } else { c.rounds.clone() }
-            summary_row(mut v, count_label, "${breath_player_rounds_done(bp)} ${c.of} ${breath_player_rounds_total(bp)}")
-            v.button(c.finish, Msg.Finish)
-        }
-        v.ui.end(move hero)
+        draw_breath_player_summary(bp, mut v, c)
     } else {
-        let hero = player_hero_open(mut v)
-        let kind = breath_player_kind(bp.session.state)
-        let progress = breath_player_progress(bp)
-        player_card(mut v, breath_player_round_text_for(bp, bp.domain, c),
-            breath_player_rounds_count_text_for(bp, bp.domain, c),
-            progress, breath_player_total_progress(bp),
-            .Some(orb_frame(kind, progress, bp.reduced_motion)),
-            breath_player_seconds_text(bp),
-            breath_state_label_for(bp.session.state, bp.domain, bp.strength_order, c),
-            breath_player_next_text_for(bp, bp.domain, bp.strength_order, c), false)
-        v.ui.end(move hero)
-        let controls = player_controls_open(mut v)
-        player_controls(mut v, bp.session.paused, false, c)
-        v.ui.end(move controls)
+        draw_breath_player_run(bp, mut v, c)
     }
     v.ui.end(move body)
 }
@@ -1945,7 +2092,7 @@ priv fn draw_strength_player(s: State, mut v: venule.View<Msg>, c: Copy) {
             strength_player_next_text(sp, c)
         }
         player_card(mut v, strength_player_item_text(sp), strength_player_set_text(sp, c),
-            strength_player_progress(sp), strength_player_total_progress(sp), .None,
+            strength_player_progress(sp), strength_player_total_progress(sp), .None, 0.0,
             main_text, phase_text, next_text, warn)
         v.ui.end(move hero)
         let controls = player_controls_open(mut v)
@@ -2039,20 +2186,36 @@ priv fn draw_new_strength_sheet(mut v: venule.View<Msg>, c: Copy) {
 
 priv fn draw_breath_templates(mut v: venule.View<Msg>, c: Copy) {
     v.page { v =>
+        let look = v.look
         v.quiet_button(c.from_scratch, Msg.NewBreathScratch)
         let templates = core.breathing_templates()
         if templates.len() > 0u64 {
-            v.note(c.templates)
+            section_title(mut v, c.templates)
+            let pill_style = v.ui.style(ui.Style {
+                font: ui.Font.sized(look.small, ui.FACE_MEDIUM)
+                color: .Some(look.ink)
+                bg: .Some(look.accent.with_alpha(0.16))
+                radius: 99.0
+                pad: ui.Insets.xy(10.0, 4.0)
+            })
             let i = 0u64
             while i < templates.len() {
                 let t = templates[i]
                 let p = t.program
-                let id = p.id.clone()
+                let id = p.id
                 let name = breath_template_name(id, c)
                 v.quiet_button(if name.len() > 0u64 { name } else { p.name.clone() }, Msg.NewBreathTemplate { index: i })
-                v.note("${c.template_purpose_label.clone()}: ${breath_purpose_list(t.purposes, c)}")
+                let tags = v.ui.open_row("template tags ${i}", ui.Box {
+                    w: .Fill, h: .Hug, gap: 6.0, align: .Center,
+                })
+                let j = 0u64
+                while j < t.purposes.len() {
+                    v.ui.text_box("tag ${j}", breath_purpose_label(t.purposes[j], c), .Hug, .Hug, pill_style)
+                    j += 1u64
+                }
+                v.ui.end(move tags)
                 let how = breath_template_how(id, c)
-                if how.len() > 0u64 { v.note("${c.template_how_label.clone()}: ${how}") }
+                if how.len() > 0u64 { v.note(how) }
                 v.note(breath_summary(p, c))
                 i += 1u64
             }

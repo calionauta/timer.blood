@@ -567,6 +567,30 @@
         "at": "2026-12-28T10:28:10Z",
         "by": "agent"
       }
+    },
+    {
+      "id": "QCU-27",
+      "title": "Add generic open holds to breathing programs and complete Wim Hof timer",
+      "state": "todo",
+      "group": "QCU",
+      "at": "2026-12-28T13:25:26Z",
+      "by": "agent",
+      "desc": "## Problem\n\nBreathing programs only support timed holds. Some practices need a hold that waits for the person to tap when ready. Separately, the official Wim Hof protocol is: 30 deep breaths → retention until the urge to breathe → recovery breath held 15 s → repeat 3–4 cycles. The current Wim Hof template only times the 30 breaths; retention is text-only and there is no recovery hold or cycle. A fixed deadline is wrong for retention: the protocol and the 2024 RCT let the participant end retention when they can no longer hold, and the official guidance says longer retention is not the goal.\n\n## Proposal\n\n### 1. Generic open holds (for any breathing program)\n\n- A hold mode is attached independently to each hold phase: `BreathHoldMode = Timed | UntilTap` on both `HoldFull` and `HoldEmpty`. The user can make either hold open-ended — full, empty, or both; a normal program can repeat it every round.\n- Model/codec: add the mode to the existing hold phases with defaults `Timed`, so existing saved programs and JSON remain valid. Validation accepts open holds; duration/progression/random variation for an open phase are disabled because they have no time base.\n- Editor: for **Segure** and **Segure vazio**, a per-phase selector `Tempo` / `Até tocar` (EN `Timed` / `Until tap`). When open, the seconds field is replaced by an “até tocar” indicator. If any hold is open, `Duração por` uses `Voltas` only and switching to `Total` is disabled with a hint (total time is unpredictable).\n- Session/player: open phase has no deadline and never auto-advances. It counts up active hold time; a primary button ends it (`Preciso respirar` on empty hold, `Soltar o ar` on full hold, or a neutral `Continuar` fallback). Pause freezes the count-up, Skip ends the open phase, Stop still confirms, and no countdown warnings play; tap emits the next phase events.\n- Orb/rings: full open hold keeps the full orb alive with slow pulsing margins; empty open hold keeps the empty orb with pulsing ring/margins. Phase/session progress rings switch to indeterminate (no fake fraction), timer shows count-up, and reduced motion renders the orb static.\n- Snapshot/resume preserves both the open phase and its accumulated active hold time, awaiting a tap after restore. Cue planner emits entry and next-phase cues without scheduled end cues.\n- Works wherever breathing programs run, including supersets/rotinas.\n\n### 2. Wim Hof template uses the generic open hold\n\n- The Wim Hof macro-cycle is a protocol template: per cycle, 30 breaths (2 s in / 2 s out) → one generic open empty hold (`UntilTap`) → recovery (deep inhale, 15 s timed full hold, release), repeated 4 cycles.\n- Keep the standard 4-phase program model and editor unchanged except for the per-hold mode above. Wim Hof gets a compact config (breaths, tempo, cycles, recovery hold) because its macro-cycle cannot be expressed as a single 4-phase round.\n- Update copy, docs, tests, history and resume. Safety copy: seated or lying down, never in or near water or driving, stop if dizzy; no scoring or max-hold gamification (hold until the urge to breathe, not maximum time).\n\n## Out of scope\n\nGeneral multi-block program editor for arbitrary protocols; other templates keep their current model.",
+      "notes": [
+        {
+          "at": "2026-12-28T13:33:58Z",
+          "by": "agent",
+          "text": "Refined: open hold is a generic per-hold mode for any breathing program (full, empty, or both), not a Wim Hof-only feature; Wim Hof uses it as one step of its cycle."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T14:12:58Z",
+          "by": "human",
+          "from": "proposed",
+          "to": "todo"
+        }
+      ]
     }
   ]
 }

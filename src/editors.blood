@@ -40,6 +40,7 @@ pub enum BreathNumberField {
     Total
     Prepare
     Amplitude
+    Cycles
     ProgStep { phase: BreathPhaseSlot }
     ProgEvery { phase: BreathPhaseSlot }
     ProgFrom { phase: BreathPhaseSlot }
@@ -54,6 +55,9 @@ pub enum BreathEditorMsg {
     SetPhase { phase: BreathPhaseSlot, ms: u64 }
     StepRounds { delta: i64 }
     SetRounds { rounds: u64 }
+    StepCycles { delta: i64 }
+    SetCycles { cycles: u64 }
+    SetHoldMode { phase: BreathPhaseSlot, mode: core.BreathHoldMode }
     SetDurationMode { mode: core.BreathDurationMode }
     StepTotal { delta_ms: i64 }
     SetTotal { ms: u64 }
@@ -87,6 +91,7 @@ pub struct BreathPreviewPhase {
     pub phase: BreathPhaseSlot
     pub ms: u64
     pub varies: bool
+    pub open: bool = false
 }
 
 @derive(std.Json)
@@ -172,6 +177,22 @@ pub fn breath_phase_ms(p: core.BreathingProgram, phase: BreathPhaseSlot) -> u64 
     }
 }
 
+pub fn breath_phase_is_open(p: core.BreathingProgram, phase: BreathPhaseSlot) -> bool {
+    match phase {
+        .HoldFull => p.hold_full_mode is .UntilTap,
+        .HoldEmpty => p.hold_empty_mode is .UntilTap,
+        _ => false,
+    }
+}
+
+pub fn breath_phase_hold_mode(p: core.BreathingProgram, phase: BreathPhaseSlot) -> core.BreathHoldMode {
+    match phase {
+        .HoldFull => p.hold_full_mode,
+        .HoldEmpty => p.hold_empty_mode,
+        _ => .Timed,
+    }
+}
+
 pub fn breath_phase_label(phase: BreathPhaseSlot, c: Copy) -> str {
     match phase {
         .Inhale => c.inhale.clone(),
@@ -237,6 +258,8 @@ pub fn breath_error_text_for(
         } else {
             c.error_prog_two_rounds.clone()
         },
+        .OpenHoldNeedsRounds => c.error_open_hold_rounds.clone(),
+        .CyclesOutOfRange => c.error_cycles.clone(),
     }
 }
 
@@ -266,6 +289,7 @@ pub fn breath_prog_summary(p: core.BreathingProgram, phase: BreathPhaseSlot, c: 
 pub fn breath_prog_summary_for(
     p: core.BreathingProgram, phase: BreathPhaseSlot, domain: PhasedDomain, c: Copy
 ) -> str {
+    if breath_phase_is_open(p, phase) { return c.hold_until_tap.clone() }
     let prog = breath_prog(p, phase)
     if !prog.enabled { return c.prog_off.clone() }
     let out: str = ""
@@ -322,6 +346,7 @@ pub fn breath_prog_preview_line(p: core.BreathingProgram, phase: BreathPhaseSlot
 pub fn breath_prog_preview_line_for(
     p: core.BreathingProgram, phase: BreathPhaseSlot, domain: PhasedDomain, c: Copy
 ) -> str {
+    if breath_phase_is_open(p, phase) { return "${breath_phase_label(phase, c)}: ${c.hold_until_tap.clone()}" }
     let n = core.effective_rounds(p)
     let rounds = if n < 1u64 { 1u64 } else { n }
     let word = if domain is .Strength { c.rep_title.clone() } else { c.round.clone() }
@@ -345,6 +370,7 @@ pub fn breath_prog_preview_note(p: core.BreathingProgram, phase: BreathPhaseSlot
 pub fn breath_prog_preview_note_for(
     p: core.BreathingProgram, phase: BreathPhaseSlot, domain: PhasedDomain, c: Copy
 ) -> str {
+    if breath_phase_is_open(p, phase) { return c.prog_open_phase_disabled.clone() }
     let out = if domain is .Strength { c.prog_preview_note_reps.clone() } else { c.prog_preview_note.clone() }
     if p.variation.enabled && breath_varies(p.variation, phase) && p.variation.amplitude_pct > 0u64 {
         out.push(" · ")
@@ -372,10 +398,10 @@ pub fn breath_varies(v: core.Variation, phase: BreathPhaseSlot) -> bool {
 pub fn breath_preview(p: core.BreathingProgram) -> [BreathPreviewPhase; 4] {
     let plan = core.round_plan(p, 0u64, 0u64)
     let out: [BreathPreviewPhase; 4] = [
-        BreathPreviewPhase { phase: .Inhale, ms: plan[0], varies: breath_varies(p.variation, .Inhale) },
-        BreathPreviewPhase { phase: .HoldFull, ms: plan[1], varies: breath_varies(p.variation, .HoldFull) },
-        BreathPreviewPhase { phase: .Exhale, ms: plan[2], varies: breath_varies(p.variation, .Exhale) },
-        BreathPreviewPhase { phase: .HoldEmpty, ms: plan[3], varies: breath_varies(p.variation, .HoldEmpty) },
+        BreathPreviewPhase { phase: .Inhale, ms: plan[0], varies: breath_varies(p.variation, .Inhale), open: false },
+        BreathPreviewPhase { phase: .HoldFull, ms: plan[1], varies: breath_varies(p.variation, .HoldFull), open: breath_phase_is_open(p, .HoldFull) },
+        BreathPreviewPhase { phase: .Exhale, ms: plan[2], varies: breath_varies(p.variation, .Exhale), open: false },
+        BreathPreviewPhase { phase: .HoldEmpty, ms: plan[3], varies: breath_varies(p.variation, .HoldEmpty), open: breath_phase_is_open(p, .HoldEmpty) },
     ]
     out
 }
@@ -432,6 +458,7 @@ priv fn be_prog_key(phase: BreathPhaseSlot, suffix: str) -> str {
 }
 
 priv fn be_set_prog(mut s: BreathEditorState, phase: BreathPhaseSlot, prog: core.PhaseProgression) {
+    if breath_phase_is_open(s.draft, phase) { return }
     match phase {
         .Inhale => { s.draft.progressions.inhale = prog },
         .HoldFull => { s.draft.progressions.hold_full = prog },
@@ -486,6 +513,7 @@ priv fn be_number_key(field: BreathNumberField) -> str {
         .Total => "breath.total",
         .Prepare => "breath.prepare",
         .Amplitude => "breath.amplitude",
+        .Cycles => "breath.cycles",
         .ProgStep { phase } => be_prog_key(phase, "step"),
         .ProgEvery { phase } => be_prog_key(phase, "every"),
         .ProgFrom { phase } => be_prog_key(phase, "from"),
@@ -495,7 +523,7 @@ priv fn be_number_key(field: BreathNumberField) -> str {
 
 priv fn be_number_decimal(field: BreathNumberField) -> bool {
     match field {
-        .Rounds | .Amplitude => false,
+        .Rounds | .Amplitude | .Cycles => false,
         .ProgStep { .. } => false,
         .ProgEvery { .. } => false,
         .ProgFrom { .. } => true,
@@ -515,6 +543,7 @@ priv fn be_number_canonical(s: BreathEditorState, field: BreathNumberField) -> s
         .Total => fmt_ms(d.total_ms),
         .Prepare => fmt_ms(d.prepare_ms),
         .Amplitude => number_u64_text(d.variation.amplitude_pct),
+        .Cycles => number_u64_text(d.cycles),
         .ProgStep { phase } => number_u64_text(breath_prog(d, phase).step_pct),
         .ProgEvery { phase } => number_u64_text(breath_prog(d, phase).every_n),
         .ProgFrom { phase } => fmt_ms(breath_prog(d, phase).from_ms),
@@ -523,6 +552,7 @@ priv fn be_number_canonical(s: BreathEditorState, field: BreathNumberField) -> s
 }
 
 priv fn be_set_phase(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) {
+    if breath_phase_is_open(s.draft, phase) { return }
     let floor = breath_phase_floor(phase)
     let v = if ms < floor { floor } else { ms }
     match phase {
@@ -577,6 +607,10 @@ priv fn be_number_edit(mut s: BreathEditorState, field: BreathNumberField, move 
         .HoldEmpty => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldEmpty, t * 100u64), .None => {} },
         .Rounds => match number_parse_whole(clean) {
             .Some(v) => { s.draft.rounds = editor_clamp(v, MIN_ROUNDS, MAX_ROUNDS) },
+            .None => {},
+        },
+        .Cycles => match number_parse_whole(clean) {
+            .Some(v) => { s.draft.cycles = editor_clamp(v, 1u64, core.MAX_CYCLES) },
             .None => {},
         },
         .Total => match number_parse_tenths(clean) {
@@ -677,6 +711,42 @@ priv fn be_step_prog_to(mut s: BreathEditorState, phase: BreathPhaseSlot, delta_
     be_set_prog_to(mut s, phase, v)
 }
 
+priv fn be_set_hold_mode(mut s: BreathEditorState, phase: BreathPhaseSlot, mode: core.BreathHoldMode) {
+    if !(s.domain is .Breathing) || s.draft.protocol is .WimHof { return }
+    if !(phase is .HoldFull) && !(phase is .HoldEmpty) { return }
+    if mode is .UntilTap {
+        if s.draft.duration_mode is .Total {
+            let rounds = core.effective_rounds(s.draft)
+            s.draft.rounds = editor_clamp(rounds, MIN_ROUNDS, MAX_ROUNDS)
+            s.draft.duration_mode = .Rounds
+        }
+        match phase {
+            .HoldFull => {
+                s.draft.hold_full_mode = .UntilTap
+                s.draft.variation.hold_full = false
+                let prog = breath_prog(s.draft, .HoldFull)
+                prog.enabled = false
+                s.draft.progressions.hold_full = prog
+            },
+            .HoldEmpty => {
+                s.draft.hold_empty_mode = .UntilTap
+                s.draft.variation.hold_empty = false
+                let prog = breath_prog(s.draft, .HoldEmpty)
+                prog.enabled = false
+                s.draft.progressions.hold_empty = prog
+            },
+            _ => {},
+        }
+    } else {
+        match phase {
+            .HoldFull => { s.draft.hold_full_mode = .Timed },
+            .HoldEmpty => { s.draft.hold_empty_mode = .Timed },
+            _ => {},
+        }
+    }
+    s.prog_open = 0u64
+}
+
 priv fn be_set_strength_order(mut s: BreathEditorState, order: core.PhaseBlockOrder) {
     if s.strength_order == order { return }
     let ph = core.phased_with_order(core.PhasedStrength { order: s.strength_order, plan: s.draft.clone() }, order)
@@ -701,9 +771,13 @@ pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg)
         }
         .SetRounds { rounds } => { s.draft.rounds = editor_clamp(rounds, MIN_ROUNDS, MAX_ROUNDS) }
         .StepRounds { delta } => { s.draft.rounds = editor_step(s.draft.rounds, delta, MIN_ROUNDS, MAX_ROUNDS) }
+        .StepCycles { delta } => { s.draft.cycles = editor_step(s.draft.cycles, delta, 1u64, core.MAX_CYCLES) }
+        .SetCycles { cycles } => { s.draft.cycles = editor_clamp(cycles, 1u64, core.MAX_CYCLES) }
+        .SetHoldMode { phase, mode } => be_set_hold_mode(mut s, phase, mode)
         .SetDurationMode { mode } => {
             let was_total = s.draft.duration_mode is .Total
             let now_total = mode is .Total
+            if now_total && core.breath_program_has_open(s.draft) { return }
             if was_total != now_total {
                 if now_total {
                     let total = s.draft.rounds * core.round_base_ms(s.draft)
@@ -735,6 +809,7 @@ pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg)
         .SetAmplitude { pct } => { s.draft.variation.amplitude_pct = editor_clamp(pct, 0u64, MAX_AMPLITUDE_PCT) }
         .ToggleVariation => { s.draft.variation.enabled = !s.draft.variation.enabled }
         .TogglePhase { phase } => {
+            if breath_phase_is_open(s.draft, phase) { return }
             match phase {
                 .Inhale => { s.draft.variation.inhale = !s.draft.variation.inhale }
                 .HoldFull => { s.draft.variation.hold_full = !s.draft.variation.hold_full }

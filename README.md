@@ -15,6 +15,9 @@ Settings.
 
 - Build breathing programs from inhale, hold full, exhale and hold empty phases, with an optional
   name, prepare lead-in and either a fixed number of rounds or a total duration.
+- Hold full and hold empty can each be timed or open until tap. Open holds count up, freeze with
+  pause and require rounds instead of a total duration; variation and progression are disabled on
+  open phases.
 - Optional natural variation per phase (0–50% amplitude, applied from round 2) keeps sessions from feeling mechanical.
 - Per-phase progression, independent for inhale, hold full, exhale and hold empty: increase or
   decrease a phase by a percentage every N rounds or every X seconds, or interpolate a phase from
@@ -24,10 +27,10 @@ Settings.
   **Buteyko** (unchanged: 3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty; 20 rounds ≈ 7 minutes;
   random ±10% and hold empty progressing from 8 s to 11 s), **4-7-8 breathing**, **Box breathing**
   (4-4-4-4), **Cyclic sighing**, **Prolonged exhale** (4-6), **Coherent breathing** (5-5),
-  **Alternate nostril breathing** (5-5) and **Wim Hof method** (30 fast 2-2 breaths). Each entry
-  shows localized **How** instructions and reusable **Best for** purpose tags (Relax, Sleep,
-  Focus, Energize, Breathing control); the other five-minute templates have variation and
-  progression off.
+  **Alternate nostril breathing** (5-5) and **Wim Hof method** (30 fast 2-2 breaths, open retention,
+  15 s recovery breath per cycle). Each entry shows purpose pill tags (Relax, Sleep, Focus, Energize,
+  Breathing control) and an unlabeled localized instruction line; the other five-minute templates
+  have variation and progression off.
 - The player shows two concentric progress rings (current phase and whole session), an orb that
   expands and collapses with the breath, round/subtitle context, phase countdown, next phase and
   a top-anchored summary of what was completed (status, total time, aligned stat rows and the

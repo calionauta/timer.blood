@@ -131,3 +131,44 @@ test "persist_codec: supersets roundtrip and reject dangling references" {
     assert bad.library.supersets.len() == 0
     assert bad.errors == ["supersets[0]: invalid"]
 }
+
+test "superset: Wim Hof blocks carry cycle metadata into routine sessions" {
+    let lib = Library {}
+    lib.breathing.push(BreathingProgram {
+        id: "wim-1"
+        name: "Wim"
+        protocol: .WimHof
+        inhale_ms: 500
+        hold_full_ms: 500
+        exhale_ms: 500
+        rounds: 2
+        cycles: 2
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    })
+    let sp = SupersetProgram {
+        id: "ss-wim"
+        kind: .Breathing
+        name: .Some("Wim combo")
+        entries: [SupersetEntry { program_id: "wim-1", repeats: 1, rest_after_ms: 0 }]
+    }
+    let blocks = match try resolve_breath_blocks(lib, sp) {
+        .Ok(v) => v
+        .Err(_) => {
+            assert false
+            let none: Vec<BreathRoutineBlock> = []
+            none
+        }
+    }
+    assert blocks.len() == 6u64
+    assert blocks[0u64].wim_stage == 0u64 && blocks[0u64].wim_cycle == 1u64
+    assert blocks[0u64].wim_cycles_total == 2u64 && blocks[0u64].wim_breaths == 2u64
+    assert blocks[1u64].wim_stage == 1u64 && blocks[2u64].wim_stage == 2u64
+    let session = BreathSession.new_routine(blocks, "ss-wim", "Wim combo", 0)
+    assert session.protocol is .WimHof
+    assert session.cycles_total == 2u64 && session.breaths_per_cycle == 2u64
+    assert breath_session_rounds_total(session) == 2u64
+    assert breath_session_in_wim_hof(session) && breath_session_all_wim_hof(session)
+    assert breath_session_wim_cycle(session) == 1u64
+    assert breath_session_wim_breaths(session) == 2u64
+}

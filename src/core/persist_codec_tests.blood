@@ -421,7 +421,7 @@ test "persist_codec: history entry phased flag defaults false and round-trips" {
             HistoryEntry {}
         },
     }
-    assert decoded.phased == false
+    assert decoded.phased == false && decoded.rounds_are_cycles == false
     let phased_entry = HistoryEntry { kind: .Strength, name: "Phased", phased: true }
     let encoded = std.json.encode(phased_entry)
     let back = match try std.json.decode<HistoryEntry>(encoded) {
@@ -433,4 +433,32 @@ test "persist_codec: history entry phased flag defaults false and round-trips" {
     }
     assert back == phased_entry
     assert back.phased
+    let cyc = HistoryEntry { kind: .Breathing, name: "Wim Hof", rounds_are_cycles: true }
+    let cyc_encoded = std.json.encode(cyc)
+    let cyc_back = match try std.json.decode<HistoryEntry>(cyc_encoded) {
+        .Ok(v) => v,
+        .Err(_) => { assert false; HistoryEntry {} },
+    }
+    assert cyc_back == cyc && cyc_back.rounds_are_cycles
+}
+
+test "persist_codec: rejects a total-duration Wim Hof program" {
+    let wim = std.json.encode(BreathingProgram {
+        id: "wim-total"
+        name: "Wim total"
+        protocol: .WimHof
+        inhale_ms: 2000
+        hold_full_ms: 15_000
+        exhale_ms: 2000
+        rounds: 30
+        cycles: 4
+        duration_mode: .Total
+        total_ms: 60_000
+        hold_empty_mode: .UntilTap
+        variation: Variation {}
+    })
+    let text = "{\"schema_version\":1,\"breathing\":[${wim}],\"strength\":[],\"supersets\":[]}"
+    let loaded = must_library(text)
+    assert loaded.library.breathing.len() == 0u64
+    assert loaded.errors == ["breathing[0]: invalid"]
 }

@@ -306,8 +306,6 @@ pub struct Copy {
     pub of: str
     pub from_scratch: str
     pub templates: str
-    pub template_how_label: str
-    pub template_purpose_label: str
     pub purpose_relax: str
     pub purpose_sleep: str
     pub purpose_focus: str
@@ -329,6 +327,34 @@ pub struct Copy {
     pub template_alternate_how: str
     pub template_wim_hof_name: str
     pub template_wim_hof_how: str
+    pub hold_timed: str
+    pub hold_until_tap: str
+    pub hold_until_tap_hint: str
+    pub hold_open_rounds_only: str
+    pub open_holds_timed_total: str
+    pub hold_tap_button_empty: str
+    pub hold_tap_button_full: str
+    pub hold_open_next_hint: str
+    pub error_open_hold_rounds: str
+    pub error_cycles: str
+    pub prog_open_phase_disabled: str
+    pub variation_open_phase_disabled: str
+    pub wim_hof_protocol: str
+    pub wim_hof_breaths: str
+    pub wim_hof_cycles: str
+    pub wim_hof_recovery_hold: str
+    pub wim_hof_flow: str
+    pub wim_hof_timed_cycle: str
+    pub wim_hof_safety: str
+    pub wim_hof_retention: str
+    pub wim_hof_recovery: str
+    pub wim_hof_breath: str
+    pub wim_hof_cycle: str
+    pub wim_hof_cycle_lower: str
+    pub wim_hof_cycles_lower: str
+    pub wim_hof_retention_hint: str
+    pub wim_hof_recovery_inhale: str
+    pub wim_hof_recovery_exhale: str
     pub descend: str
     pub ascend: str
     pub pause_bottom: str
@@ -661,8 +687,6 @@ pub fn copy(lang: core.Lang) -> Copy {
             of: "of"
             from_scratch: "From scratch"
             templates: "Templates"
-            template_how_label: "How"
-            template_purpose_label: "Best for"
             purpose_relax: "Relax"
             purpose_sleep: "Sleep"
             purpose_focus: "Focus"
@@ -683,7 +707,35 @@ pub fn copy(lang: core.Lang) -> Copy {
             template_alternate_name: "Alternate nostril breathing"
             template_alternate_how: "Close one nostril, inhale through the other, then switch and exhale slowly; alternate sides each round."
             template_wim_hof_name: "Wim Hof method"
-            template_wim_hof_how: "Take 30 deep, fast breaths; release the air and hold as long as comfortable. Repeat 3-4 rounds. The timer covers the 30 breaths."
+            template_wim_hof_how: "Take 30 deep breaths, then hold your breath until you need to breathe. Breathe in deeply, hold for 15 s and let go; repeat the cycle 3-4 times."
+            hold_timed: "Timed"
+            hold_until_tap: "Until tap"
+            hold_until_tap_hint: "No fixed time — the person taps to continue."
+            hold_open_rounds_only: "Open holds use rounds, not total duration."
+            open_holds_timed_total: "Timed total (open holds not counted)"
+            hold_tap_button_empty: "I need to breathe"
+            hold_tap_button_full: "Let the air out"
+            hold_open_next_hint: "Tap when ready to continue"
+            error_open_hold_rounds: "Open holds require rounds, not total duration"
+            error_cycles: "Cycles must be between 1 and 99"
+            prog_open_phase_disabled: "Progression does not apply to 'Until tap' phases."
+            variation_open_phase_disabled: "Random variation does not apply to 'Until tap' phases."
+            wim_hof_protocol: "Wim Hof protocol"
+            wim_hof_breaths: "Breaths per cycle"
+            wim_hof_cycles: "Cycles"
+            wim_hof_recovery_hold: "Recovery hold (s)"
+            wim_hof_flow: "Each cycle: deep breaths -> retention until tap -> recovery breath (inhale, hold, let go)."
+            wim_hof_timed_cycle: "Fixed time per cycle (without retention)"
+            wim_hof_safety: "Sit or lie down. Never practice in or near water, or while driving. Stop if you feel dizzy."
+            wim_hof_retention: "Retention"
+            wim_hof_recovery: "Recovery"
+            wim_hof_breath: "Breath"
+            wim_hof_cycle: "Cycle"
+            wim_hof_cycle_lower: "cycle"
+            wim_hof_cycles_lower: "cycles"
+            wim_hof_retention_hint: "Tap when you need to breathe"
+            wim_hof_recovery_inhale: "Breathe in deeply"
+            wim_hof_recovery_exhale: "Let go"
             descend: "Lowering"
             ascend: "Raising"
             pause_bottom: "Bottom pause"
@@ -1011,8 +1063,6 @@ pub fn copy(lang: core.Lang) -> Copy {
             of: "de"
             from_scratch: "Do zero"
             templates: "Modelos"
-            template_how_label: "Como"
-            template_purpose_label: "Melhor para"
             purpose_relax: "Relaxar"
             purpose_sleep: "Dormir"
             purpose_focus: "Focar"
@@ -1033,7 +1083,35 @@ pub fn copy(lang: core.Lang) -> Copy {
             template_alternate_name: "Respiração alternada"
             template_alternate_how: "Feche uma narina, inspire pela outra, troque e expire devagar; alterne os lados a cada ciclo."
             template_wim_hof_name: "Método Wim Hof"
-            template_wim_hof_how: "Faça 30 respirações profundas e rápidas; solte o ar e segure o máximo confortável. Repita 3-4 ciclos. O timer cobre as 30 respirações."
+            template_wim_hof_how: "Faça 30 respirações profundas e depois segure o ar até precisar respirar. Inspire fundo, segure por 15 s e solte; repita o ciclo 3-4 vezes."
+            hold_timed: "Com tempo"
+            hold_until_tap: "Até tocar"
+            hold_until_tap_hint: "Sem tempo fixo — a pessoa toca para continuar."
+            hold_open_rounds_only: "Segurar até tocar usa voltas, não duração total."
+            open_holds_timed_total: "Total com tempo (pausas abertas não contam)"
+            hold_tap_button_empty: "Preciso respirar"
+            hold_tap_button_full: "Soltar o ar"
+            hold_open_next_hint: "Toque quando quiser continuar"
+            error_open_hold_rounds: "Segurar até tocar exige voltas, não duração total"
+            error_cycles: "Ciclos devem ficar entre 1 e 99"
+            prog_open_phase_disabled: "Progressão não se aplica à fase 'Até tocar'."
+            variation_open_phase_disabled: "Variação aleatória não se aplica à fase 'Até tocar'."
+            wim_hof_protocol: "Protocolo Wim Hof"
+            wim_hof_breaths: "Respirações por ciclo"
+            wim_hof_cycles: "Ciclos"
+            wim_hof_recovery_hold: "Pausa na recuperação (s)"
+            wim_hof_flow: "Cada ciclo: respirações profundas -> retenção até tocar -> respiração de recuperação (inspira, segura, solta)."
+            wim_hof_timed_cycle: "Tempo fixo por ciclo (sem a retenção)"
+            wim_hof_safety: "Sente-se ou deite-se. Nunca pratique na água ou perto dela, nem dirigindo. Pare se sentir tontura."
+            wim_hof_retention: "Retenção"
+            wim_hof_recovery: "Recuperação"
+            wim_hof_breath: "Respiração"
+            wim_hof_cycle: "Ciclo"
+            wim_hof_cycle_lower: "ciclo"
+            wim_hof_cycles_lower: "ciclos"
+            wim_hof_retention_hint: "Toque quando precisar respirar"
+            wim_hof_recovery_inhale: "Inspire fundo"
+            wim_hof_recovery_exhale: "Solte o ar"
             descend: "Descendo"
             ascend: "Subindo"
             pause_bottom: "Pausa em baixo"

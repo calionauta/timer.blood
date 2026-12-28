@@ -21,7 +21,8 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 ## Breathing
 
 Program fields: id, optional name (empty falls back to the localized "Breathing"), inhale_ms, hold_full_ms, exhale_ms,
-hold_empty_ms, rounds (1–999), duration_mode (Rounds | Total), total_ms (15 s–60 min), prepare_ms
+hold_empty_ms, hold_full_mode and hold_empty_mode (Timed | UntilTap), rounds (1–999), duration_mode
+(Rounds | Total), total_ms (15 s–60 min), prepare_ms
 (0–60 s, default from Settings), variation { enabled, per-phase toggles, amplitude 0–50% },
 progressions { inhale, hold_full, exhale, hold_empty: { enabled, mode (Percent | Span), direction
 (Increase | Decrease), step_pct 1–100, cadence (Rounds | Time), every_n, from_ms, to_ms } }.
@@ -31,10 +32,13 @@ requires 1..999 rounds, and stores the matching round count; with progression th
 can differ from the target because the round count still comes from the base round. Progression
 validation requires 1–100% step, cadence 1–999 rounds or 1–3600 s (Percent only), endpoints at
 or above the phase floor, both endpoints within 60 minutes, and at least 2 rounds when a Span
-changes duration. The effective total sums the actual planned rounds (progression + variation),
+changes duration. Open holds (UntilTap) require Rounds mode, act as open-ended phases with their
+timed duration, variation and progression ignored by the plan, and reject Duration mode.
+The effective total sums the actual planned rounds (progression + variation),
 excluding the prepare lead-in. Editor uses stacked numeric fields (full-width label above trailing
 − / + controls) (0.5 s phase steps, 1-round steps, 15 s total-duration steps, 1 s prepare steps)
-and shows round total, calculated rounds and effective total duration. The editor has a random
+and shows round total, calculated rounds and effective total duration; with an open hold it labels the
+finite number as a timed total that excludes open holds. The editor has a random
 Variation card followed by a per-phase Progression card: each phase expands to enable progress,
 choose Percent (Increase/Decrease, step, every N rounds or every N seconds) or Span (start → end,
 distributed across the program's rounds), and preview the first, middle and last round. In Span
@@ -49,20 +53,23 @@ with **From scratch** (or **Do zero** in pt-BR) and eight entries from
 sighing, Prolonged exhale, Coherent breathing, Alternate nostril breathing and Wim Hof method.
 Each catalog entry is a `BreathingTemplate { program, purposes }`: `program` carries the editable
 phase configuration and stable template id; `purposes` is a list of reusable `BreathPurpose` tags
-(Relax, Sleep, Focus, Energize, Control), rendered through shared localized labels (**Best for** /
-**Melhor para**) rather than repeated strings. Copy also supplies a localized method name and
-localized **How** / **Como** instructions keyed by template id. The page shows the method name as
-the action button, the purpose tag list, the how-to line and the phase summary; selecting a
-template copies its program with the localized method name and id cleared; cancelling never adds
-it to the library, and saving adds a new program with a fresh id.
+(Relax, Sleep, Focus, Energize, Control), rendered as pill tags through shared localized labels
+rather than repeated strings. Copy also supplies a localized method name and localized instruction
+line keyed by template id. The page has a **Templates** / **Modelos** section heading, then each
+method name as the action button followed by purpose pill tags, an unlabeled instruction line and
+the phase summary; selecting a template copies its program with the localized method name and id
+cleared; cancelling never adds it to the library, and saving adds a new program with a fresh id.
 
 Buteyko keeps its original configuration: 3/1/7/8 s, 20 rounds, prepare 3 s, random ±10% on all
 phases, hold empty Span 8 → 11 s; its baseline is 410 s of breathing (413 s with prepare,
 ≈ 7 minutes) and random variation keeps the realized total close to that. The other templates
 keep variation and progression off and prepare 3 s: 4-7-8 (4/7/8/0 s, 5 min total), Box
 (4/4/4/4 s, 5 min), Cyclic sighing (4/0/8/0 s, 5 min), Prolonged exhale (4/0/6/0 s, 5 min),
-Coherent breathing (5/0/5/0 s, 5 min), Alternate nostril breathing (5/0/5/0 s, 5 min) and Wim Hof
-method (2/0/2/0 s, 30 rounds; the how-to states the retention happens after the timed breaths).
+Coherent breathing (5/0/5/0 s, 5 min) and Alternate nostril breathing (5/0/5/0 s, 5 min). Wim Hof
+method is a dedicated protocol (`protocol: WimHof`, `cycles` 1–MAX_CYCLES) rather than a single
+four-phase round: 30 fast 2/0/2/0 breaths, then an open empty-hold retention ended by tap, then one
+recovery breath (inhale, 15 s hold, exhale), repeated for each cycle. Its compact editor edits
+breaths, pace, cycles, recovery hold and prepare; safety copy is shown in the editor and player.
 Older saved State carrying the removed `templates_seeded` field is tolerated and never seeds.
 
 Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
@@ -71,7 +78,11 @@ larger outer ring tracks total session time (prepare plus the actual progressed 
 with a full orb and drains it linearly to empty at the phase start; inhale fills it and exhale
 shrinks it linearly to full disappearance at the phase deadline so hold empty starts empty; reduced motion shows no orb
 during hold empty and a static orb in other phases while both rings keep tracking progress. The player also shows phase
-label, seconds, next-phase preview, current round, rounds done and rounds left. Both active players
+label, seconds, next-phase preview, current round, rounds done and rounds left. Open holds count up
+without a deadline, keep progress rings indeterminate with a rotating full-contrast accent arc,
+freeze while paused and end by tap (or Skip),
+with the slot-specific action button; Wim Hof shows retention and recovery stages and counts cycles
+in the player and history. Both active players
 use the same card template and vertical slots: fixed-height title/subtitle head, shared ring-stack
 component at the same position and responsive size (240 pt maximum, shrinking on short screens),
 fixed-height timer/phase/next info block below the ring, and a reserved bottom controls area so
@@ -79,9 +90,10 @@ Pause/Resume, Skip and Stop stay aligned across breathing and strength (with a b
 clear of the system navigation bar). The orb is drawn only on breathing; strength uses the empty
 ring stack. While a
 phase runs, one synthesized continuous phase sound (distinct texture per inhale, hold full, exhale
-and hold empty) is played once for the remaining phase plus a short handoff tail, built from
-seamless 8 s tiles with faded edges. At a phase change the next sound starts before the old player
-is cancelled, so the
+and hold empty) is built from seamless 8 s tiles with faded edges: timed phases cover their
+remaining duration plus a short handoff tail; open phases renew a 15 s bed 3 s before its tail
+using the same overlapping handoff. At a phase change (or renewal) the next sound starts before
+the old player is cancelled, so the
 outgoing sound covers synthesis and preparation without a gap and the platform player never has to
 loop an 8 s seam. It stops on pause, stop, finish or when phase sound is off/volume is 0.
 `sound.phase_loop` tiles and `BreathSoundChoice` (persisted in app State) give each of the four
@@ -166,7 +178,8 @@ the whole superset.
 
 A shared editor/state (`src/superset_editor.blood`, `SupersetEditorMsg`) lets the user pick a
 saved program per block, step repeats, toggle/edit rest, reorder/duplicate/remove blocks with undo,
-see a live duration estimate, and save/cancel with the existing unsaved-change guard. Strength
+see a live duration estimate (labeled as timed-only when any breathing block has an open hold),
+and save/cancel with the existing unsaved-change guard. Strength
 supersets accept simple strength programs only (phased programs are excluded from pickers) and
 resolve to one flattened `StrengthProgram` (reusing the existing session/player/resume path);
 breathing supersets resolve to a `Vec<BreathRoutineBlock>` consumed by `BreathSession`

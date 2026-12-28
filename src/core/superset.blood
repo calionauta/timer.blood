@@ -39,6 +39,10 @@ pub struct BreathRoutineBlock {
     pub program: BreathingProgram = BreathingProgram {}
     pub repeats: u64 = 1
     pub rest_ms: u64 = 0
+    pub wim_stage: u64 = 0
+    pub wim_cycle: u64 = 0
+    pub wim_cycles_total: u64 = 0
+    pub wim_breaths: u64 = 0
 }
 
 pub fn find_superset(lib: Library, id: str) -> Option<u64> {
@@ -121,11 +125,34 @@ priv fn strength_by_id(lib: Library, id: str) -> StrengthProgram fails { Superse
 pub fn resolve_breath_blocks(lib: Library, p: SupersetProgram) -> Vec<BreathRoutineBlock> fails { SupersetError } {
     let out: Vec<BreathRoutineBlock> = []
     for entry in p.entries {
-        out.push(BreathRoutineBlock {
-            program: breathing_by_id(lib, entry.program_id)?
-            repeats: entry.repeats
-            rest_ms: entry.rest_after_ms
-        })
+        let source = breathing_by_id(lib, entry.program_id)?
+        if source.protocol is .WimHof {
+            let r = 0u64
+            while r < entry.repeats {
+                let blocks = wim_hof_blocks(source.clone())
+                let bi = 0u64
+                while bi < blocks.len() {
+                    let blk = blocks[bi]
+                    out.push(BreathRoutineBlock {
+                        program: blk.program.clone()
+                        repeats: blk.repeats
+                        rest_ms: if bi + 1u64 == blocks.len() { entry.rest_after_ms } else { 0u64 }
+                        wim_stage: blk.wim_stage
+                        wim_cycle: blk.wim_cycle
+                        wim_cycles_total: blk.wim_cycles_total
+                        wim_breaths: blk.wim_breaths
+                    })
+                    bi += 1u64
+                }
+                r += 1u64
+            }
+        } else {
+            out.push(BreathRoutineBlock {
+                program: source
+                repeats: entry.repeats
+                rest_ms: entry.rest_after_ms
+            })
+        }
     }
     out
 }
