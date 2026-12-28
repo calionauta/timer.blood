@@ -571,7 +571,7 @@
     {
       "id": "QCU-27",
       "title": "Add generic open holds to breathing programs and complete Wim Hof timer",
-      "state": "review",
+      "state": "done",
       "group": "QCU",
       "at": "2026-12-28T13:25:26Z",
       "by": "agent",
@@ -603,6 +603,12 @@
           "by": "human",
           "from": "proposed",
           "to": "todo"
+        },
+        {
+          "at": "2026-12-28T16:03:01Z",
+          "by": "human",
+          "from": "review",
+          "to": "done"
         }
       ]
     }
