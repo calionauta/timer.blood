@@ -423,28 +423,17 @@ pub fn breath_session_rounds_total(s: BreathSession) -> u64 {
 /// Total planned duration of every phase, rest and prepare in the session.
 pub fn breath_session_total_ms(s: BreathSession) -> u64 {
     if s.routine.is_empty() {
-        let total: u64 = s.program.prepare_ms
-        let rounds = effective_rounds(s.program)
-        let r = 0u64
-        while r < rounds {
-            let plan = round_plan(s.program, r, s.seed)
-            total += plan[0] + plan[1] + plan[2] + plan[3]
-            r += 1u64
-        }
-        return total
+        return sat_add(
+            s.program.prepare_ms,
+            planned_rounds_total(s.program, effective_rounds(s.program), s.seed)
+        )
     }
     let total: u64 = 0u64
     let bi = 0u64
     while bi < s.routine.len() {
         let block = s.routine[bi]
-        let per_copy: u64 = block.program.prepare_ms
-        let rounds = effective_rounds(block.program)
-        let r = 0u64
-        while r < rounds {
-            let plan = round_plan(block.program, r, s.seed)
-            per_copy += plan[0] + plan[1] + plan[2] + plan[3]
-            r += 1u64
-        }
+        let per_copy = planned_rounds_total(block.program, effective_rounds(block.program), s.seed)
+            + block.program.prepare_ms
         let rep = 0u64
         while rep < block.repeats {
             total += per_copy

@@ -14,8 +14,9 @@ descanso e conclusão.
 - **Abas Respiração / Força**: cada aba agrupa somente o que pertence àquele tipo — o botão
   **Nova respiração** / **Novo treino**, os cartões de programas, o aviso de retomada e o
   **Histórico**.
-- Cartões de programas com **Iniciar** (começa a sessão), lápis (**Editar**) e **Mais ações** (⋯
-  — **Editar**, **Duplicar** ou **Excluir**, com confirmação **Excluir programa?**).
+- Cartões de programas com **Iniciar** seguido do nome do programa (começa a sessão), lápis
+  (**Editar**) e **Mais ações** (⋯ — **Editar**, **Duplicar** ou **Excluir**, com confirmação
+  **Excluir programa?**).
 - **Ajustes** no canto superior direito abre as preferências.
 - **Retomar treino?** aparece no topo da aba correspondente quando há uma sessão interrompida
   guardada, com o nome do programa, **Retomar** e **Descartar**. Retomar volta ao ponto salvo;
@@ -73,17 +74,33 @@ descanso e conclusão.
   **Ajustes → Geral → Preparo (s)**.
 - **Variação** — fica no editor de cada programa de respiração (não em Ajustes): liga a variação
   natural dos tempos entre voltas; os botões de fase escolhem quais fases variam e **Amplitude**
-  (0 a 50%, em passos de 5%) define o quanto. Em **Ajustes → Respiração** há uma dica apontando
-  para cá.
+  (0 a 50%, em passos de 5%) define o quanto. A primeira volta fica fixa; a variação aleatória
+  começa na segunda volta e é calculada sobre a base progressiva daquela volta. Em
+  **Ajustes → Respiração** há uma dica apontando para cá.
+- **Progressão por fase** — logo abaixo de Variação, com uma regra independente para **Inspire**,
+  **Segure**, **Expire** e **Segure vazio**. Toque na fase para expandir: ligue **Progressão desta
+  fase** e escolha **Porcentagem** (aumentar ou diminuir um passo de 1–100% a cada N voltas ou a
+  cada N segundos de tempo ativo planejado) ou **Início → fim** (a fase começa em X s e termina em
+  Y s, distribuída nas voltas do programa; o campo de duração da fase acompanha o valor inicial).
+  A prévia mostra a primeira, a volta do meio e a última; cada linha recolhida resume a regra e
+  indica `±10%` quando a fase também varia aleatoriamente. Em **Duração total**, o alvo em
+  segundos continua calculando as voltas pela base, então a duração efetiva pode diferir do alvo
+  quando há progressão; as duas durações aparecem na prévia.
+- **Modelo Buteyko** — já vem na biblioteca em instalações novas e é adicionado uma única vez ao
+  atualizar um estado salvo antigo: Inspire 3 s, Segure 1 s, Expire 7 s, Segure vazio 8 s, 20
+  voltas (≈ 7 min, 6 min 50 s de respiração mais 3 s de preparo), variação aleatória ±10% em todas
+  as fases e progressão de Segure vazio de 8 s até 11 s. É um programa normal: pode ser editado,
+  duplicado ou excluído; se excluir, não volta ao reabrir o app.
 - A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
-  total; problemas de validação aparecem junto ao controle correspondente e desabilitam **Salvar**.
+  total; problemas de validação aparecem junto à fase/controle correspondente e desabilitam
+  **Salvar**.
 
 Durante a sessão, respiração e força usam o mesmo modelo de tela: um cartão com título e subtítulo
 no topo, dois anéis concêntricos no mesmo componente, posição e tamanho responsivo (até 240 pt), o
 tempo/fase/próximo passo logo abaixo e os controles na mesma área inferior alinhada, com margem de
 segurança da barra do sistema. Na respiração, o orbe cresce/diminui conforme a fase dentro dos
 anéis — o interno marca a fase atual e o externo, maior e colado a ele, marca o tempo total da
-sessão (preparo mais as voltas com a variação aplicada). Na contagem **Prepare-se**, o orbe começa
+sessão (preparo mais as voltas com a progressão e a variação aplicadas). Na contagem **Prepare-se**, o orbe começa
 cheio e se esvazia até o início da sessão; depois, enche em **Inspire** e se contrai até sumir ao final de
 **Expire** e permanece vazio em **Segure vazio**; com **Reduzir movimento** ele fica oculto nessa
 fase, estático nas outras, e os anéis continuam marcando o progresso. Também aparecem o tempo

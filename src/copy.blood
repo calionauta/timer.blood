@@ -86,6 +86,23 @@ pub struct Copy {
     pub variation_phases: str
     pub breath_variation_hint: str
     pub amplitude: str
+    pub progression: str
+    pub progression_hint: str
+    pub prog_off: str
+    pub prog_toggle: str
+    pub prog_mode_percent: str
+    pub prog_mode_span: str
+    pub prog_every_word: str
+    pub prog_step: str
+    pub prog_cadence_rounds: str
+    pub prog_cadence_time: str
+    pub prog_every_label_rounds: str
+    pub prog_every_label_seconds: str
+    pub prog_from: str
+    pub prog_to: str
+    pub prog_preview_note: str
+    pub prog_random_note: str
+    pub prog_from_round_two: str
     pub preview: str
     pub round_total: str
     pub duration_mode: str
@@ -97,6 +114,10 @@ pub struct Copy {
     pub rounds_done: str
     pub rounds_left: str
     pub error_total: str
+    pub error_prog_step: str
+    pub error_prog_cadence: str
+    pub error_prog_range: str
+    pub error_prog_two_rounds: str
     pub keep_editing: str
     pub unsaved_confirm: str
     pub discard_confirm_body: str
@@ -371,6 +392,23 @@ pub fn copy(lang: core.Lang) -> Copy {
             variation_phases: "Phases that vary"
             breath_variation_hint: "Per-phase time variation is set inside each breathing program"
             amplitude: "Amplitude"
+            progression: "Per-phase progression"
+            progression_hint: "Each phase has its own rule on top of the progressive baseline; round 1 is fixed and random variation adds on top."
+            prog_off: "off"
+            prog_toggle: "Progression for this phase"
+            prog_mode_percent: "Percentage"
+            prog_mode_span: "Start → end"
+            prog_every_word: "every"
+            prog_step: "Step (%)"
+            prog_cadence_rounds: "Every N rounds"
+            prog_cadence_time: "Every N s"
+            prog_every_label_rounds: "Every (rounds)"
+            prog_every_label_seconds: "Every (s)"
+            prog_from: "Starts at (s)"
+            prog_to: "Ends at (s)"
+            prog_preview_note: "Round 1 is fixed; random variation applies on top from round 2."
+            prog_random_note: "Random variation"
+            prog_from_round_two: "from round 2"
             preview: "First-round preview"
             round_total: "Round total"
             keep_editing: "Keep editing"
@@ -382,6 +420,10 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_exhale: "Exhale must be at least 0.5 s"
             error_amplitude: "Amplitude must be between 0% and 50%"
             error_total: "Total duration must be 15 s–60 min and fit up to 999 rounds"
+            error_prog_step: "Step must be between 1% and 100%"
+            error_prog_cadence: "Cadence must be 1–999 rounds or 1–3600 s"
+            error_prog_range: "Progression start and end must fit the phase range (phase minimum to 60 min)"
+            error_prog_two_rounds: "Start → end progression needs at least 2 rounds"
             duration_mode: "Duration by"
             mode_rounds: "Rounds"
             mode_total: "Total duration"
@@ -651,6 +693,23 @@ pub fn copy(lang: core.Lang) -> Copy {
             variation_phases: "Fases com variação"
             breath_variation_hint: "A variação de tempo por fase é configurada em cada programa de respiração"
             amplitude: "Amplitude"
+            progression: "Progressão por fase"
+            progression_hint: "Cada fase tem a própria regra sobre a base progressiva; a volta 1 é fixa e a variação aleatória entra por cima."
+            prog_off: "desligada"
+            prog_toggle: "Progressão desta fase"
+            prog_mode_percent: "Porcentagem"
+            prog_mode_span: "Início → fim"
+            prog_every_word: "a cada"
+            prog_step: "Passo (%)"
+            prog_cadence_rounds: "A cada N voltas"
+            prog_cadence_time: "A cada N s"
+            prog_every_label_rounds: "A cada (voltas)"
+            prog_every_label_seconds: "A cada (s)"
+            prog_from: "Começa em (s)"
+            prog_to: "Termina em (s)"
+            prog_preview_note: "A volta 1 é fixa; a variação aleatória entra por cima a partir da volta 2."
+            prog_random_note: "Variação aleatória"
+            prog_from_round_two: "a partir da volta 2"
             preview: "Prévia da 1ª volta"
             round_total: "Total da volta"
             keep_editing: "Continuar editando"
@@ -662,6 +721,10 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_exhale: "Expire deve ter ao menos 0,5 s"
             error_amplitude: "Amplitude deve ficar entre 0% e 50%"
             error_total: "Duração total deve ficar entre 15 s e 60 min e caber em até 999 voltas"
+            error_prog_step: "O passo deve ficar entre 1% e 100%"
+            error_prog_cadence: "A cadência deve ficar entre 1 e 999 voltas ou 1 e 3600 s"
+            error_prog_range: "Início e fim da progressão devem caber na faixa da fase (mínimo da fase até 60 min)"
+            error_prog_two_rounds: "A progressão Início → fim precisa de ao menos 2 voltas"
             duration_mode: "Duração por"
             mode_rounds: "Voltas"
             mode_total: "Duração total"

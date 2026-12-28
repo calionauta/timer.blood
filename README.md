@@ -15,7 +15,13 @@ Settings.
 
 - Build breathing programs from inhale, hold full, exhale and hold empty phases, with an optional
   name, prepare lead-in and either a fixed number of rounds or a total duration.
-- Optional natural variation per phase (0–50% amplitude) keeps sessions from feeling mechanical.
+- Optional natural variation per phase (0–50% amplitude, applied from round 2) keeps sessions from feeling mechanical.
+- Per-phase progression, independent for inhale, hold full, exhale and hold empty: increase or
+  decrease a phase by a percentage every N rounds or every X seconds, or interpolate a phase from
+  its starting duration to its ending duration across the program. Random variation, when enabled,
+  is calculated on top of the progressive baseline.
+- Ships with a built-in **Buteyko** template (3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty;
+  20 rounds ≈ 7 minutes; random variation ±10% and hold empty progressing from 8 s to 11 s).
 - The player shows two concentric progress rings (current phase and whole session), an orb that
   expands and collapses with the breath, round/subtitle context, phase countdown, next phase and
   a top-anchored summary of what was completed (status, total time, aligned stat rows and the

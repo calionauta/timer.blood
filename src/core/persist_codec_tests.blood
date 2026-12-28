@@ -70,6 +70,22 @@ priv fn codec_breath(id: str) -> BreathingProgram {
             hold_empty: false
             amplitude_pct: 20
         }
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Decrease
+                step_pct: 10
+                cadence: .Time
+                every_n: 2
+            }
+            hold_empty: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 0
+                to_ms: 500
+            }
+        }
         seed: 42
     }
 }
@@ -190,7 +206,46 @@ test "persist_codec: tolerant decode ignores unknown fields and defaults missing
     assert loaded.library.breathing[0].name == "Breathing"
     assert loaded.library.breathing[0].rounds == 1
     assert loaded.library.breathing[0].inhale_ms == 1000
+    assert loaded.library.breathing[0].progressions == Progressions {}
     assert loaded.library.strength == []
+}
+
+test "persist_codec: breathing progressions round-trip and default missing nested fields" {
+    let p = codec_breath("b-prog")
+    assert p.progressions.inhale.enabled
+    assert p.progressions.inhale.direction is .Decrease
+    assert p.progressions.inhale.cadence is .Time
+    assert p.progressions.inhale.every_n == 2
+    assert p.progressions.hold_empty.mode is .Span
+    assert p.progressions.hold_empty.from_ms == 0
+    assert p.progressions.hold_empty.to_ms == 500
+    let encoded = std.json.encode(p)
+    let decoded = match try std.json.decode<BreathingProgram>(encoded) {
+        .Ok(v) => v,
+        .Err(_) => {
+            assert false
+            BreathingProgram {}
+        },
+    }
+    assert decoded == p
+    assert decoded.progressions.inhale == p.progressions.inhale
+    assert decoded.progressions.hold_empty == p.progressions.hold_empty
+
+    let partial_text = r#"{"schema_version":1,"breathing":[{"id":"old","inhale_ms":1000,"exhale_ms":1000,"rounds":2,"progressions":{"inhale":{"enabled":true},"hold_full":{"enabled":false,"mode":"Span","from_ms":0,"to_ms":0}}}]}"#
+    let loaded = must_library(partial_text)
+    assert loaded.errors == []
+    assert loaded.library.breathing.len() == 1
+    let bp = loaded.library.breathing[0]
+    assert bp.progressions.inhale.enabled
+    assert bp.progressions.inhale.mode is .Percent
+    assert bp.progressions.inhale.direction is .Increase
+    assert bp.progressions.inhale.step_pct == 5
+    assert bp.progressions.inhale.cadence is .Rounds
+    assert bp.progressions.inhale.every_n == 1
+    assert bp.progressions.inhale.from_ms == 0
+    assert bp.progressions.inhale.to_ms == 0
+    assert bp.progressions.exhale == PhaseProgression {}
+    assert bp.progressions.hold_empty == PhaseProgression {}
 }
 
 test "persist_codec: malformed, empty, missing-version and future-version inputs return typed errors" {

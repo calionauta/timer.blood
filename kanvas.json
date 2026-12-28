@@ -501,6 +501,15 @@
         "at": "2026-12-25T21:40:43Z",
         "by": "agent"
       }
+    },
+    {
+      "id": "QCU-24",
+      "title": "Per-phase time progression and Buteyko breathing template",
+      "state": "proposed",
+      "group": "QCU",
+      "at": "2026-12-27T23:37:17Z",
+      "by": "agent",
+      "desc": "Add per-phase deterministic progression for breathing alongside random variation, plus a built-in Buteyko template sized for ~7 minutes.\n\nCore: each phase has an optional PhaseProgression: Percent (increase/decrease a linear % of the phase base every N rounds or every X seconds of planned active breathing time) or Span (start -> end distributed across rounds, rounded to 100 ms). Floors: inhale/exhale >= 500 ms, holds >= 0; ceiling 60 min. Random variation applies from round 2 on top of that round's progressive baseline; round 1 stays fixed. Time cadence counts planned active breathing time from prior final round durations. Percent is linear, not compounded. Total mode still derives rounds from the base round, so the actual total can differ from the target and is shown separately.\n\nEditor: existing random Variation card stays; new Progressão por fase card with expandable rows per phase. Collapsed summaries, enable switch, Percent/Span, Increase/Decrease, step/cadence, start/end, three-point preview, span base sync, and per-phase validation errors under the offending row. Save disabled on invalid progression.\n\nPersistence/template: new fields default safely in saved State; State.templates_seeded seeds one editable/deletable template once (old saved State gets it once; deleting it does not bring it back). Template id template-buteyko: 3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty, 20 rounds, 3 s prepare, random ±10% all phases, hold empty Span 8 -> 11 s. Baseline is 410 s active + 3 s prepare = 413 s (6:50 active / 6:53 total; 21 rounds would be 7:13.5).\n\nTests: progression math (round/time, up/down/span/rounding/floors), variation over progression, clamping, validation, single-pass 999-round time-cadence total, codec/defaults, template values/total, editor UI/migrations/PT-BR copy. Implemented in working tree; full verify-all passed (151 tests, APK verified)."
     }
   ]
 }

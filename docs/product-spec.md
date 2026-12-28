@@ -8,7 +8,8 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 
 1. Run a guided breathing pattern (inhale, hold full, exhale, hold empty) by rounds or total
    duration, with an orb pacer, two progress rings (current phase and whole session), round
-   progress and optional natural variation between rounds.
+   progress, optional random variation between rounds, optional per-phase progression and a
+   built-in Buteyko template.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
 3. Keep it quiet: synthesized cues and per-phase textures/ambient-style sounds with per-category switches and volume.
@@ -21,16 +22,36 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 
 Program fields: id, optional name (empty falls back to the localized "Breathing"), inhale_ms, hold_full_ms, exhale_ms,
 hold_empty_ms, rounds (1–999), duration_mode (Rounds | Total), total_ms (15 s–60 min), prepare_ms
-(0–60 s, default from Settings), variation { enabled, per-phase toggles, amplitude 0–50% }.
+(0–60 s, default from Settings), variation { enabled, per-phase toggles, amplitude 0–50% },
+progressions { inhale, hold_full, exhale, hold_empty: { enabled, mode (Percent | Span), direction
+(Increase | Decrease), step_pct 1–100, cadence (Rounds | Time), every_n, from_ms, to_ms } }.
 Validation requires inhale and exhale >= 0.5 s, holds may be 0 (skipped). In Rounds mode rounds
 must be 1..999; in Total mode the app derives rounds = nearest(total_ms / round base, min 1),
-requires 1..999 rounds, and stores the matching round count. The effective total excludes the
-prepare lead-in. Editor uses stacked numeric fields (full-width label above trailing − / + controls) (0.5 s phase steps, 1-round steps, 15 s
-total-duration steps, 1 s prepare steps) and shows both round total, calculated rounds and effective total duration.
+requires 1..999 rounds, and stores the matching round count; with progression the actual total
+can differ from the target because the round count still comes from the base round. Progression
+validation requires 1–100% step, cadence 1–999 rounds or 1–3600 s (Percent only), endpoints at
+or above the phase floor, both endpoints within 60 minutes, and at least 2 rounds when a Span
+changes duration. The effective total sums the actual planned rounds (progression + variation),
+excluding the prepare lead-in. Editor uses stacked numeric fields (full-width label above trailing
+− / + controls) (0.5 s phase steps, 1-round steps, 15 s total-duration steps, 1 s prepare steps)
+and shows round total, calculated rounds and effective total duration. The editor has a random
+Variation card followed by a per-phase Progression card: each phase expands to enable progress,
+choose Percent (Increase/Decrease, step, every N rounds or every N seconds) or Span (start → end,
+distributed across the program's rounds), and preview the first, middle and last round. In Span
+mode the phase duration field mirrors the start value; random variation applies from round 2 on
+top of the progressive baseline (round 1 stays fixed), and Time cadence counts planned active
+breathing time using prior final round durations. Progression validation errors render under the
+offending phase row.
+
+Fresh installs and existing saved State without the flag seed one built-in Buteyko template
+(id `template-buteyko`, 3/1/7/8 s, 20 rounds, prepare 3 s, random ±10% on all phases, hold empty
+Span 8 → 11 s); `State.templates_seeded` makes seeding one-time, so a deleted template does not
+return. Its baseline is 410 s of breathing (413 s with prepare, ≈ 7 minutes); random variation
+keeps the realized total close to that.
 
 Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
 two concentric rings centered in the shared player card: the inner ring fills with elapsed phase time and the
-larger outer ring tracks total session time (prepare plus the actual varied rounds). The prepare lead-in starts
+larger outer ring tracks total session time (prepare plus the actual progressed and varied rounds). The prepare lead-in starts
 with a full orb and drains it linearly to empty at the phase start; inhale fills it and exhale
 shrinks it linearly to full disappearance at the phase deadline so hold empty starts empty; reduced motion shows no orb
 during hold empty and a static orb in other phases while both rings keep tracking progress. The player also shows phase
@@ -171,7 +192,9 @@ assessment and remaining device checks.
 ## Persistence and platform
 
 Venule's `Simple` wrapper saves app State as JSON; the library, settings, history log, routine
-schedules (including the lighter-trial state) and rhythm view state persist locally. Settings
+schedules (including the lighter-trial state), rhythm view state and `templates_seeded` persist
+locally. Existing saved State without `progressions` or `templates_seeded` decodes with defaults
+(all progressions off; template seeded once on start). Settings
 shows a compact header badge beside its title (check icon + **Auto-saved**, accent refresh after
 persisted changes) instead of a body row. `App.forget` strips live sessions before save and returns player screens to
 Home. Active sessions are stored as a resume snapshot with program id, step, current-step

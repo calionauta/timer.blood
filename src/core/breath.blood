@@ -9,6 +9,10 @@ pub enum BreathError {
     AllPhasesZero
     AmplitudeOutOfRange
     TotalOutOfRange
+    ProgressionStepOutOfRange
+    ProgressionCadenceOutOfRange
+    ProgressionRangeOutOfRange
+    ProgressionNeedsTwoRounds
 }
 
 /// Whether the program is configured by fixed rounds or by a total duration target.
@@ -21,6 +25,9 @@ pub enum BreathDurationMode {
 pub const MIN_TOTAL_MS: u64 = 15_000u64
 pub const MAX_TOTAL_MS: u64 = 3_600_000u64
 pub const TOTAL_STEP_MS: u64 = 15_000u64
+pub const MAX_PHASE_MS: u64 = 3_600_000u64
+
+const U64_MAX: u64 = 18_446_744_073_709_551_615u64
 
 /// Natural variation settings: which phases vary and by how much (± percent).
 @derive(Copy, Eq, std.Json)
@@ -31,6 +38,44 @@ pub struct Variation {
     exhale: bool = true
     hold_empty: bool = true
     amplitude_pct: u64 = 0
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum ProgressionMode {
+    Percent
+    Span
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum ProgressionDirection {
+    Increase
+    Decrease
+}
+
+@derive(Copy, Eq, std.Json)
+pub enum ProgressionCadence {
+    Rounds
+    Time
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct PhaseProgression {
+    enabled: bool = false
+    mode: ProgressionMode = .Percent
+    direction: ProgressionDirection = .Increase
+    step_pct: u64 = 5
+    cadence: ProgressionCadence = .Rounds
+    every_n: u64 = 1
+    from_ms: u64 = 0
+    to_ms: u64 = 0
+}
+
+@derive(Eq, std.Json)
+pub struct Progressions {
+    inhale: PhaseProgression = PhaseProgression {}
+    hold_full: PhaseProgression = PhaseProgression {}
+    exhale: PhaseProgression = PhaseProgression {}
+    hold_empty: PhaseProgression = PhaseProgression {}
 }
 
 /// A breathing program: four phase durations in ms, rounds count, lead-in and variation.
@@ -47,21 +92,49 @@ pub struct BreathingProgram {
     total_ms: u64 = 0
     prepare_ms: u64 = 0
     variation: Variation = Variation {}
+    progressions: Progressions = Progressions {}
     seed: u64 = 0
 }
 
-/// Rejects a program whose values fall outside the allowed ranges.
-/// Planned duration of a full breathing run, including lead-in and all round plans.
-pub fn breathing_program_estimate_ms(p: BreathingProgram) -> u64 {
-    let total = p.prepare_ms
-    let rounds = effective_rounds(p)
-    let r = 0u64
-    while r < rounds {
-        let plan = round_plan(p, r, p.seed)
-        total += plan[0] + plan[1] + plan[2] + plan[3]
-        r += 1u64
+pub const BUTEYKO_TEMPLATE_ID: str = "template-buteyko"
+
+/// Built-in Buteyko breathing template: 20 rounds with a growing empty hold.
+pub fn buteyko_template() -> BreathingProgram {
+    BreathingProgram {
+        id: BUTEYKO_TEMPLATE_ID
+        name: "Buteyko"
+        inhale_ms: 3000
+        hold_full_ms: 1000
+        exhale_ms: 7000
+        hold_empty_ms: 8000
+        rounds: 20
+        duration_mode: .Rounds
+        prepare_ms: 3000
+        variation: Variation {
+            enabled: true
+            inhale: true
+            hold_full: true
+            exhale: true
+            hold_empty: true
+            amplitude_pct: 10
+        }
+        progressions: Progressions {
+            inhale: PhaseProgression {}
+            hold_full: PhaseProgression {}
+            exhale: PhaseProgression {}
+            hold_empty: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 8000
+                to_ms: 11000
+            }
+        }
     }
-    total
+}
+
+/// Planned duration of a full breathing run, including lead-in and actual round plans.
+pub fn breathing_program_estimate_ms(p: BreathingProgram) -> u64 {
+    sat_add(p.prepare_ms, planned_rounds_total(p, effective_rounds(p), 0u64))
 }
 
 pub fn validate(p: BreathingProgram) fails { BreathError } {
@@ -93,6 +166,58 @@ pub fn validate(p: BreathingProgram) fails { BreathError } {
             }
         },
     }
+    let rounds = effective_rounds(p)
+    validate_progression(p, 0u64, p.progressions.inhale, rounds)?
+    validate_progression(p, 1u64, p.progressions.hold_full, rounds)?
+    validate_progression(p, 2u64, p.progressions.exhale, rounds)?
+    validate_progression(p, 3u64, p.progressions.hold_empty, rounds)?
+}
+
+priv fn validate_progression(
+    p: BreathingProgram, slot: u64, prog: PhaseProgression, rounds: u64
+) fails { BreathError } {
+    if !prog.enabled {
+        return
+    }
+    match prog.mode {
+        .Percent => {
+            if prog.step_pct < 1u64 || prog.step_pct > 100u64 {
+                fail BreathError.ProgressionStepOutOfRange
+            }
+            match prog.cadence {
+                .Rounds => {
+                    if prog.every_n < 1u64 || prog.every_n > 999u64 {
+                        fail BreathError.ProgressionCadenceOutOfRange
+                    }
+                },
+                .Time => {
+                    if prog.every_n < 1u64 || prog.every_n > 3600u64 {
+                        fail BreathError.ProgressionCadenceOutOfRange
+                    }
+                },
+            }
+        },
+        .Span => {
+            let floor = phase_floor_ms(slot)
+            if prog.from_ms < floor || prog.to_ms < floor
+                || prog.from_ms > MAX_PHASE_MS || prog.to_ms > MAX_PHASE_MS {
+                fail BreathError.ProgressionRangeOutOfRange
+            }
+            if prog.from_ms != prog.to_ms && rounds < 2u64 {
+                fail BreathError.ProgressionNeedsTwoRounds
+            }
+        },
+    }
+}
+
+/// Validation error for one phase's progression rule, or `.None` when valid.
+pub fn progression_error(p: BreathingProgram, slot: u64) -> Option<BreathError> {
+    let prog = prog_for(p, slot)
+    let rounds = effective_rounds(p)
+    match try validate_progression(p, slot, prog, rounds) {
+        .Ok(_) => .None,
+        .Err(e) => .Some(e),
+    }
 }
 
 /// Base duration of one breathing round in ms (round 1, before variation).
@@ -116,9 +241,9 @@ pub fn effective_rounds(p: BreathingProgram) -> u64 {
     }
 }
 
-/// Effective active breathing duration (rounds only, excluding prepare lead-in).
+/// Actual planned active breathing duration (rounds only, including progression/variation).
 pub fn effective_total_ms(p: BreathingProgram) -> u64 {
-    effective_rounds(p) * round_base_ms(p)
+    planned_rounds_total(p, effective_rounds(p), 0u64)
 }
 
 @overflow(wrap)
@@ -137,36 +262,190 @@ priv fn phase_rand(effective_seed: u64, round_index: u64, phase: u64) -> u64 {
 
 /// Applies a ±amplitude_pct variation to one duration; amplitude <= 50 so the result stays >= 0.
 priv fn vary(base: u64, amplitude_pct: u64, r: u64) -> u64 {
-    let span = amplitude_pct * 100
-    let slot = r % (span * 2 + 1)
+    let span = sat_mul(amplitude_pct, 100u64)
+    let slot = r % sat_add(sat_mul(span, 2u64), 1u64)
     let mag = if slot >= span { slot - span } else { span - slot }
-    let step = (base / 10000) * mag + ((base % 10000) * mag) / 10000
-    if slot >= span { base + step } else { base - step }
+    let step = sat_mul(base, mag) / 10000u64
+    if slot >= span {
+        sat_add(base, step)
+    } else if step >= base {
+        0u64
+    } else {
+        base - step
+    }
+}
+
+priv fn phase_base_ms(p: BreathingProgram, slot: u64) -> u64 {
+    match slot {
+        0u64 => p.inhale_ms,
+        1u64 => p.hold_full_ms,
+        2u64 => p.exhale_ms,
+        _ => p.hold_empty_ms,
+    }
+}
+
+priv fn phase_floor_ms(slot: u64) -> u64 {
+    if slot == 0u64 || slot == 2u64 { 500u64 } else { 0u64 }
+}
+
+priv fn clamp_phase_floor(v: u64, slot: u64) -> u64 {
+    let floor = phase_floor_ms(slot)
+    if v < floor { floor } else { v }
+}
+
+priv fn clamp_phase_ms(v: u64, slot: u64) -> u64 {
+    let lo = clamp_phase_floor(v, slot)
+    if lo > MAX_PHASE_MS { MAX_PHASE_MS } else { lo }
+}
+
+priv fn sat_add(a: u64, b: u64) -> u64 {
+    if a > U64_MAX - b { U64_MAX } else { a + b }
+}
+
+priv fn sat_mul(a: u64, b: u64) -> u64 {
+    if a == 0u64 || b == 0u64 { return 0u64 }
+    if a > U64_MAX / b { U64_MAX } else { a * b }
+}
+
+priv fn prog_for(p: BreathingProgram, slot: u64) -> PhaseProgression {
+    match slot {
+        0u64 => p.progressions.inhale,
+        1u64 => p.progressions.hold_full,
+        2u64 => p.progressions.exhale,
+        _ => p.progressions.hold_empty,
+    }
+}
+
+priv fn phase_varies(v: Variation, slot: u64) -> bool {
+    match slot {
+        0u64 => v.inhale,
+        1u64 => v.hold_full,
+        2u64 => v.exhale,
+        _ => v.hold_empty,
+    }
+}
+
+priv fn prog_uses_time(prog: PhaseProgression) -> bool {
+    if !prog.enabled { return false }
+    match prog.cadence {
+        .Time => true,
+        .Rounds => false,
+    }
+}
+
+priv fn has_time_progression(p: BreathingProgram) -> bool {
+    prog_uses_time(p.progressions.inhale)
+        || prog_uses_time(p.progressions.hold_full)
+        || prog_uses_time(p.progressions.exhale)
+        || prog_uses_time(p.progressions.hold_empty)
+}
+
+priv fn percent_baseline(
+    p: BreathingProgram, prog: PhaseProgression, slot: u64, round_index: u64, planned_elapsed_ms: u64
+) -> u64 {
+    let base = phase_base_ms(p, slot)
+    let steps = match prog.cadence {
+        .Rounds => {
+            if prog.every_n == 0u64 { 0u64 } else { round_index / prog.every_n }
+        },
+        .Time => {
+            if prog.every_n == 0u64 {
+                0u64
+            } else {
+                planned_elapsed_ms / sat_mul(prog.every_n, 1000u64)
+            }
+        },
+    }
+    let delta = sat_mul(sat_mul(base, prog.step_pct), steps) / 100u64
+    let raw = match prog.direction {
+        .Increase => sat_add(base, delta),
+        .Decrease => {
+            if delta >= base { 0u64 } else { base - delta }
+        },
+    }
+    clamp_phase_ms(raw, slot)
+}
+
+priv fn span_baseline(p: BreathingProgram, prog: PhaseProgression, slot: u64, round_index: u64) -> u64 {
+    let floor = phase_floor_ms(slot)
+    let from = clamp_phase_ms(prog.from_ms, slot)
+    let to = clamp_phase_ms(prog.to_ms, slot)
+    let rounds = effective_rounds(p)
+    if rounds <= 1u64 {
+        return clamp_phase_floor(from, slot)
+    }
+    let denom_u = rounds - 1u64
+    let rr = if round_index > denom_u { denom_u } else { round_index }
+    if rr == 0u64 { return clamp_phase_floor(from, slot) }
+    if rr == denom_u { return clamp_phase_floor(to, slot) }
+    let denom = denom_u.to_i64()
+    let num = from.to_i64() * denom + (to.to_i64() - from.to_i64()) * rr.to_i64()
+    let den100 = denom * 100i64
+    let q = (num + den100 / 2i64) / den100
+    let v = (q * 100i64).to_u64()
+    let lo = clamp_phase_floor(v, slot)
+    if lo < floor { floor } else if lo > MAX_PHASE_MS { MAX_PHASE_MS } else { lo }
+}
+
+priv fn progressive_baseline(
+    p: BreathingProgram, slot: u64, round_index: u64, planned_elapsed_ms: u64
+) -> u64 {
+    let prog = prog_for(p, slot)
+    if !prog.enabled {
+        return phase_base_ms(p, slot)
+    }
+    match prog.mode {
+        .Percent => percent_baseline(p, prog, slot, round_index, planned_elapsed_ms),
+        .Span => span_baseline(p, prog, slot, round_index),
+    }
+}
+
+priv fn round_plan_at(
+    p: BreathingProgram, round_index: u64, session_seed: u64, planned_elapsed_ms: u64
+) -> [u64; 4] {
+    let out: [u64; 4] = [0u64, 0u64, 0u64, 0u64]
+    let v = p.variation
+    let random_on = v.enabled && v.amplitude_pct > 0u64 && round_index > 0u64
+    let effective_seed = mix64(p.seed) ^ session_seed
+    let slot = 0u64
+    while slot < 4u64 {
+        let baseline = progressive_baseline(p, slot, round_index, planned_elapsed_ms)
+        if random_on && phase_varies(v, slot) {
+            let d = vary(baseline, v.amplitude_pct, phase_rand(effective_seed, round_index, slot))
+            out[slot] = clamp_phase_ms(d, slot)
+        } else {
+            out[slot] = baseline
+        }
+        slot += 1u64
+    }
+    out
+}
+
+priv fn plan_sum(plan: [u64; 4]) -> u64 {
+    sat_add(sat_add(plan[0], plan[1]), sat_add(plan[2], plan[3]))
+}
+
+/// Single-pass planned total for `rounds` rounds. Use this instead of summing
+/// `round_plan` per round so time-cadence sessions stay O(rounds), not O(rounds²).
+pub fn planned_rounds_total(p: BreathingProgram, rounds: u64, session_seed: u64) -> u64 {
+    let total: u64 = 0u64
+    let r = 0u64
+    while r < rounds {
+        let plan = round_plan_at(p, r, session_seed, total)
+        total = sat_add(total, plan_sum(plan))
+        r += 1u64
+    }
+    total
 }
 
 /// Durations in ms for one round: [inhale, hold_full, exhale, hold_empty].
-/// Round index 0 is the first round and uses the base durations unchanged; variation
-/// applies from round index 1 on, only to enabled phases.
+/// Round index 0 uses its progressive baseline without random variation; variation
+/// applies from round index 1 on, only to enabled phases, on top of the baseline.
 pub fn round_plan(p: BreathingProgram, round_index: u64, session_seed: u64) -> [u64; 4] {
-    let out: [u64; 4] = [p.inhale_ms, p.hold_full_ms, p.exhale_ms, p.hold_empty_ms]
-    let v = p.variation
-    if !v.enabled || v.amplitude_pct == 0 || round_index == 0 {
-        return out
+    let elapsed = if has_time_progression(p) {
+        planned_rounds_total(p, round_index, session_seed)
+    } else {
+        0u64
     }
-    let effective_seed = mix64(p.seed) ^ session_seed
-    if v.inhale {
-        let d = vary(p.inhale_ms, v.amplitude_pct, phase_rand(effective_seed, round_index, 0))
-        out[0] = if d < 500 { 500 } else { d }
-    }
-    if v.hold_full {
-        out[1] = vary(p.hold_full_ms, v.amplitude_pct, phase_rand(effective_seed, round_index, 1))
-    }
-    if v.exhale {
-        let d = vary(p.exhale_ms, v.amplitude_pct, phase_rand(effective_seed, round_index, 2))
-        out[2] = if d < 500 { 500 } else { d }
-    }
-    if v.hold_empty {
-        out[3] = vary(p.hold_empty_ms, v.amplitude_pct, phase_rand(effective_seed, round_index, 3))
-    }
-    out
+    round_plan_at(p, round_index, session_seed, elapsed)
 }

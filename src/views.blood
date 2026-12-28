@@ -677,11 +677,11 @@ priv fn draw_programs(s: State, kind: core.SessionKind, mut v: venule.View<Msg>,
                     v.card { v =>
                         v.row { v =>
                             card_title(mut v, breath_name(p, c))
-                            v.icon_button("pencil", c.edit, Msg.EditBreath { index: i })
-                            v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: true, index: i })
+                            v.icon_button("pencil", "${c.edit.clone()} ${breath_name(p, c)}", Msg.EditBreath { index: i })
+                            v.icon_button("ellipsis", "${c.more_actions.clone()} ${breath_name(p, c)}", Msg.OpenMenu { breathing: true, index: i })
                         }
                         v.note(breath_summary(p, c))
-                        v.quiet_button(c.start, Msg.StartBreath { index: i })
+                        v.quiet_button("${c.start.clone()} ${breath_name(p, c)}", Msg.StartBreath { index: i })
                     }
                 }
             }
@@ -695,11 +695,11 @@ priv fn draw_programs(s: State, kind: core.SessionKind, mut v: venule.View<Msg>,
                     v.card { v =>
                         v.row { v =>
                             card_title(mut v, strength_name(p, c))
-                            v.icon_button("pencil", c.edit, Msg.EditStrength { index: i })
-                            v.icon_button("ellipsis", c.more_actions, Msg.OpenMenu { breathing: false, index: i })
+                            v.icon_button("pencil", "${c.edit.clone()} ${strength_name(p, c)}", Msg.EditStrength { index: i })
+                            v.icon_button("ellipsis", "${c.more_actions.clone()} ${strength_name(p, c)}", Msg.OpenMenu { breathing: false, index: i })
                         }
                         v.note(strength_summary(p, c))
-                        v.quiet_button(c.start, Msg.StartStrength { index: i })
+                        v.quiet_button("${c.start.clone()} ${strength_name(p, c)}", Msg.StartStrength { index: i })
                     }
                 }
             }
@@ -1229,24 +1229,8 @@ priv fn draw_breath_phase_sound(s: State, tone: sound.BreathPhaseTone, mut v: ve
     let row_style = v.ui.style(ui.Style { bg: .Some(if open { look.accent.with_alpha(0.06) } else { ui.Color.clear() }), radius: 8.0 })
     let summary = "${breath_style_name(style, c)} · ${signed_text(semis)}"
     let block = v.ui.open_col("phase sound ${settings_tone_key(tone)}", ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.xy(0.0, 6.0), style: row_style })
-    let box = v.ui.open_stack("phase row ${settings_tone_key(tone)}", ui.Box { w: .Fill, h: .Hug, min_h: 44.0 })
-    let action = v.ui.scope_id().child("action")
-    let quiet = v.ui.style(ui.Style {
-        font: ui.Font.sized(0.0, 0u8), pad: ui.Insets.zero(), focus_for: action, radius: 8.0,
-        bg: .Some(ui.Color.clear()), pressed_bg: .Some(look.accent.with_alpha(0.12))
-    })
-    v.ui.button_box("action", "${name.clone()} · ${summary.clone()}", .Fill, .Fill, quiet,
+    expandable_summary_row(mut v, "phase row ${settings_tone_key(tone)}", name, summary, false,
         Msg.SettingsMsg { msg: SettingsMsg.ToggleBreathPhaseDetail { tone } })
-    let line = v.ui.open_row("line", ui.Box { w: .Fill, h: .Hug, gap: look.gap, align: .Center, pad: ui.Insets.xy(4.0, 8.0) })
-    v.ui.decorative()
-    v.ui.text_box("label", name, .Fill, .Hug, v.ui.style(ui.Style {
-        font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink)
-    }))
-    v.ui.text_box("summary", summary, .Hug, .Hug, v.ui.style(ui.Style {
-        font: ui.Font.sized(look.small, ui.FACE_REGULAR), color: .Some(look.muted)
-    }))
-    v.ui.end(move line)
-    v.ui.end(move box)
     if open {
         v.row { v =>
             v.text(c.pick_sound)
@@ -1489,9 +1473,130 @@ priv fn draw_breath_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
                 }
             }
         }
+        draw_breath_progression(s, mut v, c)
     }
 }
 
+priv fn expandable_summary_row(
+    mut v: venule.View<Msg>, box_key: str, label: str, summary: str, summary_fill: bool, move msg: Msg,
+) {
+    let look = v.look
+    let box = v.ui.open_stack(box_key, ui.Box { w: .Fill, h: .Hug, min_h: 44.0 })
+    let action = v.ui.scope_id().child("action")
+    let quiet = v.ui.style(ui.Style {
+        font: ui.Font.sized(0.0, 0u8), pad: ui.Insets.zero(), focus_for: action, radius: 8.0,
+        bg: .Some(ui.Color.clear()), pressed_bg: .Some(look.accent.with_alpha(0.12))
+    })
+    v.ui.button_box("action", "${label.clone()} · ${summary.clone()}", .Fill, .Fill, quiet, move msg)
+    let line = v.ui.open_row("line", ui.Box { w: .Fill, h: .Hug, gap: look.gap, align: .Center, pad: ui.Insets.xy(4.0, 8.0) })
+    v.ui.decorative()
+    if summary_fill {
+        v.ui.text_box("label", label, .Hug, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink)
+        }))
+        v.ui.text_box("summary", summary, .Fill, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(look.small, ui.FACE_REGULAR), color: .Some(look.muted), text_align: .Some(.Right)
+        }))
+    } else {
+        v.ui.text_box("label", label, .Fill, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(look.text, ui.FACE_REGULAR), color: .Some(look.ink)
+        }))
+        v.ui.text_box("summary", summary, .Hug, .Hug, v.ui.style(ui.Style {
+            font: ui.Font.sized(look.small, ui.FACE_REGULAR), color: .Some(look.muted)
+        }))
+    }
+    v.ui.end(move line)
+    v.ui.end(move box)
+}
+
+priv fn draw_prog_percent_controls(
+    mut v: venule.View<Msg>, ed: BreathEditorState, prog: core.PhaseProgression, slot: BreathPhaseSlot, pkey: str, c: Copy,
+) {
+    choice_tabs(mut v, "prog direction ${pkey}", [c.increase.clone(), c.decrease.clone()],
+        match prog.direction { .Increase => 0u64, .Decrease => 1u64 }, { pick =>
+        Msg.BreathEdit { msg: BreathEditorMsg.SetProgDirection { phase: slot, direction: if pick == 0u64 { .Increase } else { .Decrease } } }
+    })
+    number_control(mut v, "breath.prog.${pkey}.step", c.prog_step, number_u64_text(prog.step_pct), ed.number_draft, false,
+        prog.step_pct > MIN_PROG_STEP_PCT, prog.step_pct < MAX_PROG_STEP_PCT,
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgStep { phase: slot, delta: 0i64 - PROG_STEP_TAP_PCT.to_i64() } },
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgStep { phase: slot, delta: PROG_STEP_TAP_PCT.to_i64() } },
+        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .ProgStep { phase: slot }, edit } } },
+        c.decrease, c.increase)
+    choice_tabs(mut v, "prog cadence ${pkey}", [c.prog_cadence_rounds.clone(), c.prog_cadence_time.clone()],
+        match prog.cadence { .Rounds => 0u64, .Time => 1u64 }, { pick =>
+        Msg.BreathEdit { msg: BreathEditorMsg.SetProgCadence { phase: slot, cadence: if pick == 0u64 { .Rounds } else { .Time } } }
+    })
+    let every_max = match prog.cadence { .Rounds => MAX_PROG_ROUNDS, .Time => MAX_PROG_SECONDS }
+    let every_label = match prog.cadence { .Rounds => c.prog_every_label_rounds.clone(), .Time => c.prog_every_label_seconds.clone() }
+    number_control(mut v, "breath.prog.${pkey}.every", every_label, number_u64_text(prog.every_n), ed.number_draft, false,
+        prog.every_n > 1u64, prog.every_n < every_max,
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgEvery { phase: slot, delta: -1i64 } },
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgEvery { phase: slot, delta: 1i64 } },
+        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .ProgEvery { phase: slot }, edit } } },
+        c.decrease, c.increase)
+}
+
+priv fn draw_prog_span_controls(
+    mut v: venule.View<Msg>, ed: BreathEditorState, prog: core.PhaseProgression, slot: BreathPhaseSlot, pkey: str, c: Copy,
+) {
+    let floor = breath_phase_floor(slot)
+    number_control(mut v, "breath.prog.${pkey}.from", c.prog_from, fmt_ms(prog.from_ms), ed.number_draft, true,
+        prog.from_ms > floor, prog.from_ms < core.MAX_PHASE_MS,
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgFrom { phase: slot, delta_ms: 0i64 - PROG_MS_STEP.to_i64() } },
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgFrom { phase: slot, delta_ms: PROG_MS_STEP.to_i64() } },
+        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .ProgFrom { phase: slot }, edit } } },
+        c.decrease, c.increase)
+    number_control(mut v, "breath.prog.${pkey}.to", c.prog_to, fmt_ms(prog.to_ms), ed.number_draft, true,
+        prog.to_ms > floor, prog.to_ms < core.MAX_PHASE_MS,
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgTo { phase: slot, delta_ms: 0i64 - PROG_MS_STEP.to_i64() } },
+        Msg.BreathEdit { msg: BreathEditorMsg.StepProgTo { phase: slot, delta_ms: PROG_MS_STEP.to_i64() } },
+        { move edit => Msg.BreathEdit { msg: BreathEditorMsg.NumberEdit { field: .ProgTo { phase: slot }, edit } } },
+        c.decrease, c.increase)
+}
+
+priv fn draw_prog_phase_body(
+    mut v: venule.View<Msg>, ed: BreathEditorState, slot: BreathPhaseSlot, c: Copy,
+) {
+    let d = ed.draft
+    let prog = breath_prog(d, slot)
+    let pkey = breath_phase_key(slot)
+    let body = v.ui.open_col("prog body ${pkey}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.xy(4.0, 8.0) })
+    setting_switch(mut v, c.prog_toggle, prog.enabled, Msg.BreathEdit { msg: BreathEditorMsg.ToggleProgEnabled { phase: slot } })
+    choice_tabs(mut v, "prog mode ${pkey}", [c.prog_mode_percent.clone(), c.prog_mode_span.clone()],
+        match prog.mode { .Percent => 0u64, .Span => 1u64 }, { pick =>
+        Msg.BreathEdit { msg: BreathEditorMsg.SetProgMode { phase: slot, mode: if pick == 0u64 { .Percent } else { .Span } } }
+    })
+    if prog.enabled {
+        match prog.mode {
+            .Percent => { draw_prog_percent_controls(mut v, ed, prog, slot, pkey, c) },
+            .Span => { draw_prog_span_controls(mut v, ed, prog, slot, pkey, c) },
+        }
+    }
+    v.note(breath_prog_preview_line(d, slot, c))
+    v.note(breath_prog_preview_note(d, slot, c))
+    v.ui.end(move body)
+}
+
+priv fn draw_breath_progression(s: State, mut v: venule.View<Msg>, c: Copy) {
+    let ed = s.breath_editor
+    let d = ed.draft
+    let slots: [BreathPhaseSlot] = [.Inhale, .HoldFull, .Exhale, .HoldEmpty]
+    v.card { v =>
+        section_title(mut v, c.progression)
+        v.note(c.progression_hint)
+        for slot in slots {
+            let open = ed.prog_open == breath_prog_slot_index(slot)
+            expandable_summary_row(mut v, "prog row ${breath_phase_key(slot)}", breath_phase_label(slot, c),
+                breath_prog_summary(d, slot, c), true,
+                Msg.BreathEdit { msg: BreathEditorMsg.ToggleProgRow { phase: slot } })
+            match core.progression_error(d, breath_prog_slot_index(slot) - 1u64) {
+                .Some(e) => { v.problem(breath_error_text(e, c)) },
+                .None => {},
+            }
+            if open { draw_prog_phase_body(mut v, ed, slot, c) }
+        }
+    }
+}
 priv fn draw_strength_editor(s: State, mut v: venule.View<Msg>, c: Copy) {
     let ed = s.strength_editor
     let err = strength_validation(strength_editor_program(ed))

@@ -40,6 +40,10 @@ pub enum BreathNumberField {
     Total
     Prepare
     Amplitude
+    ProgStep { phase: BreathPhaseSlot }
+    ProgEvery { phase: BreathPhaseSlot }
+    ProgFrom { phase: BreathPhaseSlot }
+    ProgTo { phase: BreathPhaseSlot }
 }
 
 @derive(Eq)
@@ -58,6 +62,19 @@ pub enum BreathEditorMsg {
     SetAmplitude { pct: u64 }
     ToggleVariation
     TogglePhase { phase: BreathPhaseSlot }
+    ToggleProgRow { phase: BreathPhaseSlot }
+    ToggleProgEnabled { phase: BreathPhaseSlot }
+    SetProgMode { phase: BreathPhaseSlot, mode: core.ProgressionMode }
+    SetProgDirection { phase: BreathPhaseSlot, direction: core.ProgressionDirection }
+    SetProgCadence { phase: BreathPhaseSlot, cadence: core.ProgressionCadence }
+    StepProgStep { phase: BreathPhaseSlot, delta: i64 }
+    SetProgStep { phase: BreathPhaseSlot, pct: u64 }
+    StepProgEvery { phase: BreathPhaseSlot, delta: i64 }
+    SetProgEvery { phase: BreathPhaseSlot, value: u64 }
+    StepProgFrom { phase: BreathPhaseSlot, delta_ms: i64 }
+    SetProgFrom { phase: BreathPhaseSlot, ms: u64 }
+    StepProgTo { phase: BreathPhaseSlot, delta_ms: i64 }
+    SetProgTo { phase: BreathPhaseSlot, ms: u64 }
     Save
     Cancel
     ConfirmDiscard
@@ -77,6 +94,7 @@ pub struct BreathEditorState {
     pub original: core.BreathingProgram = core.BreathingProgram {}
     pub number_draft: NumberDraft = NumberDraft {}
     pub confirm_discard: bool = false
+    pub prog_open: u64 = 0u64
     pub saved: Option<core.BreathingProgram> = .None
     pub cancelled: bool = false
 }
@@ -88,6 +106,14 @@ pub const MAX_ROUNDS: u64 = 999u64
 pub const MAX_PREPARE_SECONDS: u64 = 60u64
 pub const MAX_AMPLITUDE_PCT: u64 = 50u64
 pub const AMPLITUDE_TAP_STEP: u64 = 5u64
+pub const MIN_PROG_STEP_PCT: u64 = 1u64
+pub const MAX_PROG_STEP_PCT: u64 = 100u64
+pub const PROG_STEP_TAP_PCT: u64 = 5u64
+pub const MIN_PROG_ROUNDS: u64 = 1u64
+pub const MAX_PROG_ROUNDS: u64 = 999u64
+pub const MIN_PROG_SECONDS: u64 = 1u64
+pub const MAX_PROG_SECONDS: u64 = 3600u64
+pub const PROG_MS_STEP: u64 = 500u64
 
 const BE_SLIDER_W: f32 = 260.0
 const BE_SLIDER_THUMB: f32 = 24.0
@@ -157,7 +183,103 @@ pub fn breath_error_text(e: core.BreathError, c: Copy) -> str {
         .AllPhasesZero => c.error_all_phases_zero.clone(),
         .AmplitudeOutOfRange => c.error_amplitude.clone(),
         .TotalOutOfRange => c.error_total.clone(),
+        .ProgressionStepOutOfRange => c.error_prog_step.clone(),
+        .ProgressionCadenceOutOfRange => c.error_prog_cadence.clone(),
+        .ProgressionRangeOutOfRange => c.error_prog_range.clone(),
+        .ProgressionNeedsTwoRounds => c.error_prog_two_rounds.clone(),
     }
+}
+
+pub fn breath_prog(p: core.BreathingProgram, phase: BreathPhaseSlot) -> core.PhaseProgression {
+    match phase {
+        .Inhale => p.progressions.inhale,
+        .HoldFull => p.progressions.hold_full,
+        .Exhale => p.progressions.exhale,
+        .HoldEmpty => p.progressions.hold_empty,
+    }
+}
+
+pub fn breath_prog_slot_index(phase: BreathPhaseSlot) -> u64 {
+    match phase {
+        .Inhale => 1u64,
+        .HoldFull => 2u64,
+        .Exhale => 3u64,
+        .HoldEmpty => 4u64,
+    }
+}
+
+/// One-line rule summary for a phase row, plus the active random variation mark.
+pub fn breath_prog_summary(p: core.BreathingProgram, phase: BreathPhaseSlot, c: Copy) -> str {
+    let prog = breath_prog(p, phase)
+    if !prog.enabled { return c.prog_off.clone() }
+    let out: str = ""
+    match prog.mode {
+        .Percent => {
+            out.push(if prog.direction is .Increase { "+" } else { "−" })
+            out.push_u64(prog.step_pct)
+            out.push("% ")
+            out.push(c.prog_every_word)
+            out.push(" ")
+            out.push_u64(prog.every_n)
+            out.push(" ")
+            match prog.cadence {
+                .Rounds => out.push(if prog.every_n == 1u64 { c.round_lower.clone() } else { c.rounds_lower.clone() }),
+                .Time => out.push("s"),
+            }
+        },
+        .Span => {
+            out.push(fmt_ms(prog.from_ms))
+            out.push(" → ")
+            out.push(fmt_ms(prog.to_ms))
+            out.push(" s")
+        },
+    }
+    if p.variation.enabled && breath_varies(p.variation, phase) && p.variation.amplitude_pct > 0u64 {
+        out.push(" · ±")
+        out.push_u64(p.variation.amplitude_pct)
+        out.push("%")
+    }
+    out
+}
+
+priv fn breath_prog_plan_ms(p: core.BreathingProgram, round_index: u64, phase: BreathPhaseSlot) -> u64 {
+    let plan = core.round_plan(p, round_index, 0u64)
+    match phase {
+        .Inhale => plan[0],
+        .HoldFull => plan[1],
+        .Exhale => plan[2],
+        .HoldEmpty => plan[3],
+    }
+}
+
+/// First/middle/last round durations for the expanded phase preview.
+pub fn breath_prog_preview_line(p: core.BreathingProgram, phase: BreathPhaseSlot, c: Copy) -> str {
+    let n = core.effective_rounds(p)
+    let rounds = if n < 1u64 { 1u64 } else { n }
+    let out = "${c.round.clone()} 1: ${fmt_ms(breath_prog_plan_ms(p, 0u64, phase))} s"
+    if rounds > 1u64 && rounds <= 2u64 {
+        out.push(" · ${c.round.clone()} ${rounds}: ${fmt_ms(breath_prog_plan_ms(p, rounds - 1u64, phase))} s")
+    } else if rounds > 2u64 {
+        let mid = (rounds + 1u64) / 2u64
+        if mid > 1u64 && mid < rounds {
+            out.push(" · ${c.round.clone()} ${mid}: ${fmt_ms(breath_prog_plan_ms(p, mid - 1u64, phase))} s")
+        }
+        out.push(" · ${c.round.clone()} ${rounds}: ${fmt_ms(breath_prog_plan_ms(p, rounds - 1u64, phase))} s")
+    }
+    out
+}
+
+pub fn breath_prog_preview_note(p: core.BreathingProgram, phase: BreathPhaseSlot, c: Copy) -> str {
+    let out = c.prog_preview_note.clone()
+    if p.variation.enabled && breath_varies(p.variation, phase) && p.variation.amplitude_pct > 0u64 {
+        out.push(" · ")
+        out.push(c.prog_random_note)
+        out.push(" ±")
+        out.push_u64(p.variation.amplitude_pct)
+        out.push("% ")
+        out.push(c.prog_from_round_two)
+    }
+    out
 }
 
 /// Whether `phase` is marked to vary under the current variation settings.
@@ -173,7 +295,7 @@ pub fn breath_varies(v: core.Variation, phase: BreathPhaseSlot) -> bool {
 
 /// Round 1 (index 0) plan per phase, as computed by core, with the variation mark of each phase.
 pub fn breath_preview(p: core.BreathingProgram) -> [BreathPreviewPhase; 4] {
-    let plan = core.round_plan(p, 0u64, p.seed)
+    let plan = core.round_plan(p, 0u64, 0u64)
     let out: [BreathPreviewPhase; 4] = [
         BreathPreviewPhase { phase: .Inhale, ms: plan[0], varies: breath_varies(p.variation, .Inhale) },
         BreathPreviewPhase { phase: .HoldFull, ms: plan[1], varies: breath_varies(p.variation, .HoldFull) },
@@ -184,7 +306,7 @@ pub fn breath_preview(p: core.BreathingProgram) -> [BreathPreviewPhase; 4] {
 }
 
 pub fn breath_preview_total(p: core.BreathingProgram) -> u64 {
-    let plan = core.round_plan(p, 0u64, p.seed)
+    let plan = core.round_plan(p, 0u64, 0u64)
     plan[0] + plan[1] + plan[2] + plan[3]
 }
 
@@ -221,6 +343,64 @@ priv fn be_sync_rounds(mut s: BreathEditorState) {
     }
 }
 
+pub fn breath_phase_key(phase: BreathPhaseSlot) -> str {
+    match phase {
+        .Inhale => "inhale",
+        .HoldFull => "hold_full",
+        .Exhale => "exhale",
+        .HoldEmpty => "hold_empty",
+    }
+}
+
+priv fn be_prog_key(phase: BreathPhaseSlot, suffix: str) -> str {
+    "breath.prog.${breath_phase_key(phase)}.${suffix}"
+}
+
+priv fn be_set_prog(mut s: BreathEditorState, phase: BreathPhaseSlot, prog: core.PhaseProgression) {
+    match phase {
+        .Inhale => { s.draft.progressions.inhale = prog },
+        .HoldFull => { s.draft.progressions.hold_full = prog },
+        .Exhale => { s.draft.progressions.exhale = prog },
+        .HoldEmpty => { s.draft.progressions.hold_empty = prog },
+    }
+}
+
+priv fn be_prog_every_max(prog: core.PhaseProgression) -> u64 {
+    match prog.cadence {
+        .Rounds => MAX_PROG_ROUNDS,
+        .Time => MAX_PROG_SECONDS,
+    }
+}
+
+priv fn be_set_prog_step(mut s: BreathEditorState, phase: BreathPhaseSlot, pct: u64) {
+    let prog = breath_prog(s.draft, phase)
+    prog.step_pct = editor_clamp(pct, MIN_PROG_STEP_PCT, MAX_PROG_STEP_PCT)
+    be_set_prog(mut s, phase, prog)
+}
+
+priv fn be_set_prog_every(mut s: BreathEditorState, phase: BreathPhaseSlot, value: u64) {
+    let prog = breath_prog(s.draft, phase)
+    prog.every_n = editor_clamp(value, 1u64, be_prog_every_max(prog))
+    be_set_prog(mut s, phase, prog)
+}
+
+priv fn be_set_prog_from(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) {
+    let floor = breath_phase_floor(phase)
+    let v = editor_clamp(ms, floor, core.MAX_PHASE_MS)
+    let prog = breath_prog(s.draft, phase)
+    prog.from_ms = v
+    be_set_prog(mut s, phase, prog)
+    be_set_phase(mut s, phase, v)
+}
+
+priv fn be_set_prog_to(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) {
+    let floor = breath_phase_floor(phase)
+    let v = editor_clamp(ms, floor, core.MAX_PHASE_MS)
+    let prog = breath_prog(s.draft, phase)
+    prog.to_ms = v
+    be_set_prog(mut s, phase, prog)
+}
+
 priv fn be_number_key(field: BreathNumberField) -> str {
     match field {
         .Inhale => "breath.inhale",
@@ -231,12 +411,20 @@ priv fn be_number_key(field: BreathNumberField) -> str {
         .Total => "breath.total",
         .Prepare => "breath.prepare",
         .Amplitude => "breath.amplitude",
+        .ProgStep { phase } => be_prog_key(phase, "step"),
+        .ProgEvery { phase } => be_prog_key(phase, "every"),
+        .ProgFrom { phase } => be_prog_key(phase, "from"),
+        .ProgTo { phase } => be_prog_key(phase, "to"),
     }
 }
 
 priv fn be_number_decimal(field: BreathNumberField) -> bool {
     match field {
         .Rounds | .Amplitude => false,
+        .ProgStep { .. } => false,
+        .ProgEvery { .. } => false,
+        .ProgFrom { .. } => true,
+        .ProgTo { .. } => true,
         _ => true,
     }
 }
@@ -252,6 +440,10 @@ priv fn be_number_canonical(s: BreathEditorState, field: BreathNumberField) -> s
         .Total => fmt_ms(d.total_ms),
         .Prepare => fmt_ms(d.prepare_ms),
         .Amplitude => number_u64_text(d.variation.amplitude_pct),
+        .ProgStep { phase } => number_u64_text(breath_prog(d, phase).step_pct),
+        .ProgEvery { phase } => number_u64_text(breath_prog(d, phase).every_n),
+        .ProgFrom { phase } => fmt_ms(breath_prog(d, phase).from_ms),
+        .ProgTo { phase } => fmt_ms(breath_prog(d, phase).to_ms),
     }
 }
 
@@ -264,7 +456,150 @@ priv fn be_set_phase(mut s: BreathEditorState, phase: BreathPhaseSlot, ms: u64) 
         .Exhale => { s.draft.exhale_ms = v },
         .HoldEmpty => { s.draft.hold_empty_ms = v },
     }
+    let prog = breath_prog(s.draft, phase)
+    if prog.mode is .Span {
+        let synced = prog
+        synced.from_ms = v
+        be_set_prog(mut s, phase, synced)
+    }
     be_sync_rounds(mut s)
+}
+
+priv fn be_apply_prog_number(mut s: BreathEditorState, field: BreathNumberField, clean: str) -> bool {
+    match field {
+        .ProgStep { phase } => match number_parse_whole(clean) {
+            .Some(v) => { be_set_prog_step(mut s, phase, v); true },
+            .None => false,
+        },
+        .ProgEvery { phase } => match number_parse_whole(clean) {
+            .Some(v) => { be_set_prog_every(mut s, phase, v); true },
+            .None => false,
+        },
+        .ProgFrom { phase } => match number_parse_tenths(clean) {
+            .Some(t) => { be_set_prog_from(mut s, phase, t * 100u64); true },
+            .None => false,
+        },
+        .ProgTo { phase } => match number_parse_tenths(clean) {
+            .Some(t) => { be_set_prog_to(mut s, phase, t * 100u64); true },
+            .None => false,
+        },
+        _ => false,
+    }
+}
+
+priv fn be_number_edit(mut s: BreathEditorState, field: BreathNumberField, move edit: NumberEdit) {
+    let key = be_number_key(field)
+    let decimal = be_number_decimal(field)
+    let canonical = be_number_canonical(s, field)
+    let clean = number_edit_text(s.number_draft, key, canonical, edit, decimal)
+    s.number_draft = NumberDraft { key: key.clone(), text: clean.clone() }
+    if clean.len() == 0u64 { return }
+    if be_apply_prog_number(mut s, field, clean) { return }
+    match field {
+        .Inhale => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .Inhale, t * 100u64), .None => {} },
+        .HoldFull => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldFull, t * 100u64), .None => {} },
+        .Exhale => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .Exhale, t * 100u64), .None => {} },
+        .HoldEmpty => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldEmpty, t * 100u64), .None => {} },
+        .Rounds => match number_parse_whole(clean) {
+            .Some(v) => { s.draft.rounds = editor_clamp(v, MIN_ROUNDS, MAX_ROUNDS) },
+            .None => {},
+        },
+        .Total => match number_parse_tenths(clean) {
+            .Some(t) => {
+                s.draft.total_ms = editor_clamp(t * 100u64, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
+                be_sync_rounds(mut s)
+            },
+            .None => {},
+        },
+        .Prepare => match number_parse_tenths(clean) {
+            .Some(t) => { s.draft.prepare_ms = editor_clamp(t * 100u64, 0u64, MAX_PREPARE_SECONDS * 1000u64) },
+            .None => {},
+        },
+        .Amplitude => match number_parse_whole(clean) {
+            .Some(v) => { s.draft.variation.amplitude_pct = editor_clamp(v, 0u64, MAX_AMPLITUDE_PCT) },
+            .None => {},
+        },
+        _ => {},
+    }
+}
+
+priv fn be_toggle_prog_row(mut s: BreathEditorState, phase: BreathPhaseSlot) {
+    let idx = breath_prog_slot_index(phase)
+    s.prog_open = if s.prog_open == idx { 0u64 } else { idx }
+}
+
+priv fn be_toggle_prog_enabled(mut s: BreathEditorState, phase: BreathPhaseSlot) {
+    let prog = breath_prog(s.draft, phase)
+    if prog.enabled {
+        prog.enabled = false
+    } else {
+        prog.enabled = true
+        if prog.mode is .Span && prog.from_ms == 0u64 && prog.to_ms == 0u64 {
+            let base = breath_phase_ms(s.draft, phase)
+            prog.from_ms = base
+            prog.to_ms = base
+        }
+    }
+    be_set_prog(mut s, phase, prog)
+}
+
+priv fn be_set_prog_mode(mut s: BreathEditorState, phase: BreathPhaseSlot, mode: core.ProgressionMode) {
+    let prog = breath_prog(s.draft, phase)
+    let same = match prog.mode {
+        .Percent => mode is .Percent,
+        .Span => mode is .Span,
+    }
+    if !same {
+        if mode is .Span && prog.from_ms == 0u64 && prog.to_ms == 0u64 {
+            let base = breath_phase_ms(s.draft, phase)
+            prog.from_ms = base
+            prog.to_ms = base
+        }
+        prog.mode = mode
+        be_set_prog(mut s, phase, prog)
+    }
+}
+
+priv fn be_set_prog_direction(mut s: BreathEditorState, phase: BreathPhaseSlot, direction: core.ProgressionDirection) {
+    let prog = breath_prog(s.draft, phase)
+    prog.direction = direction
+    be_set_prog(mut s, phase, prog)
+}
+
+priv fn be_set_prog_cadence(mut s: BreathEditorState, phase: BreathPhaseSlot, cadence: core.ProgressionCadence) {
+    let prog = breath_prog(s.draft, phase)
+    prog.cadence = cadence
+    match cadence {
+        .Rounds => { prog.every_n = editor_clamp(prog.every_n, MIN_PROG_ROUNDS, MAX_PROG_ROUNDS) },
+        .Time => { prog.every_n = editor_clamp(prog.every_n, MIN_PROG_SECONDS, MAX_PROG_SECONDS) },
+    }
+    be_set_prog(mut s, phase, prog)
+}
+
+priv fn be_step_prog_step(mut s: BreathEditorState, phase: BreathPhaseSlot, delta: i64) {
+    let prog = breath_prog(s.draft, phase)
+    let v = editor_step(prog.step_pct, delta, MIN_PROG_STEP_PCT, MAX_PROG_STEP_PCT)
+    be_set_prog_step(mut s, phase, v)
+}
+
+priv fn be_step_prog_every(mut s: BreathEditorState, phase: BreathPhaseSlot, delta: i64) {
+    let prog = breath_prog(s.draft, phase)
+    let v = editor_step(prog.every_n, delta, 1u64, be_prog_every_max(prog))
+    be_set_prog_every(mut s, phase, v)
+}
+
+priv fn be_step_prog_from(mut s: BreathEditorState, phase: BreathPhaseSlot, delta_ms: i64) {
+    let prog = breath_prog(s.draft, phase)
+    let floor = breath_phase_floor(phase)
+    let v = editor_step(prog.from_ms, delta_ms, floor, core.MAX_PHASE_MS)
+    be_set_prog_from(mut s, phase, v)
+}
+
+priv fn be_step_prog_to(mut s: BreathEditorState, phase: BreathPhaseSlot, delta_ms: i64) {
+    let prog = breath_prog(s.draft, phase)
+    let floor = breath_phase_floor(phase)
+    let v = editor_step(prog.to_ms, delta_ms, floor, core.MAX_PHASE_MS)
+    be_set_prog_to(mut s, phase, v)
 }
 
 pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg) {
@@ -276,39 +611,7 @@ pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg)
     if !keep_draft { s.number_draft = NumberDraft {} }
     match msg {
         .SetName { value } => { s.draft.name = value }
-        .NumberEdit { field, edit } => {
-            let key = be_number_key(field)
-            let decimal = be_number_decimal(field)
-            let canonical = be_number_canonical(s, field)
-            let clean = number_edit_text(s.number_draft, key, canonical, edit, decimal)
-            s.number_draft = NumberDraft { key: key.clone(), text: clean.clone() }
-            if clean.len() == 0u64 { return }
-            match field {
-                .Inhale => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .Inhale, t * 100u64), .None => {} },
-                .HoldFull => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldFull, t * 100u64), .None => {} },
-                .Exhale => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .Exhale, t * 100u64), .None => {} },
-                .HoldEmpty => match number_parse_tenths(clean) { .Some(t) => be_set_phase(mut s, .HoldEmpty, t * 100u64), .None => {} },
-                .Rounds => match number_parse_whole(clean) {
-                    .Some(v) => { s.draft.rounds = editor_clamp(v, MIN_ROUNDS, MAX_ROUNDS) },
-                    .None => {},
-                },
-                .Total => match number_parse_tenths(clean) {
-                    .Some(t) => {
-                        s.draft.total_ms = editor_clamp(t * 100u64, core.MIN_TOTAL_MS, core.MAX_TOTAL_MS)
-                        be_sync_rounds(mut s)
-                    },
-                    .None => {},
-                },
-                .Prepare => match number_parse_tenths(clean) {
-                    .Some(t) => { s.draft.prepare_ms = editor_clamp(t * 100u64, 0u64, MAX_PREPARE_SECONDS * 1000u64) },
-                    .None => {},
-                },
-                .Amplitude => match number_parse_whole(clean) {
-                    .Some(v) => { s.draft.variation.amplitude_pct = editor_clamp(v, 0u64, MAX_AMPLITUDE_PCT) },
-                    .None => {},
-                },
-            }
-        },
+        .NumberEdit { field, edit } => be_number_edit(mut s, field, move edit)
         .SetPhase { phase, ms } => be_set_phase(mut s, phase, ms)
         .StepPhase { phase, delta_ms } => {
             let v = be_step_phase_ms(breath_phase_ms(s.draft, phase), phase, delta_ms)
@@ -357,6 +660,19 @@ pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg)
                 .HoldEmpty => { s.draft.variation.hold_empty = !s.draft.variation.hold_empty }
             }
         }
+        .ToggleProgRow { phase } => be_toggle_prog_row(mut s, phase)
+        .ToggleProgEnabled { phase } => be_toggle_prog_enabled(mut s, phase)
+        .SetProgMode { phase, mode } => be_set_prog_mode(mut s, phase, mode)
+        .SetProgDirection { phase, direction } => be_set_prog_direction(mut s, phase, direction)
+        .SetProgCadence { phase, cadence } => be_set_prog_cadence(mut s, phase, cadence)
+        .StepProgStep { phase, delta } => be_step_prog_step(mut s, phase, delta)
+        .SetProgStep { phase, pct } => be_set_prog_step(mut s, phase, pct)
+        .StepProgEvery { phase, delta } => be_step_prog_every(mut s, phase, delta)
+        .SetProgEvery { phase, value } => be_set_prog_every(mut s, phase, value)
+        .StepProgFrom { phase, delta_ms } => be_step_prog_from(mut s, phase, delta_ms)
+        .SetProgFrom { phase, ms } => be_set_prog_from(mut s, phase, ms)
+        .StepProgTo { phase, delta_ms } => be_step_prog_to(mut s, phase, delta_ms)
+        .SetProgTo { phase, ms } => be_set_prog_to(mut s, phase, ms)
         .Save => {
             be_sync_rounds(mut s)
             s.draft.rounds = core.effective_rounds(s.draft)

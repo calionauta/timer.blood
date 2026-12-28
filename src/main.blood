@@ -177,6 +177,7 @@ const PHASE_HANDOFF_PAD_MS: u64 = 3000u64
 @derive(std.Json)
 pub struct State {
     pub library: core.Library = core.Library {}
+    pub templates_seeded: bool = false
     pub settings: core.Settings = core.Settings {}
     pub stack: venule.Stack<Screen> = venule.Stack.new(Screen.Home)
     pub sheet: Sheet = .None
@@ -1162,6 +1163,12 @@ priv fn set_settings(mut s: State, mut phone: venule.Cmds<Msg>, move msg: Settin
 
 impl venule.App<Msg> for State {
     fn start(mut s: Self, mut phone: venule.Cmds<Msg>) {
+        if !s.templates_seeded {
+            s.templates_seeded = true
+            if find_breath(s, core.BUTEYKO_TEMPLATE_ID) is .None {
+                s.library.breathing.push(core.buteyko_template())
+            }
+        }
         if s.has_resume {
             let now = phone.now_ms.to_u64()
             if s.resume.saved_at_ms > 0u64 && now > s.resume.saved_at_ms + 86_400_000u64 {

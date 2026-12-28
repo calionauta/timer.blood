@@ -178,3 +178,607 @@ test "breath_model: total duration mode derives rounds and validates range" {
     }
     assert err_of(too_many) is .Some(.TotalOutOfRange)
 }
+
+test "breath_model: percent progression by rounds increases and decreases linearly with floors" {
+    let inc = BreathingProgram {
+        inhale_ms: 4000
+        hold_full_ms: 2000
+        exhale_ms: 6000
+        hold_empty_ms: 1000
+        rounds: 4
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 10
+                cadence: .Rounds
+                every_n: 1
+            }
+        }
+    }
+    assert round_plan(inc, 0, 0) == [4000, 2000, 6000, 1000]
+    assert round_plan(inc, 1, 0) == [4400, 2000, 6000, 1000]
+    assert round_plan(inc, 2, 0) == [4800, 2000, 6000, 1000]
+    assert round_plan(inc, 3, 0) == [5200, 2000, 6000, 1000]
+
+    let every2 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                direction: .Increase
+                step_pct: 10
+                cadence: .Rounds
+                every_n: 2
+            }
+        }
+        ..inc
+    }
+    assert round_plan(every2, 0, 0)[0] == 4000
+    assert round_plan(every2, 1, 0)[0] == 4000
+    assert round_plan(every2, 2, 0)[0] == 4400
+    assert round_plan(every2, 3, 0)[0] == 4400
+
+    let dec = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 1000
+        exhale_ms: 1000
+        hold_empty_ms: 1000
+        rounds: 6
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                direction: .Decrease
+                step_pct: 25
+                cadence: .Rounds
+            }
+            hold_empty: PhaseProgression {
+                enabled: true
+                direction: .Decrease
+                step_pct: 25
+                cadence: .Rounds
+            }
+        }
+    }
+    assert round_plan(dec, 0, 0) == [1000, 1000, 1000, 1000]
+    assert round_plan(dec, 1, 0) == [750, 1000, 1000, 750]
+    assert round_plan(dec, 2, 0) == [500, 1000, 1000, 500]
+    assert round_plan(dec, 3, 0) == [500, 1000, 1000, 250]
+    assert round_plan(dec, 4, 0) == [500, 1000, 1000, 0]
+    assert round_plan(dec, 5, 0) == [500, 1000, 1000, 0]
+
+    let capped = BreathingProgram {
+        inhale_ms: 2_000_000
+        exhale_ms: 1000
+        rounds: 999
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                direction: .Increase
+                step_pct: 100
+                cadence: .Rounds
+            }
+        }
+    }
+    assert round_plan(capped, 0, 0)[0] == 2_000_000
+    assert round_plan(capped, 1, 0)[0] == MAX_PHASE_MS
+    assert round_plan(capped, 999, 0)[0] == MAX_PHASE_MS
+}
+
+test "breath_model: percent time cadence uses previous final planned durations" {
+    let p = BreathingProgram {
+        inhale_ms: 4000
+        hold_full_ms: 0
+        exhale_ms: 6000
+        hold_empty_ms: 0
+        rounds: 4
+        prepare_ms: 3000
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 10
+                cadence: .Time
+                every_n: 1
+            }
+        }
+    }
+    // Round 0: 10 s final; round 1 elapsed=10 s => 10 steps => inhale 8000.
+    assert round_plan(p, 0, 0) == [4000, 0, 6000, 0]
+    assert round_plan(p, 1, 0) == [8000, 0, 6000, 0]
+    // Round 2 elapsed=10+14=24 s => 24 steps => inhale 4000+9600=13600.
+    assert round_plan(p, 2, 0) == [13600, 0, 6000, 0]
+
+    let every2 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 10
+                cadence: .Time
+                every_n: 2
+            }
+        }
+        ..p.clone()
+    }
+    // Round 1 elapsed=10 s / (2 s per step) => 5 steps => inhale 6000.
+    assert round_plan(every2, 1, 0)[0] == 6000
+    assert effective_total_ms(p) == 10_000 + 14_000 + 19_600 + 27_200
+    assert breathing_program_estimate_ms(p) == 70_800 + 3000
+}
+
+test "breath_model: random variation applies on top of the progressive baseline from round 2" {
+    let p = BreathingProgram {
+        inhale_ms: 4000
+        hold_full_ms: 2000
+        exhale_ms: 6000
+        hold_empty_ms: 1000
+        rounds: 4
+        variation: Variation { enabled: true, inhale: true, hold_full: false, exhale: false, hold_empty: false, amplitude_pct: 50 }
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 5
+                cadence: .Rounds
+            }
+        }
+    }
+    // Round 0 keeps the progressive baseline without random variation.
+    assert round_plan(p, 0, 42) == [4000, 2000, 6000, 1000]
+    // The baseline grows 200 ms per round; random stays within its own ±50% band.
+    let found_above_base_band = false
+    let seed: u64 = 0
+    while seed < 200 {
+        let r1 = round_plan(p, 1, seed)
+        assert r1[0] >= 2100
+        assert r1[0] <= 6300
+        assert r1[1] == 2000 && r1[2] == 6000 && r1[3] == 1000
+        if r1[0] > 6000 { found_above_base_band = true }
+        let r2 = round_plan(p, 2, seed)
+        assert r2[0] >= 2200
+        assert r2[0] <= 6600
+        seed += 1u64
+    }
+    assert found_above_base_band
+    assert round_plan(p, 3, 42) == round_plan(p, 3, 42)
+}
+
+test "breath_model: span progression interpolates up and down with 100ms rounding and exact endpoints" {
+    let up = BreathingProgram {
+        inhale_ms: 4000
+        exhale_ms: 4000
+        rounds: 5
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 8000
+                to_ms: 9000
+            }
+        }
+    }
+    assert round_plan(up, 0, 0)[0] == 8000
+    assert round_plan(up, 1, 0)[0] == 8300
+    assert round_plan(up, 2, 0)[0] == 8500
+    assert round_plan(up, 3, 0)[0] == 8800
+    assert round_plan(up, 4, 0)[0] == 9000
+
+    let down = BreathingProgram {
+        progressions: Progressions {
+            exhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 9000
+                to_ms: 8000
+            }
+        }
+        ..up.clone()
+    }
+    assert round_plan(down, 0, 0)[2] == 9000
+    assert round_plan(down, 1, 0)[2] == 8800
+    assert round_plan(down, 2, 0)[2] == 8500
+    assert round_plan(down, 3, 0)[2] == 8300
+    assert round_plan(down, 4, 0)[2] == 8000
+
+    let single = BreathingProgram {
+        rounds: 1
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 8000
+                to_ms: 11000
+            }
+        }
+        ..up.clone()
+    }
+    assert round_plan(single, 0, 0)[0] == 8000
+    assert err_of(single) is .Some(.ProgressionNeedsTwoRounds)
+
+    let hold_span = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 0
+        exhale_ms: 1000
+        hold_empty_ms: 500
+        rounds: 3
+        variation: Variation {}
+        progressions: Progressions {
+            hold_empty: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 0
+                to_ms: 500
+            }
+        }
+    }
+    assert err_of(hold_span) is .None
+    assert round_plan(hold_span, 0, 0)[3] == 0
+    assert round_plan(hold_span, 1, 0)[3] == 300
+    assert round_plan(hold_span, 2, 0)[3] == 500
+}
+
+test "breath_model: progression plan is deterministic across seeds and time cadence with variation" {
+    let p = BreathingProgram {
+        inhale_ms: 4000
+        hold_full_ms: 2000
+        exhale_ms: 6000
+        hold_empty_ms: 1000
+        rounds: 6
+        variation: Variation { enabled: true, amplitude_pct: 20 }
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 10
+                cadence: .Time
+                every_n: 3
+            }
+            exhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 6000
+                to_ms: 9000
+            }
+        }
+    }
+    let a = round_plan(p, 4, 77)
+    assert a == round_plan(p, 4, 77)
+    let copy = p.clone()
+    assert a == round_plan(copy, 4, 77)
+    assert effective_total_ms(p) == effective_total_ms(copy)
+    assert breathing_program_estimate_ms(p) == effective_total_ms(p)
+    assert round_plan(p, 0, 77) == [4000, 2000, 6000, 1000]
+}
+
+test "breath_model: total duration mode uses actual progressed total" {
+    let p = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 0
+        exhale_ms: 1000
+        hold_empty_ms: 0
+        duration_mode: .Total
+        total_ms: 15_000
+        prepare_ms: 3000
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 10
+                cadence: .Rounds
+                every_n: 1
+            }
+        }
+    }
+    assert round_base_ms(p) == 2000
+    assert rounds_for_total(p, 15_000) == 8
+    assert effective_rounds(p) == 8
+    // Round sums: 2000 + 100*r for r = 0..7.
+    assert effective_total_ms(p) == 18_800
+    assert breathing_program_estimate_ms(p) == 21_800
+    assert err_of(p) is .None
+}
+
+test "breath_model: buteyko template fields, baseline total and validation" {
+    let t = buteyko_template()
+    assert BUTEYKO_TEMPLATE_ID == "template-buteyko"
+    assert t.id == "template-buteyko"
+    assert t.name == "Buteyko"
+    assert t.inhale_ms == 3000
+    assert t.hold_full_ms == 1000
+    assert t.exhale_ms == 7000
+    assert t.hold_empty_ms == 8000
+    assert t.rounds == 20
+    assert t.duration_mode is .Rounds
+    assert t.prepare_ms == 3000
+    assert t.seed == 0
+    assert t.variation.enabled
+    assert t.variation.inhale && t.variation.hold_full && t.variation.exhale && t.variation.hold_empty
+    assert t.variation.amplitude_pct == 10
+    assert t.progressions.inhale.enabled == false
+    assert t.progressions.hold_full.enabled == false
+    assert t.progressions.exhale.enabled == false
+    assert t.progressions.hold_empty.enabled
+    assert t.progressions.hold_empty.mode is .Span
+    assert t.progressions.hold_empty.from_ms == 8000
+    assert t.progressions.hold_empty.to_ms == 11000
+    assert err_of(t) is .None
+    assert effective_rounds(t) == 20
+    let first = round_plan(t, 0, 0)
+    assert first == [3000, 1000, 7000, 8000]
+
+    let baseline = BreathingProgram {
+        variation: Variation { enabled: false }
+        ..t
+    }
+    assert round_plan(baseline, 19, 0) == [3000, 1000, 7000, 11000]
+    assert effective_total_ms(baseline) == 410_000
+    assert breathing_program_estimate_ms(baseline) == 413_000
+    assert err_of(baseline) is .None
+}
+
+test "breath_model: validates progression step, cadence, range and round count" {
+    let _ = base_program()
+    let step0 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression { enabled: true, step_pct: 0 }
+        }
+        ..base_program()
+    }
+    assert err_of(step0) is .Some(.ProgressionStepOutOfRange)
+    let step101 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression { enabled: true, step_pct: 101 }
+        }
+        ..base_program()
+    }
+    assert err_of(step101) is .Some(.ProgressionStepOutOfRange)
+    let steps_ok = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression { enabled: true, step_pct: 1 }
+            exhale: PhaseProgression { enabled: true, step_pct: 100 }
+        }
+        ..base_program()
+    }
+    assert err_of(steps_ok) is .None
+
+    let rounds0 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                cadence: .Rounds
+                every_n: 0
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(rounds0) is .Some(.ProgressionCadenceOutOfRange)
+    let rounds1000 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                cadence: .Rounds
+                every_n: 1000
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(rounds1000) is .Some(.ProgressionCadenceOutOfRange)
+    let time3601 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                cadence: .Time
+                every_n: 3601
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(time3601) is .Some(.ProgressionCadenceOutOfRange)
+    let time3600 = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                cadence: .Time
+                every_n: 3600
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(time3600) is .None
+
+    let low_inhale = BreathingProgram {
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 499
+                to_ms: 1000
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(low_inhale) is .Some(.ProgressionRangeOutOfRange)
+    let high_exhale = BreathingProgram {
+        progressions: Progressions {
+            exhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 1000
+                to_ms: 3_600_001
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(high_exhale) is .Some(.ProgressionRangeOutOfRange)
+    let needs_two = BreathingProgram {
+        rounds: 1
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 1000
+                to_ms: 2000
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(needs_two) is .Some(.ProgressionNeedsTwoRounds)
+    let same_span = BreathingProgram {
+        rounds: 1
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 1000
+                to_ms: 1000
+            }
+        }
+        ..base_program()
+    }
+    assert err_of(same_span) is .None
+    let total_one_round = BreathingProgram {
+        inhale_ms: 8000
+        hold_full_ms: 0
+        exhale_ms: 8000
+        hold_empty_ms: 0
+        duration_mode: .Total
+        total_ms: 15_000
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 8000
+                to_ms: 9000
+            }
+        }
+    }
+    assert effective_rounds(total_one_round) == 1
+    assert err_of(total_one_round) is .Some(.ProgressionNeedsTwoRounds)
+
+    let holds_ok = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 0
+        exhale_ms: 1000
+        hold_empty_ms: 0
+        rounds: 2
+        variation: Variation {}
+        progressions: Progressions {
+            hold_full: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 0
+                to_ms: 0
+            }
+            hold_empty: PhaseProgression {
+                enabled: true
+                step_pct: 50
+            }
+        }
+    }
+    assert err_of(holds_ok) is .None
+}
+
+test "breath_model: random variation clamps to phase ceiling and span ignores unused cadence" {
+    let p = BreathingProgram {
+        inhale_ms: 2_000_000
+        hold_full_ms: 0
+        exhale_ms: 1000
+        hold_empty_ms: 0
+        rounds: 4
+        variation: Variation { enabled: true, inhale: true, amplitude_pct: 50 }
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 100
+                cadence: .Rounds
+                every_n: 1
+            }
+        }
+    }
+    let r2 = round_plan(p, 2, 0)
+    assert r2[0] <= MAX_PHASE_MS
+
+    // Round-1 base may be huge; random variation must still clamp at the ceiling.
+    let huge = BreathingProgram {
+        inhale_ms: 18_000_000_000_000_000_000
+        exhale_ms: 1000
+        rounds: 2
+        variation: Variation { enabled: true, inhale: true, amplitude_pct: 50 }
+    }
+    assert round_plan(huge, 1, 0)[0] <= MAX_PHASE_MS
+
+    let span = BreathingProgram {
+        inhale_ms: 1000
+        exhale_ms: 1000
+        rounds: 2
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Span
+                from_ms: 1000
+                to_ms: 2000
+                cadence: .Time
+                every_n: 0
+            }
+        }
+    }
+    assert err_of(span) is .None
+    assert progression_error(span, 0u64) is .None
+    assert progression_error(span, 1u64) is .None
+}
+
+test "breath_model: progression_error identifies only the offending phase" {
+    let p = BreathingProgram {
+        inhale_ms: 1000
+        exhale_ms: 1000
+        rounds: 2
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression { enabled: true, step_pct: 0 }
+        }
+    }
+    assert progression_error(p, 0u64) is .Some(.ProgressionStepOutOfRange)
+    assert progression_error(p, 1u64) is .None
+    assert progression_error(p, 2u64) is .None
+    assert progression_error(p, 3u64) is .None
+}
+
+test "breath_model: single-pass planned total handles 999 rounds and time cadence" {
+    let p = BreathingProgram {
+        inhale_ms: 1000
+        hold_full_ms: 0
+        exhale_ms: 1000
+        hold_empty_ms: 0
+        rounds: 999
+        variation: Variation {}
+        progressions: Progressions {
+            inhale: PhaseProgression {
+                enabled: true
+                mode: .Percent
+                direction: .Increase
+                step_pct: 10
+                cadence: .Time
+                every_n: 1
+            }
+        }
+    }
+    let total = planned_rounds_total(p, 999u64, 0u64)
+    assert total > 1_000_000u64
+    assert effective_total_ms(p) == total
+}
