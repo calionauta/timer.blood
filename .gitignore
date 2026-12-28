@@ -15,3 +15,7 @@ node_modules/
 *.apk
 *.dex
 .blood/
+
+# Python caches
+__pycache__/
+*.pyc
