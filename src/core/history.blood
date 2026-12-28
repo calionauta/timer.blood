@@ -16,6 +16,8 @@ pub struct HistoryEntry {
     pub reps_total: u64 = 0
     pub skipped_count: u64 = 0
     pub exercises_total: u64 = 0
+    /// Strength entry that ran as a breathing plan (phased strength).
+    pub phased: bool = false
 }
 
 /// Appended-only workout log, newest last.

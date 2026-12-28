@@ -132,6 +132,11 @@ pub fn buteyko_template() -> BreathingProgram {
     }
 }
 
+/// Built-in breathing template catalog; the library receives copies of these.
+pub fn breathing_templates() -> Vec<BreathingProgram> {
+    [buteyko_template()]
+}
+
 /// Planned duration of a full breathing run, including lead-in and actual round plans.
 pub fn breathing_program_estimate_ms(p: BreathingProgram) -> u64 {
     sat_add(p.prepare_ms, planned_rounds_total(p, effective_rounds(p), 0u64))

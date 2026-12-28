@@ -269,6 +269,80 @@ pub fn breath_summary(p: core.BreathingProgram, c: Copy) -> str {
     out
 }
 
+@derive(Copy, Eq, std.Json)
+pub enum PhasedDomain {
+    Breathing
+    Strength
+}
+
+/// Label of one phase slot for the given domain and block order.
+pub fn phase_label(
+    phase: BreathPhaseSlot, domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy
+) -> str {
+    match domain {
+        .Breathing => match phase {
+            .Inhale => c.inhale.clone(),
+            .HoldFull => c.hold_full.clone(),
+            .Exhale => c.exhale.clone(),
+            .HoldEmpty => c.hold_empty.clone(),
+        },
+        .Strength => match order {
+            .DownFirst => match phase {
+                .Inhale => c.descend.clone(),
+                .HoldFull => c.pause_bottom.clone(),
+                .Exhale => c.ascend.clone(),
+                .HoldEmpty => c.pause_top.clone(),
+            },
+            .UpFirst => match phase {
+                .Inhale => c.ascend.clone(),
+                .HoldFull => c.pause_top.clone(),
+                .Exhale => c.descend.clone(),
+                .HoldEmpty => c.pause_bottom.clone(),
+            },
+        },
+    }
+}
+
+/// All four phase slot labels in slot order.
+pub fn phase_labels(domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy) -> [str; 4] {
+    [
+        phase_label(.Inhale, domain, order, c),
+        phase_label(.HoldFull, domain, order, c),
+        phase_label(.Exhale, domain, order, c),
+        phase_label(.HoldEmpty, domain, order, c),
+    ]
+}
+
+/// Fixed semantic tone label: strength tones never follow program block order.
+pub fn phase_tone_label(tone: sound.BreathPhaseTone, domain: PhasedDomain, c: Copy) -> str {
+    match domain {
+        .Breathing => match tone {
+            .Inhale => c.inhale.clone(),
+            .HoldFull => c.hold_full.clone(),
+            .Exhale => c.exhale.clone(),
+            .HoldEmpty => c.hold_empty.clone(),
+        },
+        .Strength => match tone {
+            .Inhale => c.descend.clone(),
+            .HoldFull => c.pause_bottom.clone(),
+            .Exhale => c.ascend.clone(),
+            .HoldEmpty => c.pause_top.clone(),
+        },
+    }
+}
+
+/// Draft key shared by the settings views and the edit handler.
+pub fn tone_semitone_key(tone: sound.BreathPhaseTone, domain: PhasedDomain) -> str {
+    let prefix = if domain is .Strength { "strength_" } else { "" }
+    let name = match tone {
+        .Inhale => "inhale",
+        .HoldFull => "hold_full",
+        .Exhale => "exhale",
+        .HoldEmpty => "hold_empty",
+    }
+    "settings.${prefix}${name}_semitones"
+}
+
 pub fn strength_name(p: core.StrengthProgram, c: Copy) -> str {
     match p.name {
         .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },
@@ -319,41 +393,48 @@ pub fn fmt_history_duration(ms: u64) -> str {
     out
 }
 
+priv fn history_counts(done: u64, total: u64, one: str, many: str, c: Copy) -> str {
+    let unit = if total == 1u64 { one.clone() } else { many.clone() }
+    let out: str = ""
+    out.push_u64(done)
+    out.push(" ")
+    out.push(c.of)
+    out.push(" ")
+    out.push_u64(total)
+    out.push(" ")
+    out.push(unit)
+    out
+}
+
 pub fn history_detail(e: core.HistoryEntry, c: Copy) -> str {
     match e.kind {
-        .Breathing => {
-            let out: str = ""
-            out.push_u64(e.rounds_done)
-            out.push(" ")
-            out.push(c.of.clone())
-            out.push(" ")
-            out.push_u64(e.rounds_total)
-            out.push(" ")
-            out.push(if e.rounds_total == 1u64 { c.round_lower.clone() } else { c.rounds_lower.clone() })
-            out
-        },
+        .Breathing => history_counts(e.rounds_done, e.rounds_total, c.round_lower, c.rounds_lower, c),
         .Strength => {
-            let out: str = ""
-            if e.completed && e.exercises_total > 0u64 {
-                out.push_u64(e.exercises_total)
+            if e.phased {
+                history_counts(e.rounds_done, e.rounds_total, c.rep_lower, c.reps_lower, c)
+            } else {
+                let out: str = ""
+                if e.completed && e.exercises_total > 0u64 {
+                    out.push_u64(e.exercises_total)
+                    out.push(" ")
+                    out.push(if e.exercises_total == 1u64 { c.exercise.clone() } else { c.exercises.clone() })
+                    out.push(" · ")
+                }
+                out.push_u64(e.sets_completed)
                 out.push(" ")
-                out.push(if e.exercises_total == 1u64 { c.exercise.clone() } else { c.exercises.clone() })
+                out.push(if e.sets_completed == 1u64 { c.set_lower.clone() } else { c.sets_lower.clone() })
                 out.push(" · ")
+                out.push_u64(e.reps_total)
+                out.push(" ")
+                out.push(if e.reps_total == 1u64 { c.rep_lower.clone() } else { c.reps_lower.clone() })
+                if e.skipped_count > 0u64 {
+                    out.push(" · ")
+                    out.push(c.skipped.clone())
+                    out.push(": ")
+                    out.push_u64(e.skipped_count)
+                }
+                out
             }
-            out.push_u64(e.sets_completed)
-            out.push(" ")
-            out.push(if e.sets_completed == 1u64 { c.set_lower.clone() } else { c.sets_lower.clone() })
-            out.push(" · ")
-            out.push_u64(e.reps_total)
-            out.push(" ")
-            out.push(if e.reps_total == 1u64 { c.rep_lower.clone() } else { c.reps_lower.clone() })
-            if e.skipped_count > 0u64 {
-                out.push(" · ")
-                out.push(c.skipped.clone())
-                out.push(": ")
-                out.push_u64(e.skipped_count)
-            }
-            out
         },
     }
 }
@@ -366,24 +447,55 @@ pub fn strength_sets(p: core.StrengthProgram) -> u64 {
     total
 }
 
-/// Example: `3 exercises · 12 sets`.
+/// Example: `3 exercises · 12 sets`, or `10 reps · 1 min 10 s · Lower / Bottom pause → Raise / Top pause`.
 pub fn strength_summary(p: core.StrengthProgram, c: Copy) -> str {
-    let n = p.items.len()
-    let sets = strength_sets(p)
-    let out: str = ""
-    out.push_u64(n)
-    out.push(" ")
-    out.push(if n == 1u64 { c.exercise } else { c.exercises })
-    out.push(" · ")
-    out.push_u64(sets)
-    out.push(" ")
-    out.push(if sets == 1u64 { c.set_lower } else { c.sets_lower })
-    out
+    match p.phased {
+        .Some(ph) => {
+            let reps = core.effective_rounds(ph.plan)
+            let out: str = ""
+            out.push_u64(reps)
+            out.push(" ")
+            out.push(if reps == 1u64 { c.rep_lower } else { c.reps_lower })
+            out.push(" · ")
+            out.push(fmt_history_duration(core.effective_total_ms(ph.plan)))
+            out.push(" · ")
+            match ph.order {
+                .DownFirst => {
+                    out.push(c.order_down_block)
+                    out.push(" → ")
+                    out.push(c.order_up_block)
+                },
+                .UpFirst => {
+                    out.push(c.order_up_block)
+                    out.push(" → ")
+                    out.push(c.order_down_block)
+                },
+            }
+            out
+        },
+        .None => {
+            let n = p.items.len()
+            let sets = strength_sets(p)
+            let out: str = ""
+            out.push_u64(n)
+            out.push(" ")
+            out.push(if n == 1u64 { c.exercise } else { c.exercises })
+            out.push(" · ")
+            out.push_u64(sets)
+            out.push(" ")
+            out.push(if sets == 1u64 { c.set_lower } else { c.sets_lower })
+            out
+        },
+    }
 }
 
 pub fn cue_settings(settings: core.Settings) -> core.CueSettings {
+    cue_settings_for(settings, .Breathing)
+}
+
+pub fn cue_settings_for(settings: core.Settings, domain: PhasedDomain) -> core.CueSettings {
     core.CueSettings {
-        breath_cues: settings.sounds.phase_bell
+        breath_cues: if domain is .Strength { settings.sounds.strength_phase_bell } else { settings.sounds.phase_bell }
         countdown_cues: settings.sounds.countdown
         strength_cues: settings.sounds.action_bell && (settings.sounds.set || settings.sounds.rest)
         volume: settings.volume
@@ -398,6 +510,13 @@ pub fn cue_allowed(toggles: core.SoundToggles, kind: core.CueKind) -> bool {
         .SetEnd => toggles.action_bell && toggles.set,
         .RestEnd => toggles.action_bell && toggles.rest,
         .SessionComplete => toggles.complete,
+    }
+}
+
+pub fn cue_allowed_for(toggles: core.SoundToggles, kind: core.CueKind, domain: PhasedDomain) -> bool {
+    match kind {
+        .BreathPhase { .. } => if domain is .Strength { toggles.strength_phase_bell } else { cue_allowed(toggles, kind) },
+        _ => cue_allowed(toggles, kind),
     }
 }
 

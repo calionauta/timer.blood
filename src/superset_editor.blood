@@ -65,7 +65,9 @@ pub fn superset_editor_kind(lib: core.Library, kind: core.SessionKind) -> Vec<st
             for p in lib.breathing { ids.push(p.id.clone()) }
         },
         .Strength => {
-            for p in lib.strength { ids.push(p.id.clone()) }
+            for p in lib.strength {
+                if core.strength_can_join_superset(p) { ids.push(p.id.clone()) }
+            }
         },
     }
     ids
@@ -143,6 +145,7 @@ pub fn superset_error_text(e: core.SupersetError, c: Copy) -> str {
         .MissingProgram => c.error_superset_program.clone(),
         .RepeatsOutOfRange => c.error_superset_repeats.clone(),
         .RestOutOfRange => c.error_superset_rest.clone(),
+        .PhasedStrength => c.error_superset_phased.clone(),
     }
 }
 

@@ -20,8 +20,9 @@ Settings.
   decrease a phase by a percentage every N rounds or every X seconds, or interpolate a phase from
   its starting duration to its ending duration across the program. Random variation, when enabled,
   is calculated on top of the progressive baseline.
-- Ships with a built-in **Buteyko** template (3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty;
-  20 rounds ≈ 7 minutes; random variation ±10% and hold empty progressing from 8 s to 11 s).
+- **New breathing** opens a picker with **From scratch** and a built-in **Buteyko** template
+  (3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty; 20 rounds ≈ 7 minutes; random variation ±10%
+  and hold empty progressing from 8 s to 11 s).
 - The player shows two concentric progress rings (current phase and whole session), an orb that
   expands and collapses with the breath, round/subtitle context, phase countdown, next phase and
   a top-anchored summary of what was completed (status, total time, aligned stat rows and the
@@ -41,15 +42,21 @@ Settings.
 
 ### Strength training
 
-- Create ordered workouts from exercises with sets of time or reps, optional names, rest between
-  sets and an optional rest after each exercise.
+- **New strength** offers **Simple** (ordered exercises with sets of time or reps, optional names,
+  rest between sets and an optional rest after each exercise) or **Phased** (a repeated
+  lowering / bottom pause / raising / top pause cycle with **Lower / Bottom pause** or
+  **Raise / Top pause** block order, sharing variation, progression and repetition counts).
 - Timed sets count down; rep sets can be counted manually or paced automatically.
-- During a set the rings show the current set progress and total session time; time or reps sit in
-  the shared info block below the ring, matching breathing. Manual sets include a **Complete set**
-  action.
+- Phased strength plays on the shared breathing phased player with lowering/raising/pause labels,
+  round/repetition counts and the same Pause, Skip, Stop and summary flow. Its sound textures and
+  phase bells are configured independently in Settings > Strength.
+- During a simple set the rings show the current set progress and total session time; time or reps
+  sit in the shared info block below the ring, matching breathing. Manual sets include a **Complete
+  set** action.
 - Pause/Resume, Skip, Stop with confirmation, rest extension (+15 s) and finish-to-summary.
 - Optional 3-second pre-change warning (banner and 3-2-1 tones), set/rest cues and separate
   exercise/rest metronomes.
+- Phased programs are excluded from superset pickers.
 
 ### Supersets, routines and history
 
@@ -62,10 +69,11 @@ Settings.
   expected days. After two restarts with recent drifts, the app can suggest a lighter routine as
   a two-week trial that can be kept or reverted.
 - **History and resume:** every finished session is saved locally with date, duration and totals;
-  stopped sessions are saved as **Incomplete** when confirmed (default on) or discarded. Individual
-  logs can be removed, or all logs of one kind cleared, always after confirmation. An interrupted
-  session offers to resume after relaunch. Incomplete logs can optionally count toward the routine
-  streak, controlled by a General setting (on by default).
+  phased strength logs under Strength with repetitions done of total. Stopped sessions are saved as
+  **Incomplete** when confirmed (default on) or discarded. Individual logs can be removed, or all
+  logs of one kind cleared, always after confirmation. An interrupted session offers to resume
+  after relaunch (phased strength restores its domain, block order and round). Incomplete logs can
+  optionally count toward the routine streak, controlled by a General setting (on by default).
 
 ### Accessibility and local data
 

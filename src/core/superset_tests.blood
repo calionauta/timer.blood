@@ -35,6 +35,14 @@ test "superset: validation rejects empty, missing, repeats and rest out of range
     assert ss_test_error(SupersetProgram { entries: [SupersetEntry { program_id: "b-1", repeats: 2, rest_after_ms: 5000 }] }, lib) is .None
 }
 
+test "superset: validation rejects phased strength members" {
+    let lib = Library {}
+    let ph = StrengthProgram { id: "s-phased" }
+    ph.phased = .Some(PhasedStrength { plan: BreathingProgram {} })
+    lib.strength.push(ph)
+    assert ss_test_error(SupersetProgram { kind: .Strength, entries: [SupersetEntry { program_id: "s-phased" }] }, lib) is .Some(.PhasedStrength)
+}
+
 test "superset: strength resolution repeats blocks and maps rest to the copy's last item" {
     let lib = Library {}
     lib.strength.push(ss_test_strength("s-1"))

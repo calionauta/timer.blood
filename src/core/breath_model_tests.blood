@@ -782,3 +782,21 @@ test "breath_model: single-pass planned total handles 999 rounds and time cadenc
     assert total > 1_000_000u64
     assert effective_total_ms(p) == total
 }
+
+test "breath_model: template catalog contains Buteyko and copies are independent" {
+    let cat = breathing_templates()
+    assert cat.len() == 1
+    assert cat[0].id == BUTEYKO_TEMPLATE_ID
+    assert cat[0] == buteyko_template()
+    assert err_of(cat[0]) is .None
+
+    // The app copies catalog entries, clears or reassigns ids without touching later reads.
+    let cleared = cat[0].clone()
+    cleared.id = ""
+    assert cleared.id == ""
+    let renamed = cat[0].clone()
+    renamed.id = "template-custom"
+    assert renamed.id == "template-custom"
+    assert breathing_templates()[0].id == BUTEYKO_TEMPLATE_ID
+    assert cat[0].id == BUTEYKO_TEMPLATE_ID
+}

@@ -13,6 +13,8 @@ pub struct BreathPlayerState {
     pub reduced_motion: bool = false
     pub stopped: bool = false
     pub logged: bool = false
+    pub domain: PhasedDomain = .Breathing
+    pub strength_order: core.PhaseBlockOrder = .DownFirst
 }
 
 @derive(std.Json)
@@ -32,14 +34,61 @@ pub struct StrengthPlayerState {
 }
 
 pub fn breath_state_label(state: core.BreathState, c: Copy) -> str {
+    breath_state_label_for(state, .Breathing, .DownFirst, c)
+}
+
+pub fn breath_state_label_for(
+    state: core.BreathState, domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy
+) -> str {
     match state {
         .Prepare => c.prepare.clone(),
-        .Inhale => c.inhale.clone(),
-        .HoldFull => c.hold_full.clone(),
-        .Exhale => c.exhale.clone(),
-        .HoldEmpty => c.hold_empty.clone(),
+        .Inhale => phase_label(.Inhale, domain, order, c),
+        .HoldFull => phase_label(.HoldFull, domain, order, c),
+        .Exhale => phase_label(.Exhale, domain, order, c),
+        .HoldEmpty => phase_label(.HoldEmpty, domain, order, c),
         .Rest => c.rest.clone(),
         .Done => c.complete.clone(),
+    }
+}
+
+pub fn breath_player_fallback_name(domain: PhasedDomain, c: Copy) -> str {
+    match domain {
+        .Breathing => c.default_breathing_name.clone(),
+        .Strength => c.strength.clone(),
+    }
+}
+
+/// Maps a playback slot phase to the fixed semantic tone used by settings and synthesis.
+pub fn phased_phase_voice(
+    domain: PhasedDomain, order: core.PhaseBlockOrder, phase: core.BreathState
+) -> sound.BreathPhaseTone {
+    let slot: u64 = match phase {
+        .HoldFull => 1u64,
+        .Exhale => 2u64,
+        .HoldEmpty => 3u64,
+        _ => 0u64,
+    }
+    match domain {
+        .Breathing => match slot {
+            0u64 => sound.BreathPhaseTone.Inhale,
+            1u64 => sound.BreathPhaseTone.HoldFull,
+            2u64 => sound.BreathPhaseTone.Exhale,
+            _ => sound.BreathPhaseTone.HoldEmpty,
+        },
+        .Strength => match order {
+            .DownFirst => match slot {
+                0u64 => sound.BreathPhaseTone.Inhale,
+                1u64 => sound.BreathPhaseTone.HoldFull,
+                2u64 => sound.BreathPhaseTone.Exhale,
+                _ => sound.BreathPhaseTone.HoldEmpty,
+            },
+            .UpFirst => match slot {
+                0u64 => sound.BreathPhaseTone.Exhale,
+                1u64 => sound.BreathPhaseTone.HoldEmpty,
+                2u64 => sound.BreathPhaseTone.Inhale,
+                _ => sound.BreathPhaseTone.HoldFull,
+            },
+        },
     }
 }
 
@@ -91,9 +140,15 @@ pub fn breath_player_kind(state: core.BreathState) -> PhaseKind {
 }
 
 pub fn breath_player_next_text(s: BreathPlayerState, c: Copy) -> str {
+    breath_player_next_text_for(s, .Breathing, .DownFirst, c)
+}
+
+pub fn breath_player_next_text_for(
+    s: BreathPlayerState, domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy
+) -> str {
     if s.session.state is .Done { return "" }
     let label = match breath_player_next_state(s) {
-        .Some(st) => breath_state_label(st, c),
+        .Some(st) => breath_state_label_for(st, domain, order, c),
         .None => c.complete.clone(),
     }
     "${c.next_phase.clone()}: ${label}"
@@ -104,6 +159,10 @@ pub fn breath_player_rounds_total(s: BreathPlayerState) -> u64 {
 }
 
 pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
+    breath_player_round_text_for(s, .Breathing, c)
+}
+
+pub fn breath_player_round_text_for(s: BreathPlayerState, domain: PhasedDomain, c: Copy) -> str {
     let total = core.effective_rounds(s.session.program)
     let cur = if s.session.round == 0u64 {
         1u64
@@ -112,15 +171,16 @@ pub fn breath_player_round_text(s: BreathPlayerState, c: Copy) -> str {
     } else {
         s.session.round
     }
+    let word = if domain is .Strength { c.rep_title.clone() } else { c.round.clone() }
     if !s.session.routine.is_empty() {
         let name = if s.session.program.name.len() > 0u64 {
             s.session.program.name.clone()
         } else {
-            c.default_breathing_name.clone()
+            breath_player_fallback_name(domain, c)
         }
-        return "${name} · ${c.round.clone()} ${cur} ${c.of} ${total}"
+        return "${name} · ${word.clone()} ${cur} ${c.of} ${total}"
     }
-    "${c.round.clone()} ${cur} ${c.of} ${total}"
+    "${word} ${cur} ${c.of} ${total}"
 }
 
 pub fn breath_player_rounds_done(s: BreathPlayerState) -> u64 {
@@ -132,6 +192,10 @@ pub fn breath_player_rounds_done(s: BreathPlayerState) -> u64 {
 }
 
 pub fn breath_player_rounds_count_text(s: BreathPlayerState, c: Copy) -> str {
+    breath_player_rounds_count_text_for(s, .Breathing, c)
+}
+
+pub fn breath_player_rounds_count_text_for(s: BreathPlayerState, domain: PhasedDomain, c: Copy) -> str {
     if !s.session.routine.is_empty() {
         let block = s.session.block_index + 1u64
         let blocks = s.session.routine.len()
@@ -142,6 +206,9 @@ pub fn breath_player_rounds_count_text(s: BreathPlayerState, c: Copy) -> str {
     let total = breath_player_rounds_total(s)
     let done = breath_player_rounds_done(s)
     let left = if done >= total { 0u64 } else { total - done }
+    if domain is .Strength {
+        return "${c.reps_done.clone()}: ${done} · ${c.reps_left.clone()}: ${left}"
+    }
     "${c.rounds_done.clone()}: ${done} · ${c.rounds_left.clone()}: ${left}"
 }
 

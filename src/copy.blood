@@ -197,6 +197,7 @@ pub struct Copy {
     pub error_superset_program: str
     pub error_superset_repeats: str
     pub error_superset_rest: str
+    pub error_superset_phased: str
     pub copy_suffix: str
     pub clear_history: str
     pub clear_history_title: str
@@ -303,6 +304,31 @@ pub struct Copy {
     pub weekday_sat: str
     pub weekday_sun: str
     pub of: str
+    pub from_scratch: str
+    pub templates: str
+    pub descend: str
+    pub ascend: str
+    pub pause_bottom: str
+    pub pause_top: str
+    pub block_order: str
+    pub order_up_block: str
+    pub order_down_block: str
+    pub simple: str
+    pub phased: str
+    pub phased_strength: str
+    pub sound_phase_strength: str
+    pub error_phased_invalid: str
+    pub error_phase_min: str
+    pub error_reps: str
+    pub prog_cadence_reps: str
+    pub prog_every_label_reps: str
+    pub prog_preview_note_reps: str
+    pub prog_from_rep_two: str
+    pub error_prog_two_reps: str
+    pub rep_total: str
+    pub rep_title: str
+    pub reps_done: str
+    pub reps_left: str
 }
 
 pub fn copy_en() -> Copy { copy(.English) }
@@ -464,7 +490,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             sound_phase: "Breathing phase sound"
             phase_bed_hint: "Continuous sound with a distinct timbre for each phase"
             phase_bell: "Phase change bell"
-            phase_bell_hint: "Clear bell whenever breathing changes phase"
+            phase_bell_hint: "Clear bell whenever the phase changes"
             action_bell: "Change bell"
             action_bell_hint: "Clear bell signals when strength changes exercise, set or rest"
             sound_set: "Bell at set end"
@@ -503,6 +529,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_superset_program: "Choose an existing program"
             error_superset_repeats: "Repeats must be between 1 and 99"
             error_superset_rest: "Rest must be at most 3600 s"
+            error_superset_phased: "Phased strength programs cannot join a superset"
             copy_suffix: "copy"
             clear_history: "Clear history"
             clear_history_title: "Clear history?"
@@ -609,6 +636,31 @@ pub fn copy(lang: core.Lang) -> Copy {
             sound_ambient_meadow: "Meadow wind"
             sound_ambient_mill: "Mill wheel"
             of: "of"
+            from_scratch: "From scratch"
+            templates: "Templates"
+            descend: "Lowering"
+            ascend: "Raising"
+            pause_bottom: "Bottom pause"
+            pause_top: "Top pause"
+            block_order: "Block order"
+            order_up_block: "Raise / Top pause"
+            order_down_block: "Lower / Bottom pause"
+            simple: "Simple"
+            phased: "Phased"
+            phased_strength: "Phased strength"
+            sound_phase_strength: "Strength phase sound"
+            error_phased_invalid: "Fix the phased plan before saving"
+            error_phase_min: "must be at least 0.5 s"
+            error_reps: "Reps must be between 1 and 999"
+            prog_cadence_reps: "Every N reps"
+            prog_every_label_reps: "Every (reps)"
+            prog_preview_note_reps: "Rep 1 is fixed; random variation applies on top from rep 2."
+            prog_from_rep_two: "from rep 2"
+            error_prog_two_reps: "Start → end progression needs at least 2 repetitions"
+            rep_total: "Rep total"
+            rep_title: "Rep"
+            reps_done: "Reps done"
+            reps_left: "Reps left"
         }
         .PtBr => Copy {
             breathing: "Respiração"
@@ -765,7 +817,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             sound_phase: "Som das fases da respiração"
             phase_bed_hint: "Som contínuo com timbre bem distinto em cada fase"
             phase_bell: "Sino de troca de fase"
-            phase_bell_hint: "Sino claro sempre que a respiração muda de fase"
+            phase_bell_hint: "Sino claro sempre que a fase muda"
             action_bell: "Sino de troca"
             action_bell_hint: "Sino claro indica troca de exercício, série ou descanso na força"
             sound_set: "Sino ao fim da série"
@@ -804,6 +856,7 @@ pub fn copy(lang: core.Lang) -> Copy {
             error_superset_program: "Escolha um programa existente"
             error_superset_repeats: "Repetições deve ficar entre 1 e 99"
             error_superset_rest: "Descanso deve ficar até 3600 s"
+            error_superset_phased: "Programas de força por fases não podem entrar em super sets"
             copy_suffix: "cópia"
             clear_history: "Limpar histórico"
             clear_history_title: "Limpar histórico?"
@@ -910,6 +963,31 @@ pub fn copy(lang: core.Lang) -> Copy {
             sound_ambient_meadow: "Vento no campo"
             sound_ambient_mill: "Roda-d'água"
             of: "de"
+            from_scratch: "Do zero"
+            templates: "Modelos"
+            descend: "Descendo"
+            ascend: "Subindo"
+            pause_bottom: "Pausa em baixo"
+            pause_top: "Pausa em cima"
+            block_order: "Ordem dos blocos"
+            order_up_block: "Subir / Pausa em cima"
+            order_down_block: "Descer / Pausa em baixo"
+            simple: "Simples"
+            phased: "Por fases"
+            phased_strength: "Força por fases"
+            sound_phase_strength: "Som das fases da força"
+            error_phased_invalid: "Corrija o plano por fases antes de salvar"
+            error_phase_min: "deve ter ao menos 0,5 s"
+            error_reps: "Repetições deve ficar entre 1 e 999"
+            prog_cadence_reps: "A cada N repetições"
+            prog_every_label_reps: "A cada (repetições)"
+            prog_preview_note_reps: "A repetição 1 é fixa; a variação aleatória entra por cima a partir da repetição 2."
+            prog_from_rep_two: "a partir da repetição 2"
+            error_prog_two_reps: "A progressão Início → fim precisa de ao menos 2 repetições"
+            rep_total: "Total da repetição"
+            rep_title: "Repetição"
+            reps_done: "Repetições feitas"
+            reps_left: "Repetições restantes"
         }
     }
 }

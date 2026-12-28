@@ -304,3 +304,133 @@ test "persist_codec: skips invalid programs and reports them while keeping valid
     assert strength_load.library.strength[0] == codec_strength("s1")
     assert strength_load.errors == ["strength[1]: invalid", "strength[2]: unreadable"]
 }
+
+priv fn codec_phased_strength(id: str) -> StrengthProgram {
+    StrengthProgram {
+        id: id.clone()
+        name: .Some("Força em fases")
+        phased: .Some(PhasedStrength {
+            order: .UpFirst
+            plan: BreathingProgram {
+                id: "inner"
+                name: "Inner"
+                inhale_ms: 7000
+                hold_full_ms: 8000
+                exhale_ms: 3000
+                hold_empty_ms: 1000
+                rounds: 12
+                prepare_ms: 2500
+                variation: Variation {
+                    enabled: true
+                    inhale: false
+                    hold_full: true
+                    exhale: true
+                    hold_empty: false
+                    amplitude_pct: 15
+                }
+                progressions: Progressions {
+                    inhale: PhaseProgression {
+                        enabled: true
+                        mode: .Span
+                        from_ms: 7000
+                        to_ms: 9000
+                    }
+                    exhale: PhaseProgression {
+                        enabled: true
+                        mode: .Percent
+                        direction: .Decrease
+                        step_pct: 10
+                        cadence: .Time
+                        every_n: 2
+                    }
+                }
+                seed: 11
+            }
+        })
+    }
+}
+
+test "persist_codec: old strength JSON decodes with phased None" {
+    let old = r#"{"id":"old","name":"Old","items":[{"sets":2,"spec":{"Time":{"duration_ms":30000}}}]}"#
+    let decoded = match try std.json.decode<StrengthProgram>(old) {
+        .Ok(v) => v,
+        .Err(_) => {
+            assert false
+            StrengthProgram {}
+        },
+    }
+    assert decoded.id == "old"
+    assert decoded.name == .Some("Old")
+    assert decoded.items.len() == 1
+    assert decoded.phased is .None
+    assert !strength_is_phased(decoded)
+    assert strength_phased_plan(decoded) is .None
+    assert decoded.phased == .None
+}
+
+test "persist_codec: phased strength with order and progression round-trips" {
+    let p = codec_phased_strength("s-phased")
+    let encoded = std.json.encode(p)
+    let decoded = match try std.json.decode<StrengthProgram>(encoded) {
+        .Ok(v) => v,
+        .Err(_) => {
+            assert false
+            StrengthProgram {}
+        },
+    }
+    assert decoded == p
+    let ph = match decoded.phased {
+        .Some(v) => v,
+        .None => {
+            assert false
+            PhasedStrength {}
+        },
+    }
+    assert ph.order is .UpFirst
+    assert ph.plan.inhale_ms == 7000
+    assert ph.plan.hold_full_ms == 8000
+    assert ph.plan.exhale_ms == 3000
+    assert ph.plan.hold_empty_ms == 1000
+    assert ph.plan.progressions.inhale.mode is .Span
+    assert ph.plan.progressions.exhale.direction is .Decrease
+    assert ph.plan.progressions.exhale.cadence is .Time
+    assert ph.plan.variation.hold_full
+
+    let lib = Library { strength: [codec_strength("s1"), p.clone()] }
+    let loaded = must_library(encode_library(lib))
+    assert loaded.errors == []
+    assert loaded.library == lib
+
+    // Phased entries survive tolerant decode and keep checking the plan, not items.
+    let phased_json = std.json.encode(p)
+    let invalid_phased = r#"{"id":"bad","phased":{"order":"DownFirst","plan":{"inhale_ms":1000,"exhale_ms":1000,"rounds":0}}}"#
+    let open_text = r#"{"schema_version":1,"strength":["#
+    let text = "${open_text}${phased_json},${invalid_phased}]}"
+    let load = must_library(text)
+    assert load.library.strength.len() == 1
+    assert load.library.strength[0] == p
+    assert load.errors == ["strength[1]: invalid"]
+}
+
+test "persist_codec: history entry phased flag defaults false and round-trips" {
+    let old = r#"{"id":1,"kind":"strength","name":"Saved"}"#
+    let decoded = match try std.json.decode<HistoryEntry>(old) {
+        .Ok(v) => v,
+        .Err(_) => {
+            assert false
+            HistoryEntry {}
+        },
+    }
+    assert decoded.phased == false
+    let phased_entry = HistoryEntry { kind: .Strength, name: "Phased", phased: true }
+    let encoded = std.json.encode(phased_entry)
+    let back = match try std.json.decode<HistoryEntry>(encoded) {
+        .Ok(v) => v,
+        .Err(_) => {
+            assert false
+            HistoryEntry {}
+        },
+    }
+    assert back == phased_entry
+    assert back.phased
+}

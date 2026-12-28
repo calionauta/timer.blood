@@ -505,11 +505,68 @@
     {
       "id": "QCU-24",
       "title": "Per-phase time progression and Buteyko breathing template",
-      "state": "proposed",
+      "state": "done",
       "group": "QCU",
       "at": "2026-12-27T23:37:17Z",
       "by": "agent",
-      "desc": "Add per-phase deterministic progression for breathing alongside random variation, plus a built-in Buteyko template sized for ~7 minutes.\n\nCore: each phase has an optional PhaseProgression: Percent (increase/decrease a linear % of the phase base every N rounds or every X seconds of planned active breathing time) or Span (start -> end distributed across rounds, rounded to 100 ms). Floors: inhale/exhale >= 500 ms, holds >= 0; ceiling 60 min. Random variation applies from round 2 on top of that round's progressive baseline; round 1 stays fixed. Time cadence counts planned active breathing time from prior final round durations. Percent is linear, not compounded. Total mode still derives rounds from the base round, so the actual total can differ from the target and is shown separately.\n\nEditor: existing random Variation card stays; new Progressão por fase card with expandable rows per phase. Collapsed summaries, enable switch, Percent/Span, Increase/Decrease, step/cadence, start/end, three-point preview, span base sync, and per-phase validation errors under the offending row. Save disabled on invalid progression.\n\nPersistence/template: new fields default safely in saved State; State.templates_seeded seeds one editable/deletable template once (old saved State gets it once; deleting it does not bring it back). Template id template-buteyko: 3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty, 20 rounds, 3 s prepare, random ±10% all phases, hold empty Span 8 -> 11 s. Baseline is 410 s active + 3 s prepare = 413 s (6:50 active / 6:53 total; 21 rounds would be 7:13.5).\n\nTests: progression math (round/time, up/down/span/rounding/floors), variation over progression, clamping, validation, single-pass 999-round time-cadence total, codec/defaults, template values/total, editor UI/migrations/PT-BR copy. Implemented in working tree; full verify-all passed (151 tests, APK verified)."
+      "desc": "Add per-phase deterministic progression for breathing alongside random variation, plus a built-in Buteyko template sized for ~7 minutes.\n\nCore: each phase has an optional PhaseProgression: Percent (increase/decrease a linear % of the phase base every N rounds or every X seconds of planned active breathing time) or Span (start -> end distributed across rounds, rounded to 100 ms). Floors: inhale/exhale >= 500 ms, holds >= 0; ceiling 60 min. Random variation applies from round 2 on top of that round's progressive baseline; round 1 stays fixed. Time cadence counts planned active breathing time from prior final round durations. Percent is linear, not compounded. Total mode still derives rounds from the base round, so the actual total can differ from the target and is shown separately.\n\nEditor: existing random Variation card stays; new Progressão por fase card with expandable rows per phase. Collapsed summaries, enable switch, Percent/Span, Increase/Decrease, step/cadence, start/end, three-point preview, span base sync, and per-phase validation errors under the offending row. Save disabled on invalid progression.\n\nPersistence/template: new fields default safely in saved State; State.templates_seeded seeds one editable/deletable template once (old saved State gets it once; deleting it does not bring it back). Template id template-buteyko: 3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty, 20 rounds, 3 s prepare, random ±10% all phases, hold empty Span 8 -> 11 s. Baseline is 410 s active + 3 s prepare = 413 s (6:50 active / 6:53 total; 21 rounds would be 7:13.5).\n\nTests: progression math (round/time, up/down/span/rounding/floors), variation over progression, clamping, validation, single-pass 999-round time-cadence total, codec/defaults, template values/total, editor UI/migrations/PT-BR copy. Implemented in working tree; full verify-all passed (151 tests, APK verified).",
+      "notes": [
+        {
+          "at": "2026-12-28T10:52:12Z",
+          "by": "agent",
+          "text": "Concluído e liberado na v0.14.0; tarefa fechada a pedido do dono."
+        }
+      ]
+    },
+    {
+      "id": "QCU-25",
+      "title": "Breathing template picker instead of library seeding",
+      "state": "done",
+      "group": "QCU",
+      "at": "2026-12-28T08:22:55Z",
+      "by": "pi",
+      "desc": "Stop adding Buteyko to the breathing library on install. New breathing opens a chooser: start from scratch (current defaults) or pick a built-in template. Built-in templates stay in a code catalog (core.breathing_templates(), starting with Buteyko) and are copied into a new editable draft only when chosen; cancel discards it. Existing saved programs are left untouched. Remove the startup templates_seeded seeding path and update docs/tests/migration coverage.\n\nWireframe: home breathing empty state has only New breathing; chooser sheet/screen shows \"From scratch\" plus template cards with phase summary and approximate total; choosing Buteyko opens the normal editor prefilled with a fresh id/name. Tests: fresh app has no breathing programs; picker creates scratch and template drafts; cancel adds nothing; seeded old entries remain untouched.",
+      "notes": [
+        {
+          "at": "2026-12-28T10:28:10Z",
+          "by": "agent",
+          "text": "Implementando template picker e remoção do seed automático."
+        },
+        {
+          "at": "2026-12-28T10:28:16Z",
+          "by": "agent",
+          "text": "Ao criar uma nova respiração, agora aparece um seletor com **Do zero** e os modelos de código (Buteyko). Nada é incluído na biblioteca ao instalar ou restaurar; escolher um modelo abre um rascunho editável e só o salvar adiciona o programa. Instalações antigas mantêm seus programas salvos.\n\n**Verificar:** instalação nova mostra a biblioteca vazia; Nova respiração oferece Do zero ou Buteyko; cancelar não adiciona nada; salvar o Buteyko cria um programa editável; apagar não o traz de volta.\n\n**Verificação:** `bash scripts/verify-all.sh` passou com check limpo, 181 testes, bandage sem achados e APK verificado. Sem teste em aparelho real; mudanças ainda não commitadas."
+        }
+      ],
+      "started": {
+        "at": "2026-12-28T10:28:10Z",
+        "by": "agent"
+      }
+    },
+    {
+      "id": "QCU-26",
+      "title": "Phased strength programs reusing the phased engine",
+      "state": "done",
+      "group": "QCU",
+      "at": "2026-12-28T08:22:56Z",
+      "by": "pi",
+      "desc": "At New strength, choose Simple or Phased. Simple keeps the current items/sets/reps/timed editor and player unchanged. Phased is a four-phase timed strength cycle: Descendo -> Pausa embaixo -> Subindo -> Pausa em cima, repeated for rounds or total time, with prepare, random variation and per-phase progression. Reuse one shared phased engine/editor/player/settings components from breathing with domain labels and sounds; phased strength stores its config on StrengthProgram (phased: Option<...>) with old items-only programs decoding as Simple. Phased logs as Strength/history/rhythm; strength supersets remain simple-only unless extended later. Settings > Strength gets the shared phased sound/bell/phase-bed card with strength phase labels and independent values.\n\nWireframes: New strength type picker; Phased editor reusing phases/rounds/total/prepare + variation + progression cards with labels Descendo/Pausa embaixo/Subindo/Pausa em cima; player using shared phased timer/controls and labels; Settings > Strength phased section reusing breathing sound components. Tests: old strength JSON stays simple; phased validation/math/progression tie to shared engine; creation picker, editor labels, previews, player/history and settings copy in EN/pt-BR.",
+      "notes": [
+        {
+          "at": "2026-12-28T10:28:10Z",
+          "by": "agent",
+          "text": "Implementando força simples/phased reutilizando editor, player e sons da respiração."
+        },
+        {
+          "at": "2026-12-28T10:28:16Z",
+          "by": "agent",
+          "text": "Ao criar um novo treino de força, agora dá para escolher **Simples** ou **Por fases**. Simples segue como antes. Por fases reutiliza o mesmo motor, editor, jogador, variação, progressão e sons da respiração, com rótulos **Descendo / Pausa em baixo / Subindo / Pausa em cima** e ordem configurável entre **Descer / Pausa em baixo** e **Subir / Pausa em cima**. Os sons e sinos ficam em Ajustes → Força, independentes da respiração. O treino por fases também retoma de onde parou, entra no histórico e no ritmo como Força, e não aparece no seletor de super sets.\n\n**Verificar:** criar um treino por fases, trocar a ordem dos blocos e conferir que duração/variação/progressão acompanham cada bloco; iniciar e conferir rótulos, prévia, pausa/pular/encerrar e resumo; testar sons em Ajustes → Força sem alterar os da respiração; editar os semitones pelo campo de texto; retomar uma sessão em segundo plano.\n\n**Verificação:** `bash scripts/verify-all.sh` passou com check limpo, 181 testes, bandage sem achados e APK verificado. Sem teste em aparelho real; mudanças ainda não commitadas."
+        }
+      ],
+      "started": {
+        "at": "2026-12-28T10:28:10Z",
+        "by": "agent"
+      }
     }
   ]
 }

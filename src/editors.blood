@@ -75,6 +75,7 @@ pub enum BreathEditorMsg {
     SetProgFrom { phase: BreathPhaseSlot, ms: u64 }
     StepProgTo { phase: BreathPhaseSlot, delta_ms: i64 }
     SetProgTo { phase: BreathPhaseSlot, ms: u64 }
+    SetStrengthOrder { order: core.PhaseBlockOrder }
     Save
     Cancel
     ConfirmDiscard
@@ -97,6 +98,9 @@ pub struct BreathEditorState {
     pub prog_open: u64 = 0u64
     pub saved: Option<core.BreathingProgram> = .None
     pub cancelled: bool = false
+    pub domain: PhasedDomain = .Breathing
+    pub strength_order: core.PhaseBlockOrder = .DownFirst
+    pub original_order: core.PhaseBlockOrder = .DownFirst
 }
 
 pub const PHASE_STEP_MS: u64 = 500u64
@@ -127,7 +131,35 @@ pub fn breath_editor_open(move p: core.BreathingProgram) -> BreathEditorState {
     BreathEditorState { draft: p.clone(), original: p }
 }
 
+/// Default phased strength plan in semantic order: 3 s lower, 1 s bottom pause,
+/// 2 s raise, 1 s top pause, 10 repetitions, progression and variation off.
+pub fn phased_strength_default_plan(prepare_ms: u64) -> core.BreathingProgram {
+    core.BreathingProgram {
+        id: ""
+        name: ""
+        inhale_ms: 3000u64
+        hold_full_ms: 1000u64
+        exhale_ms: 2000u64
+        hold_empty_ms: 1000u64
+        rounds: 10u64
+        prepare_ms: prepare_ms
+    }
+}
+
+pub fn breath_editor_open_phased(
+    move plan: core.BreathingProgram, order: core.PhaseBlockOrder
+) -> BreathEditorState {
+    BreathEditorState {
+        draft: plan.clone()
+        original: plan
+        domain: .Strength
+        strength_order: order
+        original_order: order
+    }
+}
+
 pub fn breath_editor_dirty(s: BreathEditorState) -> bool {
+    if s.domain is .Strength && s.strength_order != s.original_order { return true }
     !(s.draft == s.original)
 }
 
@@ -176,17 +208,35 @@ pub fn breath_validation(draft: core.BreathingProgram) -> Option<core.BreathErro
 }
 
 pub fn breath_error_text(e: core.BreathError, c: Copy) -> str {
+    breath_error_text_for(e, .Breathing, .DownFirst, c)
+}
+
+pub fn breath_error_text_for(
+    e: core.BreathError, domain: PhasedDomain, order: core.PhaseBlockOrder, c: Copy
+) -> str {
     match e {
-        .RoundsOutOfRange => c.error_rounds.clone(),
-        .InhaleTooShort => c.error_inhale.clone(),
-        .ExhaleTooShort => c.error_exhale.clone(),
+        .RoundsOutOfRange => if domain is .Strength { c.error_reps.clone() } else { c.error_rounds.clone() },
+        .InhaleTooShort => if domain is .Strength {
+            "${phase_label(.Inhale, domain, order, c)} ${c.error_phase_min.clone()}"
+        } else {
+            c.error_inhale.clone()
+        },
+        .ExhaleTooShort => if domain is .Strength {
+            "${phase_label(.Exhale, domain, order, c)} ${c.error_phase_min.clone()}"
+        } else {
+            c.error_exhale.clone()
+        },
         .AllPhasesZero => c.error_all_phases_zero.clone(),
         .AmplitudeOutOfRange => c.error_amplitude.clone(),
         .TotalOutOfRange => c.error_total.clone(),
         .ProgressionStepOutOfRange => c.error_prog_step.clone(),
         .ProgressionCadenceOutOfRange => c.error_prog_cadence.clone(),
         .ProgressionRangeOutOfRange => c.error_prog_range.clone(),
-        .ProgressionNeedsTwoRounds => c.error_prog_two_rounds.clone(),
+        .ProgressionNeedsTwoRounds => if domain is .Strength {
+            c.error_prog_two_reps.clone()
+        } else {
+            c.error_prog_two_rounds.clone()
+        },
     }
 }
 
@@ -210,6 +260,12 @@ pub fn breath_prog_slot_index(phase: BreathPhaseSlot) -> u64 {
 
 /// One-line rule summary for a phase row, plus the active random variation mark.
 pub fn breath_prog_summary(p: core.BreathingProgram, phase: BreathPhaseSlot, c: Copy) -> str {
+    breath_prog_summary_for(p, phase, .Breathing, c)
+}
+
+pub fn breath_prog_summary_for(
+    p: core.BreathingProgram, phase: BreathPhaseSlot, domain: PhasedDomain, c: Copy
+) -> str {
     let prog = breath_prog(p, phase)
     if !prog.enabled { return c.prog_off.clone() }
     let out: str = ""
@@ -223,7 +279,13 @@ pub fn breath_prog_summary(p: core.BreathingProgram, phase: BreathPhaseSlot, c: 
             out.push_u64(prog.every_n)
             out.push(" ")
             match prog.cadence {
-                .Rounds => out.push(if prog.every_n == 1u64 { c.round_lower.clone() } else { c.rounds_lower.clone() }),
+                .Rounds => {
+                    if domain is .Strength {
+                        out.push(if prog.every_n == 1u64 { c.rep_lower.clone() } else { c.reps_lower.clone() })
+                    } else {
+                        out.push(if prog.every_n == 1u64 { c.round_lower.clone() } else { c.rounds_lower.clone() })
+                    }
+                },
                 .Time => out.push("s"),
             }
         },
@@ -254,30 +316,43 @@ priv fn breath_prog_plan_ms(p: core.BreathingProgram, round_index: u64, phase: B
 
 /// First/middle/last round durations for the expanded phase preview.
 pub fn breath_prog_preview_line(p: core.BreathingProgram, phase: BreathPhaseSlot, c: Copy) -> str {
+    breath_prog_preview_line_for(p, phase, .Breathing, c)
+}
+
+pub fn breath_prog_preview_line_for(
+    p: core.BreathingProgram, phase: BreathPhaseSlot, domain: PhasedDomain, c: Copy
+) -> str {
     let n = core.effective_rounds(p)
     let rounds = if n < 1u64 { 1u64 } else { n }
-    let out = "${c.round.clone()} 1: ${fmt_ms(breath_prog_plan_ms(p, 0u64, phase))} s"
+    let word = if domain is .Strength { c.rep_title.clone() } else { c.round.clone() }
+    let out = "${word.clone()} 1: ${fmt_ms(breath_prog_plan_ms(p, 0u64, phase))} s"
     if rounds > 1u64 && rounds <= 2u64 {
-        out.push(" · ${c.round.clone()} ${rounds}: ${fmt_ms(breath_prog_plan_ms(p, rounds - 1u64, phase))} s")
+        out.push(" · ${word.clone()} ${rounds}: ${fmt_ms(breath_prog_plan_ms(p, rounds - 1u64, phase))} s")
     } else if rounds > 2u64 {
         let mid = (rounds + 1u64) / 2u64
         if mid > 1u64 && mid < rounds {
-            out.push(" · ${c.round.clone()} ${mid}: ${fmt_ms(breath_prog_plan_ms(p, mid - 1u64, phase))} s")
+            out.push(" · ${word.clone()} ${mid}: ${fmt_ms(breath_prog_plan_ms(p, mid - 1u64, phase))} s")
         }
-        out.push(" · ${c.round.clone()} ${rounds}: ${fmt_ms(breath_prog_plan_ms(p, rounds - 1u64, phase))} s")
+        out.push(" · ${word.clone()} ${rounds}: ${fmt_ms(breath_prog_plan_ms(p, rounds - 1u64, phase))} s")
     }
     out
 }
 
 pub fn breath_prog_preview_note(p: core.BreathingProgram, phase: BreathPhaseSlot, c: Copy) -> str {
-    let out = c.prog_preview_note.clone()
+    breath_prog_preview_note_for(p, phase, .Breathing, c)
+}
+
+pub fn breath_prog_preview_note_for(
+    p: core.BreathingProgram, phase: BreathPhaseSlot, domain: PhasedDomain, c: Copy
+) -> str {
+    let out = if domain is .Strength { c.prog_preview_note_reps.clone() } else { c.prog_preview_note.clone() }
     if p.variation.enabled && breath_varies(p.variation, phase) && p.variation.amplitude_pct > 0u64 {
         out.push(" · ")
         out.push(c.prog_random_note)
         out.push(" ±")
         out.push_u64(p.variation.amplitude_pct)
         out.push("% ")
-        out.push(c.prog_from_round_two)
+        out.push(if domain is .Strength { c.prog_from_rep_two.clone() } else { c.prog_from_round_two.clone() })
     }
     out
 }
@@ -602,6 +677,13 @@ priv fn be_step_prog_to(mut s: BreathEditorState, phase: BreathPhaseSlot, delta_
     be_set_prog_to(mut s, phase, v)
 }
 
+priv fn be_set_strength_order(mut s: BreathEditorState, order: core.PhaseBlockOrder) {
+    if s.strength_order == order { return }
+    let ph = core.phased_with_order(core.PhasedStrength { order: s.strength_order, plan: s.draft.clone() }, order)
+    s.draft = ph.plan
+    s.strength_order = order
+}
+
 pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg) {
     s.saved = .None
     let keep_draft = match msg {
@@ -673,11 +755,13 @@ pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg)
         .SetProgFrom { phase, ms } => be_set_prog_from(mut s, phase, ms)
         .StepProgTo { phase, delta_ms } => be_step_prog_to(mut s, phase, delta_ms)
         .SetProgTo { phase, ms } => be_set_prog_to(mut s, phase, ms)
+        .SetStrengthOrder { order } => be_set_strength_order(mut s, order)
         .Save => {
             be_sync_rounds(mut s)
             s.draft.rounds = core.effective_rounds(s.draft)
             if breath_validation(s.draft) is .None {
                 s.original = s.draft.clone()
+                s.original_order = s.strength_order
                 s.saved = .Some(s.draft.clone())
                 s.confirm_discard = false
                 s.cancelled = false
@@ -690,12 +774,14 @@ pub fn breath_editor_update(mut s: BreathEditorState, move msg: BreathEditorMsg)
                 s.confirm_discard = false
                 s.cancelled = true
                 s.draft = s.original.clone()
+                s.strength_order = s.original_order
             }
         }
         .ConfirmDiscard => {
             s.confirm_discard = false
             s.cancelled = true
             s.draft = s.original.clone()
+            s.strength_order = s.original_order
         }
         .KeepEditing => { s.confirm_discard = false }
     }
@@ -901,6 +987,7 @@ pub fn strength_error_text(e: core.StrengthError, c: Copy) -> str {
         .TargetOutOfRange => c.error_target.clone(),
         .PaceOutOfRange => c.error_pace.clone(),
         .RestOutOfRange => c.error_rest.clone(),
+        .PhasedInvalid => c.error_phased_invalid.clone(),
     }
 }
 

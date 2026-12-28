@@ -22,6 +22,7 @@ test "new breathing program can be saved, paused, stopped and summarized" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.shows(app.APP_NAME)
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.shows("Breathing program")
     assert phone.tap("Save")
     assert phone.shows("Breathing")
@@ -47,6 +48,7 @@ test "new strength program runs, extends rest and finishes" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("Strength")
     assert phone.tap("New strength")
+    assert phone.tap("Simple")
     assert phone.shows("Strength program")
     assert phone.tap("Save")
     assert phone.shows("Strength")
@@ -68,6 +70,7 @@ test "new strength program runs, extends rest and finishes" {
 test "editing a program asks before discarding changes" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Increase Rounds")
     assert phone.tap("Back")
     assert phone.shows("Discard changes?")
@@ -118,6 +121,7 @@ test "settings: language, volume and sound switches are live" {
     assert phone.tap("Back")
     assert phone.shows("Respiração")
     assert phone.tap("Nova respiração")
+    assert phone.tap("Do zero")
     assert phone.shows("Programa de respiração")
 }
 
@@ -196,6 +200,7 @@ test "settings groups general and training-specific controls; strength warning t
 test "breathing editor configures total duration and computes rounds" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Total duration")
     assert phone.app.state.breath_editor.draft.duration_mode is .Total
     assert phone.app.state.breath_editor.draft.total_ms == 80_000u64
@@ -205,7 +210,7 @@ test "breathing editor configures total duration and computes rounds" {
     assert phone.swipe("Increase Total duration", 0.0, -240.0)
     assert phone.shows("Rounds: 10 · Effective total: 100 s")
     assert phone.tap("Save")
-    let saved_idx = match breath_index_id(phone.app.state.library, "b-2") {
+    let saved_idx = match breath_index_id(phone.app.state.library, "b-1") {
         .Some(i) => i,
         .None => { assert false; 0u64 },
     }
@@ -252,6 +257,7 @@ test "strength player ring progress tracks the timed phase" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("Strength")
     assert phone.tap("New strength")
+    assert phone.tap("Simple")
     assert phone.tap("Save")
     assert phone.tap("Start Strength")
     assert phone.shows("Get ready")
@@ -296,6 +302,7 @@ test "strength outer ring tracks whole session while inner ring resets" {
 test "breathing and strength players share the same template geometry" {
     let breath = venule.try_app<app.State, app.Msg>(app.State {})
     assert breath.tap("New breathing")
+    assert breath.tap("From scratch")
     assert breath.tap("Save")
     assert breath.tap("Start Breathing")
     assert breath.shows("Get ready")
@@ -307,6 +314,7 @@ test "breathing and strength players share the same template geometry" {
     let strength = venule.try_app<app.State, app.Msg>(app.State {})
     assert strength.tap("Strength")
     assert strength.tap("New strength")
+    assert strength.tap("Simple")
     assert strength.tap("Save")
     assert strength.tap("Start Strength")
     assert strength.shows("Get ready")
@@ -328,6 +336,7 @@ test "strength player fits compact viewport with bottom controls visible" {
         venule.Simple.open<app.State, app.Msg>("", app.State {}), 360.0, 640.0)
     assert phone.tap("Strength")
     assert phone.tap("New strength")
+    assert phone.tap("Simple")
     assert phone.tap("Save")
     assert phone.tap("Start Strength")
     assert phone.shows("Get ready")
@@ -350,8 +359,9 @@ test "players keep bottom controls visible at compact size and large text" {
         venule.Simple.open<app.State, app.Msg>("", move app.State {}), 360.0, 640.0)
     breath.set_text_size(2.0)
     assert breath.tap("New breathing")
+    assert breath.tap("From scratch")
     assert breath.tap("Save")
-    assert breath.swipe("Buteyko", 0.0, -400.0)
+    assert breath.swipe("Breathing", 0.0, -400.0)
     assert breath.tap("Start Breathing")
     assert breath.shows("Get ready")
     match breath.find("Stop") { .Some(r) => { assert(r.y >= 0.0); assert(r.y + r.h <= 640.0); assert(r.h >= 44.0) }, .None => assert(false) }
@@ -362,6 +372,7 @@ test "players keep bottom controls visible at compact size and large text" {
     strength.set_text_size(2.0)
     assert strength.tap("Strength")
     assert strength.tap("New strength")
+    assert strength.tap("Simple")
     assert strength.tap("Save")
     assert strength.tap("Start Strength")
     assert strength.shows("Get ready")
@@ -373,6 +384,7 @@ test "breathing player fits compact viewport with shared controls visible" {
     let phone = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
         venule.Simple.open<app.State, app.Msg>("", app.State {}), 360.0, 640.0)
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Save")
     assert phone.tap("Start Breathing")
     assert phone.shows("Get ready")
@@ -393,6 +405,7 @@ test "reduced motion still draws both session visuals" {
     assert phone.app.state.settings.reduce_motion == true
     assert phone.tap("Back")
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Save")
     assert phone.tap("Start Breathing")
     assert phone.shows("Get ready")
@@ -401,6 +414,7 @@ test "reduced motion still draws both session visuals" {
     assert phone.tap("Done")
     assert phone.tap("Strength")
     assert phone.tap("New strength")
+    assert phone.tap("Simple")
     assert phone.tap("Save")
     assert phone.tap("Start Strength")
     assert phone.shows("Get ready")
@@ -409,13 +423,14 @@ test "reduced motion still draws both session visuals" {
 test "editing an existing program updates it in place" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Save")
     assert phone.tap("Edit Breathing")
     assert phone.shows("Breathing program")
     assert phone.tap("Name (optional)")
     phone.type_text("Box")
     assert phone.tap("Save")
-    assert phone.app.state.library.breathing.len() == 2u64
+    assert phone.app.state.library.breathing.len() == 1u64
     let edited = match breath_index_named(phone.app.state.library, "Box") {
         .Some(i) => i,
         .None => { assert false; 0u64 },
@@ -427,16 +442,17 @@ test "editing an existing program updates it in place" {
 test "duplicate and delete use the card menu sheets" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Save")
     assert phone.tap("More actions Breathing")
     assert phone.shows("Duplicate")
     assert phone.tap("Duplicate")
-    assert phone.app.state.library.breathing.len() == 3u64
+    assert phone.app.state.library.breathing.len() == 2u64
     assert phone.tap("More actions Breathing")
     assert phone.tap("Delete")
     assert phone.shows("Delete program?")
     assert phone.tap("Delete")
-    assert phone.app.state.library.breathing.len() == 2u64
+    assert phone.app.state.library.breathing.len() == 1u64
 }
 
 test "ambient styles live in the sound list instead of an ambient toggle" {
@@ -457,6 +473,7 @@ test "ambient styles live in the sound list instead of an ambient toggle" {
     assert phone.tap("Back")
     assert phone.tap("Back")
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Save")
     assert phone.tap("Start Breathing")
     assert phone.shows("Get ready")
@@ -477,6 +494,7 @@ priv fn sound_requests(phone: venule.TestPhone<venule.Simple<app.State, app.Msg>
 test "background pauses the session and stores a fresh resume snapshot" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.tap("Save")
     assert phone.tap("Start Breathing")
     phone.wait(4000u64)
@@ -564,6 +582,7 @@ test "strength editor hides irrelevant rest and can undo a removal" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("Strength")
     assert phone.tap("New strength")
+    assert phone.tap("Simple")
     assert phone.shows("Rest between sets (s)")
     assert phone.tap("Decrease Sets")
     assert phone.shows("Rest between sets (s)")
@@ -588,10 +607,12 @@ test "screens render at compact size and large text" {
     assert phone.shows("Settings")
     assert phone.tap("Back")
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert phone.shows("Breathing program")
     assert phone.tap("Back")
     assert phone.tap("Strength")
     assert phone.tap("New strength")
+    assert phone.tap("Simple")
     assert phone.shows("Strength program")
     assert phone.tap("Back")
     assert phone.shows("Timer Blood")
@@ -1667,7 +1688,7 @@ test "settings reset restores each tab independently and confirms" {
     let sp = venule.try_app<app.State, app.Msg>(move stg)
     assert sp.tap("Settings")
     assert sp.tap("Strength")
-    assert sp.swipe("Strength", 0.0, -500.0)
+    assert scroll_to(mut sp, "Reset to defaults")
     assert sp.tap("Reset to defaults")
     assert sp.tap("Reset")
     assert sp.app.state.settings.sounds.action_bell == true
@@ -1710,6 +1731,7 @@ test "stopping a session saves incomplete by default and can discard it" {
     bst.settings.prepare_ms = 0u64
     let bphone = venule.try_app<app.State, app.Msg>(move bst)
     assert bphone.tap("New breathing")
+    assert bphone.tap("From scratch")
     assert bphone.tap("Save")
     assert bphone.tap("Start Breathing")
     assert bphone.tap("Stop")
@@ -1823,13 +1845,18 @@ priv fn scroll_back_to(
     phone.shows(label)
 }
 
-test "fresh app seeds Buteyko template once with progression and variation" {
+test "fresh home starts empty and breathing picker offers scratch and templates" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
-    let idx = match breath_index_id(phone.app.state.library, core.BUTEYKO_TEMPLATE_ID) {
-        .Some(i) => i,
-        .None => { assert false; 0u64 },
-    }
-    let p = phone.app.state.library.breathing[idx]
+    assert phone.app.state.library.breathing.len() == 0u64
+    assert phone.shows("No breathing programs yet.") || phone.shows("New breathing")
+    assert phone.tap("New breathing")
+    assert phone.shows("From scratch")
+    assert phone.shows("Templates")
+    assert phone.shows("Buteyko")
+    assert phone.tap("Buteyko")
+    assert phone.shows("Breathing program")
+    let p = phone.app.state.breath_editor.draft
+    assert p.id == ""
     assert p.name == "Buteyko"
     assert p.rounds == 20u64
     assert p.prepare_ms == 3000u64
@@ -1845,40 +1872,42 @@ test "fresh app seeds Buteyko template once with progression and variation" {
     assert ho.mode is .Span
     assert ho.from_ms == 8000u64 && ho.to_ms == 11000u64
     assert p.progressions.inhale.enabled == false
-    let total = core.effective_total_ms(p)
-    assert total >= 400_000u64 && total <= 420_000u64
-    assert total + p.prepare_ms >= 403_000u64 && total + p.prepare_ms <= 423_000u64
-    assert phone.shows("Buteyko")
-    phone.restart(app.State {})
-    assert phone.app.state.templates_seeded
-    assert phone.app.state.library.breathing.len() == 1u64
-    assert breath_index_id(phone.app.state.library, core.BUTEYKO_TEMPLATE_ID) is .Some(_)
+    assert phone.tap("Back")
+    assert phone.app.state.library.breathing.len() == 0u64
+    assert phone.shows("Buteyko") == false
 }
 
-test "legacy state without seed flag migrates once and deleted template stays gone" {
-    let old_json = "{\"library\":{\"breathing\":[{\"id\":\"b-legacy\",\"name\":\"Legacy\",\"inhale_ms\":1000,\"exhale_ms\":1000,\"rounds\":2}]}}"
-    let phone = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
-        venule.Simple.open<app.State, app.Msg>(old_json, app.State {}), 390.0, 844.0)
-    assert phone.app.state.templates_seeded
-    assert phone.app.state.library.breathing.len() == 2u64
-    assert breath_index_id(phone.app.state.library, "b-legacy") is .Some(_)
-    assert breath_index_id(phone.app.state.library, core.BUTEYKO_TEMPLATE_ID) is .Some(_)
+test "saving a breathing template adds one program and deleting it does not return" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("New breathing")
+    assert phone.tap("Buteyko")
+    assert phone.tap("Save")
+    assert phone.app.state.library.breathing.len() == 1u64
+    let saved = phone.app.state.library.breathing[0u64]
+    assert saved.name == "Buteyko"
+    assert saved.id.len() > 0u64
     assert phone.tap("More actions Buteyko")
     assert phone.tap("Delete")
-    assert phone.shows("Delete program?")
     assert phone.tap("Delete")
-    assert phone.app.state.library.breathing.len() == 1u64
-    assert breath_index_id(phone.app.state.library, core.BUTEYKO_TEMPLATE_ID) is .None
+    assert phone.app.state.library.breathing.len() == 0u64
     phone.restart(app.State {})
-    assert phone.app.state.templates_seeded
+    assert phone.app.state.library.breathing.len() == 0u64
+    assert phone.shows("Buteyko") == false
+}
+
+test "legacy saved state carrying templates_seeded is tolerated without seeding" {
+    let old_json = "{\"templates_seeded\":true,\"library\":{\"breathing\":[{\"id\":\"b-legacy\",\"name\":\"Legacy\",\"inhale_ms\":1000,\"exhale_ms\":1000,\"rounds\":2}]}}"
+    let phone = venule.TestPhone.start<venule.Simple<app.State, app.Msg>, app.Msg>(
+        venule.Simple.open<app.State, app.Msg>(old_json, app.State {}), 390.0, 844.0)
     assert phone.app.state.library.breathing.len() == 1u64
-    assert breath_index_id(phone.app.state.library, core.BUTEYKO_TEMPLATE_ID) is .None
     assert breath_index_id(phone.app.state.library, "b-legacy") is .Some(_)
+    assert breath_index_id(phone.app.state.library, core.BUTEYKO_TEMPLATE_ID) is .None
 }
 
 test "breathing editor progressions persist percent and span rules and sync span start" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")
+    assert phone.tap("From scratch")
     assert scroll_to(mut phone, "Per-phase progression")
     assert phone.shows("Per-phase progression")
     assert scroll_to(mut phone, "Inhale · off")
@@ -1929,7 +1958,7 @@ test "breathing editor progressions persist percent and span rules and sync span
     assert scroll_to(mut phone, "Round 1: 8 s · Round 4: 9.3 s · Round 8: 11 s")
     assert phone.shows("Round 1: 8 s · Round 4: 9.3 s · Round 8: 11 s")
     assert phone.tap("Save")
-    let idx = match breath_index_id(phone.app.state.library, "b-2") {
+    let idx = match breath_index_id(phone.app.state.library, "b-1") {
         .Some(i) => i,
         .None => { assert false; 0u64 },
     }
@@ -2008,7 +2037,8 @@ test "progression validation errors block save and show copy" {
 
 test "progression and random variation combine in summary and preview" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
-    assert phone.tap("Edit Buteyko")
+    assert phone.tap("New breathing")
+    assert phone.tap("Buteyko")
     assert scroll_to(mut phone, "Hold empty · 8 → 11 s · ±10%")
     assert phone.shows("Hold empty · 8 → 11 s · ±10%")
     assert phone.tap("Hold empty · 8 → 11 s · ±10%")
@@ -2030,7 +2060,8 @@ test "progression card renders Portuguese copy" {
     assert phone.tap("Settings")
     assert phone.tap("Português (Brasil)")
     assert phone.tap("Back")
-    assert phone.tap("Editar Buteyko")
+    assert phone.tap("Nova respiração")
+    assert phone.tap("Buteyko")
     assert scroll_to(mut phone, "Progressão por fase")
     assert phone.shows("Progressão por fase")
     assert scroll_to(mut phone, "Segure vazio · 8 → 11 s · ±10%")
@@ -2040,4 +2071,684 @@ test "progression card renders Portuguese copy" {
     assert phone.shows("Começa em (s)")
     assert scroll_to(mut phone, "Termina em (s)")
     assert phone.shows("Termina em (s)")
+}
+
+test "breathing picker renders Portuguese copy and scratch stays blank" {
+    let st = app.State {}
+    st.settings.lang = .PtBr
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Nova respiração")
+    assert phone.shows("Do zero")
+    assert phone.shows("Modelos")
+    assert phone.shows("Buteyko")
+    assert phone.tap("Do zero")
+    assert phone.shows("Programa de respiração")
+    assert phone.app.state.breath_editor.draft.name == ""
+    assert phone.tap("Salvar")
+    assert phone.app.state.library.breathing.len() == 1u64
+    assert phone.app.state.library.breathing[0u64].name == ""
+    assert phone.shows("Respiração")
+}
+
+test "phased strength creation saves defaults and reopens with order" {
+    let st = app.State {}
+    st.settings.prepare_ms = 1500u64
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Strength")
+    assert phone.tap("New strength")
+    assert phone.shows("Simple")
+    assert phone.shows("Phased")
+    assert phone.tap("Phased")
+    assert phone.shows("Strength program")
+    let ed = phone.app.state.breath_editor
+    assert ed.domain is .Strength
+    assert ed.strength_order is .DownFirst
+    assert ed.original_order is .DownFirst
+    assert ed.draft.id == "" && ed.draft.name == ""
+    assert ed.draft.inhale_ms == 3000u64
+    assert ed.draft.hold_full_ms == 1000u64
+    assert ed.draft.exhale_ms == 2000u64
+    assert ed.draft.hold_empty_ms == 1000u64
+    assert ed.draft.rounds == 10u64
+    assert ed.draft.prepare_ms == 1500u64
+    assert ed.draft.variation.enabled == false
+    assert ed.draft.progressions.inhale.enabled == false
+    assert ed.draft.progressions.hold_empty.enabled == false
+    assert ed.draft.seed == 0u64
+    assert phone.shows("Block order")
+    assert scroll_to(mut phone, "Lowering (s)")
+    assert scroll_to(mut phone, "Bottom pause (s)")
+    assert scroll_to(mut phone, "Raising (s)")
+    assert scroll_to(mut phone, "Top pause (s)")
+    assert scroll_to(mut phone, "Reps")
+    assert scroll_to(mut phone, "Rep total: 7 s")
+    assert scroll_back_to(mut phone, "Block order")
+    assert phone.tap("Move up Raise / Top pause")
+    assert phone.app.state.breath_editor.strength_order is .UpFirst
+    assert phone.app.state.breath_editor.draft.inhale_ms == 2000u64
+    assert phone.app.state.breath_editor.draft.exhale_ms == 3000u64
+    assert phone.tap("Save")
+    assert phone.app.state.library.strength.len() == 1u64
+    let p = phone.app.state.library.strength[0u64].clone()
+    assert p.id.len() > 0u64
+    assert p.name is .None
+    assert p.items.len() == 0u64
+    let ph = match p.phased { .Some(v) => v, .None => { assert(false); core.PhasedStrength {} } }
+    assert ph.order is .UpFirst
+    assert ph.plan.inhale_ms == 2000u64
+    assert ph.plan.hold_full_ms == 1000u64
+    assert ph.plan.exhale_ms == 3000u64
+    assert ph.plan.hold_empty_ms == 1000u64
+    assert ph.plan.rounds == 10u64
+    assert phone.app.state.home_tab is .Strength
+    assert phone.shows("10 reps · 1 min 10 s · Raise / Top pause → Lower / Bottom pause")
+    assert phone.tap("Edit Strength")
+    assert phone.shows("Strength program")
+    assert phone.app.state.breath_editor.domain is .Strength
+    assert phone.app.state.breath_editor.strength_order is .UpFirst
+    assert phone.app.state.breath_editor.original_order is .UpFirst
+    assert phone.app.state.breath_editor.draft.id == p.id
+    assert phone.app.state.breath_editor.draft.exhale_ms == 3000u64
+    assert phone.shows("Raising (s)")
+    assert phone.tap("Back")
+    assert phone.shows("10 reps · 1 min 10 s · Raise / Top pause → Lower / Bottom pause")
+}
+
+test "phased strength order swap preserves semantic block settings and dirty state" {
+    let p = app.phased_strength_default_plan(3000u64)
+    p.inhale_ms = 3100u64
+    p.hold_full_ms = 1100u64
+    p.exhale_ms = 2200u64
+    p.hold_empty_ms = 1200u64
+    p.variation.enabled = true
+    p.variation.inhale = true
+    p.variation.hold_full = false
+    p.variation.exhale = false
+    p.variation.hold_empty = true
+    p.variation.amplitude_pct = 15u64
+    p.progressions.inhale = core.PhaseProgression { enabled: true, step_pct: 20u64, cadence: .Rounds, every_n: 3u64 }
+    p.progressions.hold_full = core.PhaseProgression { enabled: true, mode: .Span, from_ms: 1100u64, to_ms: 1500u64 }
+    p.progressions.exhale = core.PhaseProgression { enabled: true, mode: .Span, from_ms: 2200u64, to_ms: 2600u64 }
+    p.progressions.hold_empty = core.PhaseProgression { enabled: true, step_pct: 5u64, cadence: .Time, every_n: 30u64 }
+    let ed = app.breath_editor_open_phased(p.clone(), core.PhaseBlockOrder.DownFirst)
+    assert !app.breath_editor_dirty(ed)
+    app.breath_editor_update(mut ed, .SetStrengthOrder { order: core.PhaseBlockOrder.UpFirst })
+    assert ed.strength_order is .UpFirst
+    assert app.breath_editor_dirty(ed)
+    // Ascend block moved to slot 0; Descend block moved to slot 2.
+    assert ed.draft.inhale_ms == 2200u64
+    assert ed.draft.hold_full_ms == 1200u64
+    assert ed.draft.exhale_ms == 3100u64
+    assert ed.draft.hold_empty_ms == 1100u64
+    assert ed.draft.variation.inhale == false
+    assert ed.draft.variation.hold_full == true
+    assert ed.draft.variation.exhale == true
+    assert ed.draft.variation.hold_empty == false
+    assert ed.draft.variation.amplitude_pct == 15u64
+    assert ed.draft.progressions.inhale.from_ms == 2200u64
+    assert ed.draft.progressions.inhale.to_ms == 2600u64
+    assert ed.draft.progressions.hold_full.step_pct == 5u64
+    assert ed.draft.progressions.hold_full.cadence is .Time
+    assert ed.draft.progressions.exhale.step_pct == 20u64
+    assert ed.draft.progressions.exhale.every_n == 3u64
+    assert ed.draft.progressions.hold_empty.from_ms == 1100u64
+    assert ed.draft.progressions.hold_empty.to_ms == 1500u64
+    let c = app.copy(core.Lang.English)
+    assert app.phase_label(.Inhale, .Strength, .UpFirst, c) == "Raising"
+    assert app.phase_label(.HoldFull, .Strength, .UpFirst, c) == "Top pause"
+    assert app.phase_label(.Exhale, .Strength, .UpFirst, c) == "Lowering"
+    assert app.phase_label(.HoldEmpty, .Strength, .UpFirst, c) == "Bottom pause"
+    app.breath_editor_update(mut ed, .SetStrengthOrder { order: core.PhaseBlockOrder.DownFirst })
+    assert ed.strength_order is .DownFirst
+    assert ed.draft == p
+    assert !app.breath_editor_dirty(ed)
+}
+
+test "phased strength order change asks before discard and returns to strength tab" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("Strength")
+    assert phone.tap("New strength")
+    assert phone.tap("Phased")
+    assert phone.tap("Raise / Top pause")
+    assert phone.app.state.breath_editor.strength_order is .UpFirst
+    assert phone.tap("Back")
+    assert phone.shows("Discard changes?")
+    assert phone.tap("Keep editing")
+    assert phone.app.state.breath_editor.strength_order is .UpFirst
+    assert phone.tap("Back")
+    assert phone.tap("Discard")
+    assert phone.app.state.home_tab is .Strength
+    assert phone.app.state.stack.top() is .Home
+    assert phone.app.state.breath_editor.domain is .Breathing
+}
+
+test "phased strength validation blocks save and shows phase labels" {
+    let plan = app.phased_strength_default_plan(3000u64)
+    plan.inhale_ms = 0u64
+    let st = app.State {}
+    st.home_tab = .Strength
+    st.breath_editor = app.breath_editor_open_phased(plan, core.PhaseBlockOrder.DownFirst)
+    st.stack.push(.BreathEditor)
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.shows("Lowering must be at least 0.5 s")
+    assert phone.tap("Save")
+    assert phone.app.state.breath_editor.saved is .None
+    assert phone.app.state.stack.top() is .BreathEditor
+    let c = app.copy(core.Lang.English)
+    assert app.breath_error_text_for(.InhaleTooShort, .Strength, .DownFirst, c) == "Lowering must be at least 0.5 s"
+    assert app.breath_error_text_for(.ExhaleTooShort, .Strength, .DownFirst, c) == "Raising must be at least 0.5 s"
+    assert app.breath_error_text_for(.InhaleTooShort, .Strength, .UpFirst, c) == "Raising must be at least 0.5 s"
+    assert app.breath_error_text_for(.ExhaleTooShort, .Strength, .UpFirst, c) == "Lowering must be at least 0.5 s"
+    assert app.breath_error_text_for(.RoundsOutOfRange, .Strength, .DownFirst, c) == "Reps must be between 1 and 999"
+    assert app.breath_error_text_for(.ProgressionNeedsTwoRounds, .Strength, .DownFirst, c) == "Start → end progression needs at least 2 repetitions"
+    let pt = app.copy(core.Lang.PtBr)
+    assert app.breath_error_text_for(.InhaleTooShort, .Strength, .DownFirst, pt) == "Descendo deve ter ao menos 0,5 s"
+    assert app.breath_error_text_for(.ExhaleTooShort, .Strength, .DownFirst, pt) == "Subindo deve ter ao menos 0,5 s"
+    assert app.breath_error_text_for(.InhaleTooShort, .Strength, .UpFirst, pt) == "Subindo deve ter ao menos 0,5 s"
+    assert app.breath_error_text_for(.ExhaleTooShort, .Strength, .UpFirst, pt) == "Descendo deve ter ao menos 0,5 s"
+}
+
+test "phased strength hides in superset picker and supports duplicate and delete" {
+    let st = app.State {}
+    st.home_tab = .Strength
+    let ph = core.StrengthProgram {}
+    ph.id = "s-phased"
+    ph.name = .Some("Phased one")
+    ph.phased = .Some(core.PhasedStrength {
+        order: .DownFirst
+        plan: app.phased_strength_default_plan(3000u64)
+    })
+    let sm = core.StrengthProgram {}
+    sm.id = "s-simple"
+    sm.name = .Some("Simple one")
+    sm.items.push(core.Item {
+        name: .Some("Squat")
+        sets: 1u64
+        spec: core.SetSpec.Time { duration_ms: 5000u64 }
+    })
+    st.library.strength.push(ph)
+    st.library.strength.push(sm)
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("New superset")
+    assert phone.shows("Superset")
+    assert phone.tap("Simple one")
+    assert phone.shows("Choose program")
+    assert phone.shows("Simple one")
+    assert phone.shows("Phased one") == false
+    assert phone.tap("Simple one")
+    assert phone.tap("Back")
+    if phone.shows("Discard changes?") { assert phone.tap("Discard") }
+    assert phone.shows("Phased one")
+    assert phone.tap("More actions Phased one")
+    assert phone.tap("Duplicate")
+    assert phone.app.state.library.strength.len() == 3u64
+    let phased_count = 0u64
+    for item in phone.app.state.library.strength {
+        if item.phased is .Some(_) { phased_count += 1u64 }
+    }
+    assert phased_count == 2u64
+    assert phone.tap("More actions Phased one")
+    assert phone.tap("Delete")
+    assert phone.tap("Delete")
+    assert phone.app.state.library.strength.len() == 2u64
+}
+
+test "phased strength order card renders Portuguese labels" {
+    let st = app.State {}
+    st.settings.lang = .PtBr
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Força")
+    assert phone.tap("Novo treino")
+    assert phone.shows("Simples")
+    assert phone.shows("Por fases")
+    assert phone.tap("Por fases")
+    assert phone.shows("Programa de força")
+    assert phone.shows("Ordem dos blocos")
+    assert phone.shows("Descer / Pausa em baixo")
+    assert phone.shows("Subir / Pausa em cima")
+    assert phone.shows("Descendo (s)")
+    assert scroll_to(mut phone, "Pausa em cima (s)")
+    assert scroll_to(mut phone, "Repetições")
+    assert phone.tap("Subir / Pausa em cima")
+    assert phone.app.state.breath_editor.strength_order is .UpFirst
+    assert scroll_to(mut phone, "Subindo (s)")
+}
+
+test "settings strength shows phased sound card and updates only strength tones" {
+    let st = app.State {}
+    st.breath_tones = st.breath_tones.set_tone_style(.Inhale, .CalmRiver)
+    st.breath_tones = st.breath_tones.set_tone_semitones(.Inhale, 3i64)
+    st.strength_tones = st.strength_tones.set_tone_style(.Inhale, .PineBreeze)
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Settings")
+    assert phone.tap("Strength")
+    assert scroll_to(mut phone, "Phased strength")
+    assert scroll_to(mut phone, "Strength phase sound")
+    assert scroll_to(mut phone, phase_row_label("Lowering", "Pine breeze", 0))
+    assert scroll_to(mut phone, phase_row_label("Bottom pause", "Hollow wood", 0))
+    assert phone.tap("Strength phase sound")
+    assert phone.app.state.settings.sounds.strength_phase == false
+    assert phone.app.state.settings.sounds.phase == true
+    assert phone.app.state.settings.sounds.strength_phase_bell == true
+    assert phone.app.state.settings.sounds.phase_bell == true
+    assert phone.tap("Strength phase sound")
+    assert scroll_to(mut phone, "Phase change bell")
+    assert phone.tap("Phase change bell")
+    assert phone.app.state.settings.sounds.strength_phase_bell == false
+    assert phone.app.state.settings.sounds.phase_bell == true
+    assert phone.tap("Phase change bell")
+    assert scroll_to(mut phone, phase_row_label("Lowering", "Pine breeze", 0))
+    assert phone.tap(phase_row_label("Lowering", "Pine breeze", 0))
+    assert phone.shows("Choose sound")
+    assert scroll_to(mut phone, "Lowering · Tone")
+    assert phone.shows("Lowering · Tone")
+    assert phone.tap("Pine breeze")
+    assert phone.shows("Lowering · Sound")
+    assert phone.shows("○ Gentle tide")
+    assert phone.tap("Back")
+    assert phone.app.state.settings_tab is .Strength
+    assert phone.shows("Lowering · Tone")
+    assert phone.tap("Pine breeze")
+    assert phone.tap("○ Fine rain")
+    assert phone.app.state.strength_tones.inhale is sound.BreathSoundStyle.FineRain
+    assert phone.app.state.breath_tones.inhale is sound.BreathSoundStyle.CalmRiver
+    assert phone.app.state.strength_tones.inhale_semitones == 0i64
+    assert phone.app.state.breath_tones.inhale_semitones == 3i64
+    assert phone.tap("Increase Lowering")
+    assert phone.app.state.strength_tones.inhale_semitones == 1i64
+    assert phone.app.state.breath_tones.inhale_semitones == 3i64
+    assert phone.tap("Lowering · Tone (1)")
+    phone.press(ui.KeyIn.Backspace)
+    assert phone.app.state.settings_draft.key == "settings.strength_inhale_semitones"
+    phone.type_text("4")
+    assert phone.app.state.strength_tones.inhale_semitones == 4i64
+    assert phone.app.state.breath_tones.inhale_semitones == 3i64
+    assert phone.tap("Decrease Lowering")
+    assert phone.app.state.strength_tones.inhale_semitones == 3i64
+    assert phone.tap("Back")
+    assert phone.shows("Timer Blood")
+}
+
+test "settings reset Strength restores phased sound settings without touching breathing" {
+    let st = app.State {}
+    st.settings.sounds.phase = false
+    st.settings.sounds.phase_bell = false
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.breath_tones = st.breath_tones.set_tone_style(.Inhale, .FineRain)
+    st.breath_tones = st.breath_tones.set_tone_semitones(.Inhale, 4i64)
+    st.strength_tones = st.strength_tones.set_tone_style(.Inhale, .PineBreeze)
+    st.strength_tones = st.strength_tones.set_tone_semitones(.Inhale, -2i64)
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Settings")
+    assert phone.tap("Strength")
+    assert scroll_to(mut phone, "Reset to defaults")
+    assert phone.tap("Reset to defaults")
+    assert phone.tap("Reset")
+    assert phone.app.state.settings.sounds.strength_phase == true
+    assert phone.app.state.settings.sounds.strength_phase_bell == true
+    assert phone.app.state.strength_tones == sound.BreathSoundChoice {}
+    assert phone.app.state.settings.sounds.phase == false
+    assert phone.app.state.settings.sounds.phase_bell == false
+    assert phone.app.state.breath_tones.inhale is sound.BreathSoundStyle.FineRain
+    assert phone.app.state.breath_tones.inhale_semitones == 4i64
+}
+
+test "phased strength copy in English and Portuguese avoids bed wording" {
+    let en = app.copy(core.Lang.English)
+    let pt = app.copy(core.Lang.PtBr)
+    assert en.descend == "Lowering"
+    assert en.ascend == "Raising"
+    assert en.pause_bottom == "Bottom pause"
+    assert en.pause_top == "Top pause"
+    assert en.block_order == "Block order"
+    assert en.sound_phase_strength == "Strength phase sound"
+    assert en.phased_strength == "Phased strength"
+    assert pt.descend == "Descendo"
+    assert pt.ascend == "Subindo"
+    assert pt.pause_bottom == "Pausa em baixo"
+    assert pt.pause_top == "Pausa em cima"
+    assert pt.block_order == "Ordem dos blocos"
+    assert pt.order_up_block == "Subir / Pausa em cima"
+    assert pt.order_down_block == "Descer / Pausa em baixo"
+    assert pt.sound_phase_strength == "Som das fases da força"
+    assert pt.phased_strength == "Força por fases"
+    let en_copy = [
+        en.sound_phase, en.sound_phase_strength, en.phase_bed_hint, en.phase_bell_hint,
+        en.block_order, en.order_up_block, en.order_down_block, en.error_phased_invalid,
+        en.prog_cadence_reps, en.prog_every_label_reps, en.prog_preview_note_reps,
+    ]
+    for t in en_copy {
+        assert t.contains("bed") == false
+        assert t.contains("Bed") == false
+    }
+    let pt_copy = [
+        pt.sound_phase, pt.sound_phase_strength, pt.phase_bed_hint, pt.phase_bell_hint,
+        pt.block_order, pt.order_up_block, pt.order_down_block, pt.error_phased_invalid,
+        pt.prog_cadence_reps, pt.prog_every_label_reps, pt.prog_preview_note_reps,
+    ]
+    for t in pt_copy {
+        assert t.contains("bed") == false
+        assert t.contains("Bed") == false
+    }
+}
+
+priv fn phased_test_plan(phase_ms: u64, rounds: u64) -> core.BreathingProgram {
+    let plan = core.BreathingProgram {}
+    plan.name = "Phased plan"
+    plan.inhale_ms = phase_ms
+    plan.hold_full_ms = phase_ms
+    plan.exhale_ms = phase_ms
+    plan.hold_empty_ms = phase_ms
+    plan.rounds = rounds
+    plan.prepare_ms = 0u64
+    plan
+}
+
+priv fn phased_test_program(id: str, name: str, order: core.PhaseBlockOrder, phase_ms: u64, rounds: u64) -> core.StrengthProgram {
+    let base = core.PhasedStrength { order: .DownFirst, plan: phased_test_plan(phase_ms, rounds) }
+    let p = core.StrengthProgram {
+        name: .Some(name.clone())
+        phased: .Some(core.phased_with_order(base, order))
+    }
+    p.id = id.clone()
+    p
+}
+
+test "phased strength runs with labels, pause, skip, stop and lands in strength history" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.library.strength.push(phased_test_program("s-phase-stop", "Phased log", .DownFirst, 1500u64, 1u64))
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Phased log")
+    assert phone.shows("Phased log")
+    assert phone.shows("Lowering")
+    assert phone.shows("Rep 1 of 1")
+    assert phone.shows("Reps done: 0 · Reps left: 1")
+    assert phone.shows("Next up: Bottom pause")
+    assert phone.app.state.breath_player.domain is .Strength
+    assert phone.app.state.breath_player.strength_order is .DownFirst
+    assert phone.tap("Pause")
+    assert phone.app.state.breath_player.session.paused
+    assert phone.shows("Resume")
+    assert phone.tap("Resume")
+    assert phone.app.state.breath_player.session.paused == false
+    assert phone.tap("Skip")
+    assert phone.shows("Bottom pause")
+    assert phone.shows("Next up: Raising")
+    assert phone.tap("Stop")
+    assert phone.shows("Save as incomplete session")
+    assert phone.tap("Stop")
+    assert phone.shows("Summary")
+    assert phone.shows("Incomplete")
+    assert phone.app.state.history.entries.len() == 1u64
+    let e = phone.app.state.history.entries[0u64]
+    assert e.kind is .Strength
+    assert e.name == "Phased log"
+    assert e.phased
+    assert e.completed == false
+    assert e.rounds_total == 1u64
+    assert e.rounds_done == 0u64
+    assert e.sets_completed == 0u64
+    let en = app.copy(core.Lang.English)
+    assert app.history_detail(e, en) == "0 of 1 rep"
+    assert phone.tap("Done")
+    assert phone.tap("History")
+    assert phone.shows("Phased log")
+    assert phone.shows("0 of 1 rep")
+}
+
+test "phased strength UpFirst sequence uses raising and top pause labels" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.library.strength.push(phased_test_program("s-phase-up", "Phased up", .UpFirst, 1500u64, 1u64))
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Phased up")
+    assert phone.shows("Raising")
+    assert phone.shows("Next up: Top pause")
+    assert phone.tap("Skip")
+    assert phone.shows("Top pause")
+    assert phone.shows("Next up: Lowering")
+    assert phone.tap("Skip")
+    assert phone.shows("Lowering")
+    assert phone.shows("Next up: Bottom pause")
+    assert phone.tap("Skip")
+    assert phone.shows("Bottom pause")
+    assert phone.shows("Next up: Complete")
+    assert phone.app.state.breath_player.session.state is .HoldEmpty
+}
+
+test "phased strength summary counts reps and completes strength history" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.library.strength.push(phased_test_program("s-phase-done", "Phased reps", .DownFirst, 200u64, 2u64))
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Phased reps")
+    phone.wait(1700u64)
+    assert phone.shows("Summary")
+    assert phone.shows("Reps")
+    assert phone.shows("2 of 2")
+    assert phone.app.state.history.entries.len() == 1u64
+    let e = phone.app.state.history.entries[0u64]
+    assert e.kind is .Strength
+    assert e.phased
+    assert e.completed
+    assert e.rounds_done == 2u64
+    assert e.rounds_total == 2u64
+    assert e.sets_completed == 0u64
+    assert core.History.count_kind(phone.app.state.history, .Strength) == 1u64
+    let en = app.copy(core.Lang.English)
+    assert app.history_detail(e, en) == "2 of 2 reps"
+    assert phone.tap("Done")
+    assert phone.tap("History")
+    assert phone.shows("Phased reps")
+    assert phone.shows("2 of 2 reps")
+}
+
+test "phased strength background snapshot stores strength kind and outer id" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.library.strength.push(phased_test_program("s-phase-bg", "Phased bg", .UpFirst, 1500u64, 2u64))
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Phased bg")
+    phone.wait(600u64)
+    assert phone.shows("Raising")
+    phone.hide()
+    assert phone.app.state.breath_player.session.paused
+    assert phone.app.state.breath_player.domain is .Strength
+    assert phone.app.state.has_resume
+    assert phone.app.state.resume.kind is .Strength
+    assert phone.app.state.resume.program_id == "s-phase-bg"
+    assert phone.app.state.resume.step == 0u64
+    assert phone.app.state.resume.progress_ms > 0u64
+    phone.show()
+    assert phone.tap("Resume")
+    assert phone.app.state.breath_player.session.paused == false
+    assert phone.shows("Raising")
+}
+
+test "resume card restores phased strength on breath player with order" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.library.strength.push(phased_test_program("s-phase-resume", "Phased resume", .UpFirst, 1000u64, 2u64))
+    st.home_tab = .Strength
+    st.has_resume = true
+    st.resume = core.SessionSnapshot {
+        kind: .Strength
+        program_id: "s-phase-resume"
+        step: 1u64
+        progress_ms: 500u64
+        elapsed_ms: 1500u64
+        saved_at_ms: 0u64
+    }
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Resume")
+    assert phone.app.state.stack.top() is .BreathPlayer
+    assert phone.app.state.breath_player.domain is .Strength
+    assert phone.app.state.breath_player.strength_order is .UpFirst
+    assert phone.app.state.breath_player.session.program.id == "s-phase-resume"
+    assert phone.app.state.breath_player.session.program.name == "Phased resume"
+    assert phone.app.state.breath_player.session.paused == false
+    assert phone.shows("Phased resume")
+    assert phone.shows("Top pause")
+    assert phone.shows("Rep 1 of 2")
+}
+
+test "resume card routes shortened phased strength snapshot to breath player" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.library.strength.push(phased_test_program("s-phase-short", "Phased short", .DownFirst, 1000u64, 3u64))
+    st.home_tab = .Strength
+    st.has_resume = true
+    st.resume = core.SessionSnapshot {
+        kind: .Strength
+        program_id: "s-phase-short"
+        step: 20u64
+        progress_ms: 0u64
+        elapsed_ms: 5000u64
+        saved_at_ms: 0u64
+    }
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Resume")
+    assert phone.app.state.stack.top() is .BreathPlayer
+    assert phone.app.state.breath_player.domain is .Strength
+    assert phone.app.state.strength_player.session.program.id.len() == 0u64
+}
+
+test "simple strength resume still restores on strength player" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    let p = core.StrengthProgram { name: .Some("Simple resume") }
+    p.id = "s-simple-resume"
+    p.items.push(core.Item {
+        name: .Some("Press")
+        sets: 1u64
+        spec: core.SetSpec.Time { duration_ms: 5000u64 }
+    })
+    st.library.strength.push(p)
+    st.home_tab = .Strength
+    st.has_resume = true
+    st.resume = core.SessionSnapshot {
+        kind: .Strength
+        program_id: "s-simple-resume"
+        step: 0u64
+        progress_ms: 0u64
+        elapsed_ms: 0u64
+        saved_at_ms: 0u64
+    }
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Resume")
+    assert phone.app.state.stack.top() is .StrengthPlayer
+    assert phone.app.state.strength_player.session.program.id == "s-simple-resume"
+    assert phone.app.state.breath_player.domain is .Breathing
+    assert phone.shows("Simple resume")
+}
+
+test "phased strength voice mapping and cue domain settings are fixed" {
+    let down = core.PhaseBlockOrder.DownFirst
+    let up = core.PhaseBlockOrder.UpFirst
+    assert app.phased_phase_voice(.Breathing, down, .Inhale) == sound.BreathPhaseTone.Inhale
+    assert app.phased_phase_voice(.Breathing, down, .HoldFull) == sound.BreathPhaseTone.HoldFull
+    assert app.phased_phase_voice(.Breathing, down, .Exhale) == sound.BreathPhaseTone.Exhale
+    assert app.phased_phase_voice(.Breathing, down, .HoldEmpty) == sound.BreathPhaseTone.HoldEmpty
+    assert app.phased_phase_voice(.Breathing, up, .Inhale) == sound.BreathPhaseTone.Inhale
+    assert app.phased_phase_voice(.Strength, down, .Inhale) == sound.BreathPhaseTone.Inhale
+    assert app.phased_phase_voice(.Strength, down, .HoldFull) == sound.BreathPhaseTone.HoldFull
+    assert app.phased_phase_voice(.Strength, down, .Exhale) == sound.BreathPhaseTone.Exhale
+    assert app.phased_phase_voice(.Strength, down, .HoldEmpty) == sound.BreathPhaseTone.HoldEmpty
+    assert app.phased_phase_voice(.Strength, up, .Inhale) == sound.BreathPhaseTone.Exhale
+    assert app.phased_phase_voice(.Strength, up, .HoldFull) == sound.BreathPhaseTone.HoldEmpty
+    assert app.phased_phase_voice(.Strength, up, .Exhale) == sound.BreathPhaseTone.Inhale
+    assert app.phased_phase_voice(.Strength, up, .HoldEmpty) == sound.BreathPhaseTone.HoldFull
+    assert app.phased_phase_voice(.Strength, up, .Prepare) == sound.BreathPhaseTone.Exhale
+    let en = app.copy(core.Lang.English)
+    assert app.breath_player_fallback_name(.Breathing, en) == "Breathing"
+    assert app.breath_player_fallback_name(.Strength, en) == "Strength"
+    let settings = core.Settings {}
+    settings.sounds.phase_bell = false
+    settings.sounds.strength_phase_bell = true
+    assert app.cue_settings_for(settings, .Breathing).breath_cues == false
+    assert app.cue_settings_for(settings, .Strength).breath_cues == true
+    assert app.cue_settings(settings).breath_cues == false
+    let bell = core.CueKind.BreathPhase { phase: .Inhale }
+    assert app.cue_allowed_for(settings.sounds, bell, .Breathing) == false
+    assert app.cue_allowed_for(settings.sounds, bell, .Strength) == true
+    assert app.cue_allowed(settings.sounds, bell) == false
+    let toggles = core.SoundToggles {}
+    toggles.phase_bell = true
+    toggles.strength_phase_bell = false
+    assert app.cue_allowed_for(toggles, bell, .Breathing) == true
+    assert app.cue_allowed_for(toggles, bell, .Strength) == false
+}
+
+test "phased strength playback uses strength sounds and bells only" {
+    let st = app.State {}
+    st.settings.prepare_ms = 0u64
+    st.settings.sounds.phase = true
+    st.settings.sounds.phase_bell = true
+    st.settings.sounds.strength_phase = false
+    st.settings.sounds.strength_phase_bell = false
+    st.library.strength.push(phased_test_program("s-phase-snd1", "Phased silent", .DownFirst, 3000u64, 1u64))
+    st.home_tab = .Strength
+    let phone = venule.try_app<app.State, app.Msg>(move st)
+    assert phone.tap("Start Phased silent")
+    assert phone.app.state.breath_player.domain is .Strength
+    assert phone.app.state.breath_tone_playing == false
+    assert sound_requests(phone) == 0u64
+
+    let st2 = app.State {}
+    st2.settings.prepare_ms = 0u64
+    st2.settings.sounds.phase = false
+    st2.settings.sounds.phase_bell = false
+    st2.settings.sounds.strength_phase = true
+    st2.settings.sounds.strength_phase_bell = true
+    st2.strength_tones = st2.strength_tones.set_tone_style(.Inhale, .FineRain)
+    st2.library.strength.push(phased_test_program("s-phase-snd2", "Phased sound", .DownFirst, 3000u64, 1u64))
+    st2.home_tab = .Strength
+    let phone2 = venule.try_app<app.State, app.Msg>(move st2)
+    assert phone2.tap("Start Phased sound")
+    assert phone2.app.state.breath_tone_playing
+    assert phone2.app.state.breath_tone_phase == .Some(.Inhale)
+    assert phone2.app.state.breath_tone_req != 0u32
+    assert sound_requests(phone2) >= 2u64
+    assert phone2.app.state.settings.sounds.phase == false
+    assert phone2.app.state.settings.sounds.phase_bell == false
+
+    let st3 = app.State {}
+    st3.settings.prepare_ms = 0u64
+    st3.settings.sounds.phase_bell = true
+    st3.settings.sounds.strength_phase = false
+    st3.settings.sounds.strength_phase_bell = false
+    st3.library.strength.push(phased_test_program("s-phase-snd3", "Phased mute bell", .DownFirst, 3000u64, 1u64))
+    st3.home_tab = .Strength
+    let phone3 = venule.try_app<app.State, app.Msg>(move st3)
+    assert phone3.tap("Start Phased mute bell")
+    assert sound_requests(phone3) == 0u64
+
+    let st4 = app.State {}
+    st4.settings.prepare_ms = 0u64
+    st4.settings.sounds.phase = false
+    st4.settings.sounds.phase_bell = false
+    st4.settings.sounds.strength_phase = false
+    st4.settings.sounds.strength_phase_bell = true
+    st4.library.strength.push(phased_test_program("s-phase-snd4", "Phased bell", .DownFirst, 3000u64, 1u64))
+    st4.home_tab = .Strength
+    let phone4 = venule.try_app<app.State, app.Msg>(move st4)
+    assert phone4.tap("Start Phased bell")
+    assert phone4.app.state.breath_tone_playing == false
+    assert sound_requests(phone4) == 1u64
 }

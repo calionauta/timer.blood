@@ -9,7 +9,7 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 1. Run a guided breathing pattern (inhale, hold full, exhale, hold empty) by rounds or total
    duration, with an orb pacer, two progress rings (current phase and whole session), round
    progress, optional random variation between rounds, optional per-phase progression and a
-   built-in Buteyko template.
+   template picker offering a built-in Buteyko template.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
 3. Keep it quiet: synthesized cues and per-phase textures/ambient-style sounds with per-category switches and volume.
@@ -43,11 +43,13 @@ top of the progressive baseline (round 1 stays fixed), and Time cadence counts p
 breathing time using prior final round durations. Progression validation errors render under the
 offending phase row.
 
-Fresh installs and existing saved State without the flag seed one built-in Buteyko template
-(id `template-buteyko`, 3/1/7/8 s, 20 rounds, prepare 3 s, random ±10% on all phases, hold empty
-Span 8 → 11 s); `State.templates_seeded` makes seeding one-time, so a deleted template does not
-return. Its baseline is 410 s of breathing (413 s with prepare, ≈ 7 minutes); random variation
-keeps the realized total close to that.
+Fresh installs start with an empty library. **New breathing** opens a sheet with **From scratch**
+and a templates list from `core.breathing_templates()`. The built-in Buteyko template
+(3/1/7/8 s, 20 rounds, prepare 3 s, random ±10% on all phases, hold empty Span 8 → 11 s) is copied
+into a normal editor draft with id cleared; cancelling never adds it to the library, and saving
+adds a new program with a fresh id. Its baseline is 410 s of breathing (413 s with prepare,
+≈ 7 minutes); random variation keeps the realized total close to that. Older saved State carrying
+the removed `templates_seeded` field is tolerated and never seeds.
 
 Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
 two concentric rings centered in the shared player card: the inner ring fills with elapsed phase time and the
@@ -62,13 +64,14 @@ fixed-height timer/phase/next info block below the ring, and a reserved bottom c
 Pause/Resume, Skip and Stop stay aligned across breathing and strength (with a bottom safety margin
 clear of the system navigation bar). The orb is drawn only on breathing; strength uses the empty
 ring stack. While a
-phase runs, one synthesized bed (distinct texture per inhale, hold full, exhale and hold empty) is
-played once for the remaining phase plus a short handoff tail, built from seamless 8 s tiles with
-faded edges. At a phase change the next bed starts before the old player is cancelled, so the
+phase runs, one synthesized continuous phase sound (distinct texture per inhale, hold full, exhale
+and hold empty) is played once for the remaining phase plus a short handoff tail, built from
+seamless 8 s tiles with faded edges. At a phase change the next sound starts before the old player
+is cancelled, so the
 outgoing sound covers synthesis and preparation without a gap and the platform player never has to
 loop an 8 s seam. It stops on pause, stop, finish or when phase sound is off/volume is 0.
-`sound.phase_bed(style, semitones, ms)` (tiling `sound.phase_loop`) and `BreathSoundChoice`
-(persisted in app State) give each of the four phases its own sound style and semitone offset
+`sound.phase_loop` tiles and `BreathSoundChoice` (persisted in app State) give each of the four
+phases its own sound style and semitone offset
 (defaults: inhale `GentleTide` 0, hold full `HollowWood` 0, exhale `GentleTide` -2, hold empty
 `HollowWood` -4). The sound list has 21 calm options, grouped and scrollable on the full-screen
 picker page (native Back header): 10 realistic layered filtered-noise/formant/grain nature textures, `OrganicWave`
@@ -111,10 +114,32 @@ Controls: Skip (work/rest), Complete set on manual sets, +15 s and Skip rest dur
 Pause/Resume, Stop with confirmation, summary (elapsed, sets, reps, skipped, finish). Both
 Breathing and Strength summaries are top-anchored rather than vertically centered: a Summary card
 shows completion status, total time as the primary figure, then aligned label/value rows (rounds
-for breathing; sets, reps and skipped when non-zero for strength), with Finish/Concluir below the
-stats; the summary scrolls on compact screens or large text. Stopping an active session opens a
+for breathing; repetitions done of total for phased strength; sets, reps and skipped when
+non-zero for simple strength), with Finish/Concluir below the stats; the summary scrolls on
+compact screens or large text. Stopping an active session opens a
 confirmation sheet with a **Save as incomplete session** switch, on by default (time and rounds/sets
 completed are kept in History); turning it off discards the session and writes no history entry.
+
+Phased strength: a program may instead hold `phased: Some(PhasedStrength { order, plan })` where
+`order` is `PhaseBlockOrder` (DownFirst or UpFirst) and `plan` is a `BreathingProgram` reused for
+durations, variation and progressions. **New strength** opens a sheet with Simple and Phased; the
+default phased plan is 3 s lowering, 1 s bottom pause, 2 s raising, 1 s top pause, 10 repetitions,
+prepare from Settings, variation and progressions off. The shared breathing editor shows block
+order rows (moving swaps semantic blocks with their durations, variation flags and progressions),
+strength labels (Lowering/Bottom pause/Raising/Top pause, or Descendo/Pausa em baixo/Subindo/
+Pausa em cima), and repetitions wording with strength-specific validation copy. Phased programs
+play on the shared breathing phased engine and `BreathPlayer` screen: labels follow the program
+order (DownFirst plays Lowering, Bottom pause, Raising, Top pause; UpFirst plays Raising, Top
+pause, Lowering, Bottom pause), round lines and the summary use repetitions done/total, and
+Pause, Skip, Stop with incomplete-save confirmation, Finish and background/foreground behave like
+breathing. Its resume snapshot uses kind Strength with the outer strength program id and restores
+the phased session, block order and current block/round; finished or stopped phased sessions are
+logged as Strength history entries with `phased: true` and repetitions done/total. Phased programs
+are hidden from superset program pickers. Settings > Strength adds a phased sound card with
+`strength_phase` / `strength_phase_bell` and persisted `strength_tones`, using semantic phase
+labels fixed independent of program order; playback maps block slots to those semantic tones by
+program order, and phase bells/loops respect the strength toggles independently of breathing. The
+sound picker follows `settings_tab`.
 
 ## Supersets
 
@@ -128,8 +153,9 @@ the whole superset.
 A shared editor/state (`src/superset_editor.blood`, `SupersetEditorMsg`) lets the user pick a
 saved program per block, step repeats, toggle/edit rest, reorder/duplicate/remove blocks with undo,
 see a live duration estimate, and save/cancel with the existing unsaved-change guard. Strength
-supersets resolve to one flattened `StrengthProgram` (reusing the existing session/player/resume
-path); breathing supersets resolve to a `Vec<BreathRoutineBlock>` consumed by `BreathSession`
+supersets accept simple strength programs only (phased programs are excluded from pickers) and
+resolve to one flattened `StrengthProgram` (reusing the existing session/player/resume path);
+breathing supersets resolve to a `Vec<BreathRoutineBlock>` consumed by `BreathSession`
 (rest phases included, with per-copy round counters and resume snapshot support). History logs
 the superset name and aggregated rounds/sets/reps.
 
@@ -140,7 +166,8 @@ More: Edit/Duplicate/Delete with confirmation), new-program action, **New supers
 superset cards when saved programs exist, matching "Resume session?" card, and separate Programs,
 History and Rhythm tabs inside each kind. History lists every saved session newest first with
 name snapshot, completion state (Complete/Incomplete), local date/time, compact duration, and totals:
-rounds done of total for breathing, or exercises/sets/reps/skipped for strength. Each log has
+rounds done of total for breathing, repetitions done of total for phased strength, or
+exercises/sets/reps/skipped for simple strength. Each log has
 remove with confirmation; **Clear history** removes only the current kind after confirmation.
 
 Rhythm keeps an independent weekly routine per kind (`core.RhythmSettings`, one `KindRhythm` per
@@ -191,14 +218,16 @@ assessment and remaining device checks.
 
 ## Persistence and platform
 
-Venule's `Simple` wrapper saves app State as JSON; the library, settings, history log, routine
-schedules (including the lighter-trial state), rhythm view state and `templates_seeded` persist
-locally. Existing saved State without `progressions` or `templates_seeded` decodes with defaults
-(all progressions off; template seeded once on start). Settings
+Venule's `Simple` wrapper saves app State as JSON; the library, settings (including
+`strength_phase`, `strength_phase_bell` and `strength_tones`), history log, routine
+schedules (including the lighter-trial state) and rhythm view state persist locally. Existing
+saved State without `progressions` or strength phase sound fields decodes with defaults (all
+progressions off; strength phase sound on); removed `templates_seeded` is ignored. Settings
 shows a compact header badge beside its title (check icon + **Auto-saved**, accent refresh after
 persisted changes) instead of a body row. `App.forget` strips live sessions before save and returns player screens to
-Home. Active sessions are stored as a resume snapshot with program id, step, current-step
-progress, total active elapsed time, extended-rest time and strength set/reps/skipped counters;
-Resume restores all of them accurately (or clears the snapshot if the program was deleted or it
-is older than 24 h). Screen stack
+Home. Active sessions are stored as a resume snapshot with kind (Breathing or Strength), program
+id (outer strength id for phased sessions), step, current-step progress, total active elapsed
+time, extended-rest time and simple-strength set/reps/skipped counters; Resume restores all of
+them accurately, including phased strength's domain, block order and shared phased session (or
+clears the snapshot if the program was deleted or it is older than 24 h). Screen stack
 is `venule.Stack`, so Back and edge-swipe pop screens; system Back on Home leaves the app.

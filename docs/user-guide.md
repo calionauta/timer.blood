@@ -25,7 +25,7 @@ descanso e conclusão.
   treinos salvos daquela aba, do mais recente para o mais antigo: nome do
   programa, **Concluído** ou **Incompleto**, data/hora (Hoje, Ontem ou data), duração amigável e
   totais úteis — voltas feitas de total na respiração; exercícios, séries, repetições e puladas
-  na força. Cada registro tem **Remover registro** com confirmação; **Limpar histórico** apaga
+  na força simples, e repetições feitas de total na força por fases. Cada registro tem **Remover registro** com confirmação; **Limpar histórico** apaga
   somente os registros daquele tipo, também com confirmação. Ao encerrar uma sessão ativa, a
   confirmação pergunta se ela deve ser salva como sessão incompleta (padrão: sim); desligar a chave
   descarta a sessão sem gravar nada no histórico. Em **Ajustes → Geral**, a chave **Sessões
@@ -59,9 +59,11 @@ descanso e conclusão.
 
 ## 2. Criar um programa de respiração
 
-**Nova respiração** abre **Programa de respiração** (o botão **Salvar** fica no topo;
-**Voltar** pergunta **Descartar alterações?** se houver mudanças, com **Descartar** ou
-**Continuar editando**).
+**Nova respiração** abre uma folha com **Do zero** e **Modelos** (Buteyko). Escolher **Do zero**
+abre um **Programa de respiração** vazio; escolher um modelo copia os valores dele com nome
+editável e id novo ao salvar, e cancelar nunca adiciona nada à biblioteca. O botão **Salvar**
+fica no topo; **Voltar** pergunta **Descartar alterações?** se houver mudanças, com **Descartar**
+ou **Continuar editando**.
 
 - **Nome (opcional)** — se vazio, o cartão e o cabeçalho usam “Respiração”.
 - **Fases** — **Inspire**, **Segure**, **Expire**, **Segure vazio**, em campos numéricos
@@ -86,11 +88,11 @@ descanso e conclusão.
   indica `±10%` quando a fase também varia aleatoriamente. Em **Duração total**, o alvo em
   segundos continua calculando as voltas pela base, então a duração efetiva pode diferir do alvo
   quando há progressão; as duas durações aparecem na prévia.
-- **Modelo Buteyko** — já vem na biblioteca em instalações novas e é adicionado uma única vez ao
-  atualizar um estado salvo antigo: Inspire 3 s, Segure 1 s, Expire 7 s, Segure vazio 8 s, 20
-  voltas (≈ 7 min, 6 min 50 s de respiração mais 3 s de preparo), variação aleatória ±10% em todas
-  as fases e progressão de Segure vazio de 8 s até 11 s. É um programa normal: pode ser editado,
-  duplicado ou excluído; se excluir, não volta ao reabrir o app.
+- **Modelo Buteyko** — disponível em **Nova respiração → Modelos**, sem entrar automaticamente
+  na biblioteca: Inspire 3 s, Segure 1 s, Expire 7 s, Segure vazio 8 s, 20 voltas (≈ 7 min,
+  6 min 50 s de respiração mais 3 s de preparo), variação aleatória ±10% em todas as fases e
+  progressão de Segure vazio de 8 s até 11 s. Ao salvar vira um programa normal: pode ser
+  editado, duplicado ou excluído; se excluir, não volta ao reabrir o app.
 - A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
   total; problemas de validação aparecem junto à fase/controle correspondente e desabilitam
   **Salvar**.
@@ -115,7 +117,8 @@ encerrar ou desligar **Som das fases da respiração**.
 
 ## 3. Criar um programa de força
 
-**Novo treino** abre **Programa de força** (mesmo **Salvar** / **Voltar** do editor de respiração).
+**Novo treino** abre uma folha com **Simples** (editor de **Programa de força** de itens) ou
+**Por fases** (editor compartilhado do programa de força por fases).
 
 - **Nome (opcional)** — se vazio, o cartão mostra “Força”. O mesmo vale para o nome de cada
   item.
@@ -132,6 +135,24 @@ encerrar ou desligar **Som das fases da respiração**.
     erro de validação, e o erro aparece junto ao cartão correspondente.
 - **Duração estimada** aparece no topo; se houver repetições manuais, o aviso indica que elas
   não entram na estimativa cronometrada.
+
+Em **Por fases**, o programa usa os mesmos blocos da respiração com rótulos de força: **Descendo**,
+**Pausa em baixo**, **Subindo** e **Pausa em cima**; o cartão **Ordem dos blocos** permite trocar
+**Descer / Pausa em baixo** e **Subir / Pausa em cima** de posição preservando duração, variação e
+progressão de cada bloco. O plano inicial tem 3 s descendo, 1 s de pausa embaixo, 2 s subindo, 1 s
+de pausa em cima e 10 repetições (usando o preparo de **Ajustes → Geral**). Os controles de
+variação, progressão, prévia e repetições são os mesmos do editor de respiração; ao salvar, o
+programa aparece com o resumo de repetições e ordem dos blocos. Programas por fases não aparecem
+no seletor de super sets.
+
+Durante a sessão por fases, os rótulos seguem a ordem escolhida: com **Descer / Pausa em baixo**
+primeiro, **Descendo**, **Pausa em baixo**, **Subindo** e **Pausa em cima**; com **Subir / Pausa em
+cima** primeiro, **Subindo**, **Pausa em cima**, **Descendo** e **Pausa em baixo**. O jogador mostra a repetição atual, **Repetições feitas**
+e **Repetições restantes**, prévia do próximo bloco, **Pausar** / **Retomar**, **Pular**,
+**Encerrar** (com opção de salvar como incompleta) e **Resumo** com as repetições feitas de total.
+O histórico grava na aba **Força** como força por fases, com as repetições feitas de total. Os sons
+e sinos das fases seguem as chaves próprias em **Ajustes → Força** (independentes da respiração e
+da ordem), e a retomada restaura a ordem dos blocos, a fase e a repetição em andamento.
 
 Durante a sessão: contagem **Prepare-se**, depois o item atual com fase (**Tempo**, **Descanso**
 ou **Repetições**), número de série, tempo/contagem e próximos passos. Nos últimos 3 s antes de uma
@@ -150,6 +171,7 @@ ritmo automático o contador avança sozinho. Controles na mesma área inferior:
 séries, repetições (e puladas quando houver) e **Concluir**. Em **Ajustes → Força** dá para ligar um **metrônomo** separado para a fase de
 treino/exercício e para o descanso: quando ligado, toca um clique suave a cada segundo, com a
 contagem reiniciada ao entrar em cada etapa.
+
 
 ## 4. Super sets (combinar programas)
 
@@ -206,6 +228,11 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   exercício, descanso ou série), **Fim de série**, **Fim de descanso**, **Metrônomo no treino** e
   **Metrônomo no descanso** (ligados/desligados separadamente; um clique suave por segundo na
   etapa correspondente).
+- **Força por fases** — abaixo dos sons simples, o cartão **Força por fases** tem **Som das fases da
+  força** e **Sino de troca de fase** próprios, além das quatro linhas de som e tom fixas por fase
+  semântica (**Descendo**, **Pausa em baixo**, **Subindo** e **Pausa em cima**), independentes da
+  ordem do programa; o seletor de som e o tom atualizam só as preferências de força, e **Restaurar
+  padrões** em Força repõe esses sons e tons sem mexer nos da respiração.
 - **Restaurar padrões** — no fim de cada aba (**Geral**, **Respiração**, **Força**), com confirmação
   **Restaurar ajustes?**. Restaura apenas os ajustes daquela aba (também o idioma e a chave de
   sessões incompletas na aba Geral, ou os sons e tons nas demais) e mantém programas, rotinas e
@@ -221,8 +248,9 @@ Os ajustes ficam separados em três grupos: **Geral** (comum aos dois treinos), 
   preenchimento, contorno e texto — não só cor.
 - Ao sair do app durante uma sessão ativa, ela é pausada e guardada como instantâneo; ao voltar
   pelo card **Retomar treino?**, continua do ponto salvo, mantendo o tempo já decorrido, o
-  descanso estendido e os contadores de séries/repetições. Sessões encerradas ou concluídas não
-  oferecem retomada.
+  descanso estendido e os contadores de séries/repetições; na força por fases, restaura também a
+  ordem dos blocos e a repetição em andamento. Sessões encerradas ou concluídas não oferecem
+  retomada.
 - Botões e chaves têm rótulos falados; os elementos centrais são decorativos e as informações
   também aparecem em texto (fase, tempo, volta atual, voltas feitas/restantes ou série), com
   fontes alinhadas para os números não tremerem.

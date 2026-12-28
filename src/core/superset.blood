@@ -6,6 +6,7 @@ pub enum SupersetError {
     NoEntries
     TooManyEntries
     MissingProgram
+    PhasedStrength
     RepeatsOutOfRange
     RestOutOfRange
 }
@@ -80,6 +81,15 @@ pub fn validate_superset(p: SupersetProgram, lib: Library) fails { SupersetError
     for entry in p.entries {
         if !program_exists(lib, p.kind, entry.program_id) {
             fail SupersetError.MissingProgram
+        }
+        if p.kind is .Strength {
+            let si = 0u64
+            while si < lib.strength.len() {
+                if lib.strength[si].id == entry.program_id && strength_is_phased(lib.strength[si]) {
+                    fail SupersetError.PhasedStrength
+                }
+                si += 1u64
+            }
         }
         if entry.repeats < SUPERSET_MIN_REPEATS || entry.repeats > SUPERSET_MAX_REPEATS {
             fail SupersetError.RepeatsOutOfRange

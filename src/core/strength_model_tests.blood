@@ -177,3 +177,153 @@ test "strength_model: SetSpec equality" {
     assert r1 != r3
     assert !(t1 == r1)
 }
+
+priv fn sm_phased_breath_plan() -> BreathingProgram {
+    BreathingProgram {
+        id: "inner"
+        name: "Inner"
+        inhale_ms: 3000
+        hold_full_ms: 1000
+        exhale_ms: 7000
+        hold_empty_ms: 8000
+        rounds: 10
+        prepare_ms: 2000
+        variation: Variation {
+            enabled: true
+            inhale: true
+            hold_full: false
+            exhale: false
+            hold_empty: true
+            amplitude_pct: 10
+        }
+        progressions: Progressions {
+            inhale: PhaseProgression { enabled: true, mode: .Percent, direction: .Increase, step_pct: 10, cadence: .Rounds, every_n: 2 }
+            exhale: PhaseProgression { enabled: true, mode: .Span, from_ms: 7000, to_ms: 9000 }
+        }
+        seed: 7
+    }
+}
+
+priv fn sm_phased_program() -> StrengthProgram {
+    StrengthProgram {
+        id: "s-phased"
+        name: .Some("Força")
+        phased: .Some(PhasedStrength { order: .DownFirst, plan: sm_phased_breath_plan() })
+    }
+}
+
+priv fn sm_plan_of(p: StrengthProgram) -> BreathingProgram {
+    match strength_phased_plan(p) {
+        .Some(v) => v,
+        .None => {
+            assert false
+            BreathingProgram {}
+        },
+    }
+}
+
+test "strength_model: phased detection and superset eligibility" {
+    let simple = StrengthProgram { items: [sm_time_item()] }
+    assert !strength_is_phased(simple)
+    assert strength_can_join_superset(simple)
+    let phased = sm_phased_program()
+    assert strength_is_phased(phased)
+    assert !strength_can_join_superset(phased)
+    let with_items = StrengthProgram { items: [sm_time_item()], phased: .Some(PhasedStrength {}) }
+    assert strength_is_phased(with_items)
+}
+
+test "strength_model: validate_strength accepts valid phased and rejects invalid plan" {
+    let valid = sm_phased_program()
+    assert sm_err_of(valid) is .None
+
+    let bad_plan = BreathingProgram { inhale_ms: 1000, exhale_ms: 1000, rounds: 0 }
+    let invalid = StrengthProgram { id: "bad", phased: .Some(PhasedStrength { plan: bad_plan }) }
+    assert sm_err_of(invalid) is .Some(.PhasedInvalid)
+
+    let bad_short_plan = BreathingProgram { inhale_ms: 400, exhale_ms: 1000 }
+    let invalid_short = StrengthProgram { phased: .Some(PhasedStrength { plan: bad_short_plan }) }
+    assert sm_err_of(invalid_short) is .Some(.PhasedInvalid)
+
+    // Phased items are ignored; simple programs still require them.
+    let bad_items = StrengthProgram { phased: .Some(PhasedStrength { plan: sm_phased_breath_plan() }), items: [Item { sets: 0, spec: .Time { duration_ms: 1000 } }] }
+    assert sm_err_of(bad_items) is .None
+    assert sm_err_of(StrengthProgram { items: [] }) is .Some(.NoItems)
+}
+
+test "strength_model: phased_with_order swaps semantic blocks with variation and progressions" {
+    let ph = PhasedStrength { order: .DownFirst, plan: sm_phased_breath_plan() }
+    let same = phased_with_order(ph, .DownFirst)
+    assert same == ph
+
+    let up = phased_with_order(ph, .UpFirst)
+    assert up.order is .UpFirst
+    assert up.plan.id == "inner"
+    assert up.plan.name == "Inner"
+    assert up.plan.rounds == 10
+    assert up.plan.prepare_ms == 2000
+    assert up.plan.seed == 7
+    assert up.plan.inhale_ms == 7000
+    assert up.plan.hold_full_ms == 8000
+    assert up.plan.exhale_ms == 3000
+    assert up.plan.hold_empty_ms == 1000
+    assert up.plan.variation.enabled
+    assert up.plan.variation.amplitude_pct == 10
+    assert up.plan.variation.inhale == false
+    assert up.plan.variation.hold_full == true
+    assert up.plan.variation.exhale == true
+    assert up.plan.variation.hold_empty == false
+    assert up.plan.progressions.inhale == ph.plan.progressions.exhale
+    assert up.plan.progressions.hold_full == ph.plan.progressions.hold_empty
+    assert up.plan.progressions.exhale == ph.plan.progressions.inhale
+    assert up.plan.progressions.hold_empty == ph.plan.progressions.hold_full
+
+    let back = phased_with_order(up, .DownFirst)
+    assert back == ph
+    assert back.order is .DownFirst
+    assert back.plan.inhale_ms == 3000
+    assert back.plan.exhale_ms == 7000
+}
+
+test "strength_model: strength_phased_plan carries outer id/name and keeps progression" {
+    let p = sm_phased_program()
+    let plan = sm_plan_of(p)
+    assert plan.id == "s-phased"
+    assert plan.name == "Força"
+    assert plan.inhale_ms == 3000
+    assert plan.hold_full_ms == 1000
+    assert plan.exhale_ms == 7000
+    assert plan.hold_empty_ms == 8000
+    assert plan.rounds == 10
+    assert plan.seed == 7
+    assert round_plan(plan, 0, 0) == [3000, 1000, 7000, 8000]
+    assert round_plan(plan, 9, 0)[2] == 9000
+    // Progression on inhale applies from the second percent step (round 2).
+    let calm = BreathingProgram {
+        variation: Variation { enabled: false, amplitude_pct: 10 }
+        ..sm_phased_breath_plan()
+    }
+    assert round_plan(calm, 1, 0)[0] == 3000
+    assert round_plan(calm, 2, 0)[0] == 3300
+
+    let unnamed = StrengthProgram {
+        id: "s2"
+        phased: .Some(PhasedStrength { order: .UpFirst, plan: sm_phased_breath_plan() })
+    }
+    let plan2 = sm_plan_of(unnamed)
+    assert plan2.id == "s2"
+    assert plan2.name == ""
+
+    let simple = StrengthProgram { items: [sm_time_item()] }
+    assert strength_phased_plan(simple) is .None
+}
+
+test "strength_model: estimate uses the phased breathing plan" {
+    let p = sm_phased_program()
+    let plan = sm_plan_of(p)
+    assert strength_program_estimate_ms(p) == breathing_program_estimate_ms(plan)
+    assert strength_program_estimate_ms(p) == 2000 + planned_rounds_total(plan, 10, 0)
+    // Simple estimate unaffected: one 30s set plus 5s lead-in and done.
+    let simple = StrengthProgram { items: [sm_time_item()] }
+    assert strength_program_estimate_ms(simple) == 30_000
+}

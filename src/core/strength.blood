@@ -9,6 +9,7 @@ pub enum StrengthError {
     TargetOutOfRange
     PaceOutOfRange
     RestOutOfRange
+    PhasedInvalid
 }
 
 /// How one set is performed: a countdown or a target rep count with optional auto-pace.
@@ -28,12 +29,82 @@ pub struct Item {
     pub rest_after_item_ms: Option<u64> = .None
 }
 
+/// Which semantic block comes first in a phased strength program.
+@derive(Copy, Eq, std.Json)
+pub enum PhaseBlockOrder {
+    DownFirst
+    UpFirst
+}
+
+/// Strength program whose rounds are a breathing plan: two semantic blocks
+/// (Descendo/Subindo) separated by two pauses. Slot semantics follow `order`.
+@derive(Eq, std.Json)
+pub struct PhasedStrength {
+    pub order: PhaseBlockOrder = .DownFirst
+    pub plan: BreathingProgram = BreathingProgram {}
+}
+
 /// An ordered strength program: a list of items, expanded into session steps.
 @derive(Eq, std.Json)
 pub struct StrengthProgram {
     pub id: str = ""
     pub name: Option<str> = .None
     pub items: Vec<Item> = []
+    pub phased: Option<PhasedStrength> = .None
+}
+
+pub fn strength_is_phased(p: StrengthProgram) -> bool {
+    p.phased is .Some(_)
+}
+
+/// Superset members are flattened into a plain item list, so phased programs cannot join.
+pub fn strength_can_join_superset(p: StrengthProgram) -> bool {
+    !strength_is_phased(p)
+}
+
+/// Re-orders a phased plan, swapping both semantic blocks with their variation
+/// flags and progressions so each block keeps its settings across the flip.
+pub fn phased_with_order(ph: PhasedStrength, order: PhaseBlockOrder) -> PhasedStrength {
+    if ph.order == order {
+        return PhasedStrength { order: ph.order, plan: ph.plan.clone() }
+    }
+    let p = ph.plan.clone()
+    let out = BreathingProgram {
+        inhale_ms: p.exhale_ms
+        hold_full_ms: p.hold_empty_ms
+        exhale_ms: p.inhale_ms
+        hold_empty_ms: p.hold_full_ms
+        variation: Variation {
+            enabled: p.variation.enabled
+            inhale: p.variation.exhale
+            hold_full: p.variation.hold_empty
+            exhale: p.variation.inhale
+            hold_empty: p.variation.hold_full
+            amplitude_pct: p.variation.amplitude_pct
+        }
+        progressions: Progressions {
+            inhale: p.progressions.exhale
+            hold_full: p.progressions.hold_empty
+            exhale: p.progressions.inhale
+            hold_empty: p.progressions.hold_full
+        }
+        ..p
+    }
+    PhasedStrength { order: order, plan: out }
+}
+
+/// The breathing plan a phased strength program runs on, carrying the outer id/name.
+pub fn strength_phased_plan(p: StrengthProgram) -> Option<BreathingProgram> {
+    match p.phased {
+        .Some(ph) => {
+            let name = match p.name {
+                .Some(n) => n.clone(),
+                .None => "",
+            }
+            .Some(BreathingProgram { id: p.id.clone(), name: name, ..ph.plan.clone() })
+        },
+        .None => .None,
+    }
 }
 
 /// One step of an expanded strength session, in play order.
@@ -49,6 +120,10 @@ pub enum SessionStep {
 /// Rejects a program whose values fall outside the allowed ranges.
 /// Planned duration of every timed step; manual rep sets contribute nothing.
 pub fn strength_program_estimate_ms(p: StrengthProgram) -> u64 {
+    match p.phased {
+        .Some(ph) => { return breathing_program_estimate_ms(ph.plan) },
+        .None => {},
+    }
     let steps = expand(p)
     let total: u64 = 0u64
     for step in steps {
@@ -73,6 +148,15 @@ pub fn strength_program_estimate_ms(p: StrengthProgram) -> u64 {
 }
 
 pub fn validate_strength(p: StrengthProgram) fails { StrengthError } {
+    match p.phased {
+        .Some(ph) => {
+            match try validate(ph.plan) {
+                .Err(_) => fail StrengthError.PhasedInvalid,
+                .Ok(_) => return,
+            }
+        },
+        .None => {},
+    }
     if p.items.is_empty() {
         fail StrengthError.NoItems
     }

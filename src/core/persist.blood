@@ -20,6 +20,8 @@ pub enum PersistError {
 pub struct SoundToggles {
     pub phase: bool = true
     pub phase_bell: bool = true
+    pub strength_phase: bool = true
+    pub strength_phase_bell: bool = true
     pub action_bell: bool = true
     pub set: bool = true
     pub rest: bool = true
