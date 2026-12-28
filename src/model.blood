@@ -343,6 +343,49 @@ pub fn tone_semitone_key(tone: sound.BreathPhaseTone, domain: PhasedDomain) -> s
     "settings.${prefix}${name}_semitones"
 }
 
+pub fn breath_template_name(id: str, c: Copy) -> str {
+    if id == core.BUTEYKO_TEMPLATE_ID { return c.template_buteyko_name.clone() }
+    if id == core.FOUR_SEVEN_EIGHT_TEMPLATE_ID { return c.template_478_name.clone() }
+    if id == core.BOX_TEMPLATE_ID { return c.template_box_name.clone() }
+    if id == core.CYCLIC_SIGHING_TEMPLATE_ID { return c.template_cyclic_name.clone() }
+    if id == core.PROLONGED_EXHALE_TEMPLATE_ID { return c.template_prolonged_name.clone() }
+    if id == core.COHERENT_TEMPLATE_ID { return c.template_coherent_name.clone() }
+    if id == core.ALTERNATE_NOSTRIL_TEMPLATE_ID { return c.template_alternate_name.clone() }
+    if id == core.WIM_HOF_TEMPLATE_ID { return c.template_wim_hof_name.clone() }
+    ""
+}
+
+pub fn breath_template_how(id: str, c: Copy) -> str {
+    if id == core.BUTEYKO_TEMPLATE_ID { return c.template_buteyko_how.clone() }
+    if id == core.FOUR_SEVEN_EIGHT_TEMPLATE_ID { return c.template_478_how.clone() }
+    if id == core.BOX_TEMPLATE_ID { return c.template_box_how.clone() }
+    if id == core.CYCLIC_SIGHING_TEMPLATE_ID { return c.template_cyclic_how.clone() }
+    if id == core.PROLONGED_EXHALE_TEMPLATE_ID { return c.template_prolonged_how.clone() }
+    if id == core.COHERENT_TEMPLATE_ID { return c.template_coherent_how.clone() }
+    if id == core.ALTERNATE_NOSTRIL_TEMPLATE_ID { return c.template_alternate_how.clone() }
+    if id == core.WIM_HOF_TEMPLATE_ID { return c.template_wim_hof_how.clone() }
+    ""
+}
+
+pub fn breath_purpose_label(purpose: core.BreathPurpose, c: Copy) -> str {
+    match purpose {
+        .Relax => c.purpose_relax.clone(),
+        .Sleep => c.purpose_sleep.clone(),
+        .Focus => c.purpose_focus.clone(),
+        .Energize => c.purpose_energize.clone(),
+        .Control => c.purpose_control.clone(),
+    }
+}
+
+pub fn breath_purpose_list(purposes: Vec<core.BreathPurpose>, c: Copy) -> str {
+    let out = ""
+    for purpose in purposes {
+        if out.len() > 0u64 { out.push(" · ") }
+        out.push(breath_purpose_label(purpose, c))
+    }
+    out
+}
+
 pub fn strength_name(p: core.StrengthProgram, c: Copy) -> str {
     match p.name {
         .Some(n) => if n.len() > 0u64 { n.clone() } else { c.strength.clone() },

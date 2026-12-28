@@ -59,11 +59,16 @@ descanso e conclusão.
 
 ## 2. Criar um programa de respiração
 
-**Nova respiração** abre uma folha com **Do zero** e **Modelos** (Buteyko). Escolher **Do zero**
-abre um **Programa de respiração** vazio; escolher um modelo copia os valores dele com nome
-editável e id novo ao salvar, e cancelar nunca adiciona nada à biblioteca. O botão **Salvar**
-fica no topo; **Voltar** pergunta **Descartar alterações?** se houver mudanças, com **Descartar**
-ou **Continuar editando**.
+**Nova respiração** abre uma página rolável com **Do zero** e oito **Modelos** de métodos
+conhecidos, na ordem: **Buteyko**, **Respiração 4-7-8**, **Respiração quadrada**, **Suspiro
+fisiológico**, **Expiração prolongada**, **Respiração coerente**, **Respiração alternada** e
+**Método Wim Hof**. Cada modelo é apresentado pelo nome do método e traz dois campos
+reaproveitáveis: **Melhor para** (tags de finalidade compartilhadas: Relaxar, Dormir, Focar,
+Energizar, Controle da respiração) e **Como** (instruções traduzidas). Escolher **Do zero** abre
+um **Programa de respiração** vazio; escolher um modelo copia os valores dele com nome do método
+editável e id novo ao salvar, e cancelar nunca adiciona nada à biblioteca. O botão **Salvar** fica
+no topo; **Voltar** pergunta **Descartar alterações?** se houver mudanças, com **Descartar** ou
+**Continuar editando**.
 
 - **Nome (opcional)** — se vazio, o cartão e o cabeçalho usam “Respiração”.
 - **Fases** — **Inspire**, **Segure**, **Expire**, **Segure vazio**, em campos numéricos
@@ -88,11 +93,28 @@ ou **Continuar editando**.
   indica `±10%` quando a fase também varia aleatoriamente. Em **Duração total**, o alvo em
   segundos continua calculando as voltas pela base, então a duração efetiva pode diferir do alvo
   quando há progressão; as duas durações aparecem na prévia.
-- **Modelo Buteyko** — disponível em **Nova respiração → Modelos**, sem entrar automaticamente
-  na biblioteca: Inspire 3 s, Segure 1 s, Expire 7 s, Segure vazio 8 s, 20 voltas (≈ 7 min,
-  6 min 50 s de respiração mais 3 s de preparo), variação aleatória ±10% em todas as fases e
-  progressão de Segure vazio de 8 s até 11 s. Ao salvar vira um programa normal: pode ser
-  editado, duplicado ou excluído; se excluir, não volta ao reabrir o app.
+- **Modelos** — disponíveis em **Nova respiração → Modelos**, sem entrar automaticamente na
+  biblioteca. Todos usam preparo de 3 s e ficam sem variação/progressão, exceto Buteyko:
+  - **Buteyko** — Inspire 3 s, Segure 1 s, Expire 7 s, Segure vazio 8 s, 20 voltas (≈ 7 min,
+    6 min 50 s de respiração mais 3 s de preparo), variação aleatória ±10% em todas as fases e
+    progressão de Segure vazio de 8 s até 11 s. **Melhor para:** Relaxar · Controle da
+    respiração.
+  - **Respiração 4-7-8** — Inspire 4 s, Segure 7 s, Expire 8 s, 5 min no total. **Melhor para:**
+    Relaxar · Dormir.
+  - **Respiração quadrada** — Inspire 4 s, Segure 4 s, Expire 4 s, Segure vazio 4 s, 5 min.
+    **Melhor para:** Relaxar · Focar.
+  - **Suspiro fisiológico** — Inspire 4 s (com um segundo suspiro curto), Expire 8 s, 5 min.
+    **Melhor para:** Relaxar.
+  - **Expiração prolongada** — Inspire 4 s, Expire 6 s, 5 min. **Melhor para:** Relaxar · Focar.
+  - **Respiração coerente** — Inspire 5 s, Expire 5 s (~6 respirações/min), 5 min. **Melhor
+    para:** Relaxar.
+  - **Respiração alternada** — Inspire 5 s por uma narina, Expire 5 s pela outra alternando, 5 min.
+    **Melhor para:** Focar.
+  - **Método Wim Hof** — 30 respirações de 2 s inspire / 2 s expire; o tempo cobre as 30
+    respirações e a retenção é feita depois, conforme o **Como**. **Melhor para:** Energizar.
+  Ao salvar, qualquer modelo vira um programa normal: pode ser editado, duplicado ou excluído; se
+  excluir, não volta ao reabrir o app. As tags **Melhor para** são rótulos de finalidade
+  reutilizados entre modelos, não promessas clínicas.
 - A prévia mostra o total da primeira volta, as voltas e o total efetivo quando o modo é duração
   total; problemas de validação aparecem junto à fase/controle correspondente e desabilitam
   **Salvar**.

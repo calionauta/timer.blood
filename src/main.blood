@@ -31,6 +31,7 @@ pub enum Screen {
     BreathPlayer
     StrengthPlayer
     SoundPicker { tone: sound.BreathPhaseTone }
+    BreathTemplates
 }
 
 @derive(Copy, Eq, std.Json)
@@ -74,7 +75,6 @@ pub enum Sheet {
     HistoryClearConfirm { kind: core.SessionKind }
     RhythmDayDetail { kind: core.SessionKind, day_key: i64 }
     ResetSettingsConfirm { tab: SettingsTab }
-    NewBreathing
     NewStrength
 }
 
@@ -234,6 +234,7 @@ pub fn current_screen(s: State) -> Screen {
         .BreathPlayer => .BreathPlayer,
         .StrengthPlayer => .StrengthPlayer,
         .SoundPicker { tone } => .SoundPicker { tone },
+        .BreathTemplates => .BreathTemplates,
     }
 }
 
@@ -1349,6 +1350,10 @@ priv fn finish_breath_edit(mut s: State, move plan: core.BreathingProgram) {
     reset_home(mut s)
 }
 
+priv fn leave_templates_screen(mut s: State) {
+    if current_screen(s) is .BreathTemplates { leave_screen(mut s) }
+}
+
 priv fn open_new_breath(mut s: State) {
     let ed = BreathEditorState {}
     let d = core.BreathingProgram {}
@@ -1361,6 +1366,7 @@ priv fn open_new_breath(mut s: State) {
     ed.original = d
     s.breath_editor = move ed
     s.home_tab = .Breathing
+    leave_templates_screen(mut s)
     s.stack.push(.BreathEditor)
     s.sheet = .None
 }
@@ -1368,10 +1374,14 @@ priv fn open_new_breath(mut s: State) {
 priv fn open_breath_template(mut s: State, index: u64) {
     let templates = core.breathing_templates()
     if index >= templates.len() { return }
-    let p = templates[index].clone()
+    let p = templates[index].program.clone()
+    let template_id = p.id.clone()
     p.id = ""
+    let name = breath_template_name(template_id, copy(s.settings.lang))
+    if name.len() > 0u64 { p.name = name }
     s.breath_editor = breath_editor_open(move p)
     s.home_tab = .Breathing
+    leave_templates_screen(mut s)
     s.stack.push(.BreathEditor)
     s.sheet = .None
 }
@@ -1438,7 +1448,8 @@ impl venule.App<Msg> for State {
             .OpenSettings => { stop_preview(mut s, mut phone); s.stack.push(.Settings); s.settings_draft = NumberDraft {}; s.sheet = .None },
             .OpenNewBreath => {
                 s.home_tab = .Breathing
-                s.sheet = .NewBreathing
+                s.stack.push(.BreathTemplates)
+                s.sheet = .None
             },
             .OpenNewStrength => {
                 s.home_tab = .Strength
@@ -1626,6 +1637,7 @@ impl venule.App<Msg> for State {
                         .Home => {},
                         .Settings => { leave_screen(mut s) },
                         .SoundPicker { .. } => { leave_screen(mut s) },
+                        .BreathTemplates => { leave_screen(mut s) },
                         .BreathEditor => {
                             if breath_editor_dirty(s.breath_editor) {
                                 s.sheet = .DiscardConfirm

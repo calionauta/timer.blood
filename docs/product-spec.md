@@ -9,7 +9,7 @@ No accounts, no cloud, no weights. UI copy ships in English by default and switc
 1. Run a guided breathing pattern (inhale, hold full, exhale, hold empty) by rounds or total
    duration, with an orb pacer, two progress rings (current phase and whole session), round
    progress, optional random variation between rounds, optional per-phase progression and a
-   template picker offering a built-in Buteyko template.
+   template picker offering method templates with localized how-to and purpose tags.
 2. Run a self-made strength sequence of sets — timed or counted reps (manual tap or automatic
    pace) — with rests, pause, skip, +15 s rest extension, item rests and a summary.
 3. Keep it quiet: synthesized cues and per-phase textures/ambient-style sounds with per-category switches and volume.
@@ -43,13 +43,27 @@ top of the progressive baseline (round 1 stays fixed), and Time cadence counts p
 breathing time using prior final round durations. Progression validation errors render under the
 offending phase row.
 
-Fresh installs start with an empty library. **New breathing** opens a sheet with **From scratch**
-and a templates list from `core.breathing_templates()`. The built-in Buteyko template
-(3/1/7/8 s, 20 rounds, prepare 3 s, random ±10% on all phases, hold empty Span 8 → 11 s) is copied
-into a normal editor draft with id cleared; cancelling never adds it to the library, and saving
-adds a new program with a fresh id. Its baseline is 410 s of breathing (413 s with prepare,
-≈ 7 minutes); random variation keeps the realized total close to that. Older saved State carrying
-the removed `templates_seeded` field is tolerated and never seeds.
+Fresh installs start with an empty library. **New breathing** opens a scrollable full-screen page
+with **From scratch** (or **Do zero** in pt-BR) and eight entries from
+`core.breathing_templates()`, in method order: Buteyko, 4-7-8 breathing, Box breathing, Cyclic
+sighing, Prolonged exhale, Coherent breathing, Alternate nostril breathing and Wim Hof method.
+Each catalog entry is a `BreathingTemplate { program, purposes }`: `program` carries the editable
+phase configuration and stable template id; `purposes` is a list of reusable `BreathPurpose` tags
+(Relax, Sleep, Focus, Energize, Control), rendered through shared localized labels (**Best for** /
+**Melhor para**) rather than repeated strings. Copy also supplies a localized method name and
+localized **How** / **Como** instructions keyed by template id. The page shows the method name as
+the action button, the purpose tag list, the how-to line and the phase summary; selecting a
+template copies its program with the localized method name and id cleared; cancelling never adds
+it to the library, and saving adds a new program with a fresh id.
+
+Buteyko keeps its original configuration: 3/1/7/8 s, 20 rounds, prepare 3 s, random ±10% on all
+phases, hold empty Span 8 → 11 s; its baseline is 410 s of breathing (413 s with prepare,
+≈ 7 minutes) and random variation keeps the realized total close to that. The other templates
+keep variation and progression off and prepare 3 s: 4-7-8 (4/7/8/0 s, 5 min total), Box
+(4/4/4/4 s, 5 min), Cyclic sighing (4/0/8/0 s, 5 min), Prolonged exhale (4/0/6/0 s, 5 min),
+Coherent breathing (5/0/5/0 s, 5 min), Alternate nostril breathing (5/0/5/0 s, 5 min) and Wim Hof
+method (2/0/2/0 s, 30 rounds; the how-to states the retention happens after the timed breaths).
+Older saved State carrying the removed `templates_seeded` field is tolerated and never seeds.
 
 Breathing session: phases count down with the orb (linear scale against phase progress; opacity stays full while shrinking) inside
 two concentric rings centered in the shared player card: the inner ring fills with elapsed phase time and the

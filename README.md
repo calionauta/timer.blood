@@ -20,9 +20,14 @@ Settings.
   decrease a phase by a percentage every N rounds or every X seconds, or interpolate a phase from
   its starting duration to its ending duration across the program. Random variation, when enabled,
   is calculated on top of the progressive baseline.
-- **New breathing** opens a picker with **From scratch** and a built-in **Buteyko** template
-  (3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty; 20 rounds ≈ 7 minutes; random variation ±10%
-  and hold empty progressing from 8 s to 11 s).
+- **New breathing** opens a scrollable picker with **From scratch** and eight method templates:
+  **Buteyko** (unchanged: 3 s inhale, 1 s hold, 7 s exhale, 8 s hold empty; 20 rounds ≈ 7 minutes;
+  random ±10% and hold empty progressing from 8 s to 11 s), **4-7-8 breathing**, **Box breathing**
+  (4-4-4-4), **Cyclic sighing**, **Prolonged exhale** (4-6), **Coherent breathing** (5-5),
+  **Alternate nostril breathing** (5-5) and **Wim Hof method** (30 fast 2-2 breaths). Each entry
+  shows localized **How** instructions and reusable **Best for** purpose tags (Relax, Sleep,
+  Focus, Energize, Breathing control); the other five-minute templates have variation and
+  progression off.
 - The player shows two concentric progress rings (current phase and whole session), an orb that
   expands and collapses with the breath, round/subtitle context, phase countdown, next phase and
   a top-anchored summary of what was completed (status, total time, aligned stat rows and the

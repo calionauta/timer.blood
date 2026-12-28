@@ -97,6 +97,29 @@ pub struct BreathingProgram {
 }
 
 pub const BUTEYKO_TEMPLATE_ID: str = "template-buteyko"
+pub const BOX_TEMPLATE_ID: str = "template-box"
+pub const FOUR_SEVEN_EIGHT_TEMPLATE_ID: str = "template-4-7-8"
+pub const CYCLIC_SIGHING_TEMPLATE_ID: str = "template-cyclic-sighing"
+pub const PROLONGED_EXHALE_TEMPLATE_ID: str = "template-prolonged-exhale"
+pub const COHERENT_TEMPLATE_ID: str = "template-coherent"
+pub const ALTERNATE_NOSTRIL_TEMPLATE_ID: str = "template-alternate-nostril"
+pub const WIM_HOF_TEMPLATE_ID: str = "template-wim-hof"
+
+/// Reusable purpose tags for breathing templates.
+@derive(Copy, Eq)
+pub enum BreathPurpose {
+    Relax
+    Sleep
+    Focus
+    Energize
+    Control
+}
+
+@derive(Eq)
+pub struct BreathingTemplate {
+    pub program: BreathingProgram
+    pub purposes: Vec<BreathPurpose>
+}
 
 /// Built-in Buteyko breathing template: 20 rounds with a growing empty hold.
 pub fn buteyko_template() -> BreathingProgram {
@@ -133,8 +156,48 @@ pub fn buteyko_template() -> BreathingProgram {
 }
 
 /// Built-in breathing template catalog; the library receives copies of these.
-pub fn breathing_templates() -> Vec<BreathingProgram> {
-    [buteyko_template()]
+pub fn breathing_templates() -> Vec<BreathingTemplate> {
+    let wim_hof = BreathingProgram {
+        id: WIM_HOF_TEMPLATE_ID
+        name: "Wim Hof method"
+        inhale_ms: 2000
+        hold_full_ms: 0
+        exhale_ms: 2000
+        hold_empty_ms: 0
+        rounds: 30
+        prepare_ms: 3000
+    }
+    [
+        BreathingTemplate { program: buteyko_template(), purposes: [.Relax, .Control] },
+        timed_template(FOUR_SEVEN_EIGHT_TEMPLATE_ID, "4-7-8 breathing", 4000, 7000, 8000, 0, [.Relax, .Sleep]),
+        timed_template(BOX_TEMPLATE_ID, "Box breathing", 4000, 4000, 4000, 4000, [.Relax, .Focus]),
+        timed_template(CYCLIC_SIGHING_TEMPLATE_ID, "Cyclic sighing", 4000, 0, 8000, 0, [.Relax]),
+        timed_template(PROLONGED_EXHALE_TEMPLATE_ID, "Prolonged exhale", 4000, 0, 6000, 0, [.Relax, .Focus]),
+        timed_template(COHERENT_TEMPLATE_ID, "Coherent breathing", 5000, 0, 5000, 0, [.Relax]),
+        timed_template(ALTERNATE_NOSTRIL_TEMPLATE_ID, "Alternate nostril breathing", 5000, 0, 5000, 0, [.Focus]),
+        BreathingTemplate { program: wim_hof, purposes: [.Energize] },
+    ]
+}
+
+/// Shared five-minute template shape; each method only supplies its phase lengths and purposes.
+priv fn timed_template(
+    id: str, name: str, inhale_ms: u64, hold_full_ms: u64, exhale_ms: u64, hold_empty_ms: u64,
+    purposes: Vec<BreathPurpose>,
+) -> BreathingTemplate {
+    BreathingTemplate {
+        program: BreathingProgram {
+            id: id.clone()
+            name: name.clone()
+            inhale_ms: inhale_ms
+            hold_full_ms: hold_full_ms
+            exhale_ms: exhale_ms
+            hold_empty_ms: hold_empty_ms
+            duration_mode: .Total
+            total_ms: 300000
+            prepare_ms: 3000
+        }
+        purposes: purposes.clone()
+    }
 }
 
 /// Planned duration of a full breathing run, including lead-in and actual round plans.

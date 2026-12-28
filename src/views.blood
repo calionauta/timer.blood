@@ -491,6 +491,7 @@ priv fn screen_title(sc: Screen, c: Copy) -> str {
         .BreathPlayer => c.breathing.clone()
         .StrengthPlayer => c.strength.clone()
         .SoundPicker { tone } => "${phase_tone_label(tone, .Breathing, c)} · ${c.sound.clone()}",
+        .BreathTemplates => c.new_breathing.clone(),
     }
 }
 
@@ -574,6 +575,7 @@ priv fn draw_screen(s: State, route: Screen, mut v: venule.View<Msg>, c: Copy) {
             .BreathPlayer => draw_breath_player(s, mut v, c),
             .StrengthPlayer => draw_strength_player(s, mut v, c),
             .SoundPicker { tone } => draw_breath_sound_picker(s, tone, mut v, c),
+            .BreathTemplates => draw_breath_templates(mut v, c),
         }
     }
 }
@@ -2025,7 +2027,6 @@ priv fn sheet_title(s: State, c: Copy) -> str {
         .HistoryClearConfirm { .. } => c.clear_history_title.clone(),
         .RhythmDayDetail { .. } => c.rhythm.clone(),
         .ResetSettingsConfirm { .. } => c.reset_settings_title.clone(),
-        .NewBreathing => c.new_breathing.clone(),
         .NewStrength => c.new_strength.clone(),
         .None => "",
     }
@@ -2036,17 +2037,25 @@ priv fn draw_new_strength_sheet(mut v: venule.View<Msg>, c: Copy) {
     v.quiet_button(c.phased, Msg.NewStrengthPhased)
 }
 
-priv fn draw_new_breathing_sheet(mut v: venule.View<Msg>, c: Copy) {
-    v.quiet_button(c.from_scratch, Msg.NewBreathScratch)
-    let templates = core.breathing_templates()
-    if templates.len() > 0u64 {
-        v.note(c.templates)
-        let i = 0u64
-        while i < templates.len() {
-            let p = templates[i]
-            v.quiet_button(p.name.clone(), Msg.NewBreathTemplate { index: i })
-            v.note(breath_summary(p, c))
-            i += 1u64
+priv fn draw_breath_templates(mut v: venule.View<Msg>, c: Copy) {
+    v.page { v =>
+        v.quiet_button(c.from_scratch, Msg.NewBreathScratch)
+        let templates = core.breathing_templates()
+        if templates.len() > 0u64 {
+            v.note(c.templates)
+            let i = 0u64
+            while i < templates.len() {
+                let t = templates[i]
+                let p = t.program
+                let id = p.id.clone()
+                let name = breath_template_name(id, c)
+                v.quiet_button(if name.len() > 0u64 { name } else { p.name.clone() }, Msg.NewBreathTemplate { index: i })
+                v.note("${c.template_purpose_label.clone()}: ${breath_purpose_list(t.purposes, c)}")
+                let how = breath_template_how(id, c)
+                if how.len() > 0u64 { v.note("${c.template_how_label.clone()}: ${how}") }
+                v.note(breath_summary(p, c))
+                i += 1u64
+            }
         }
     }
 }
@@ -2172,7 +2181,6 @@ priv fn draw_sheet(s: State, mut v: venule.View<Msg>, c: Copy) {
                 }
                 v.quiet_button(c.cancel, Msg.CloseSheet)
             },
-            .NewBreathing => { draw_new_breathing_sheet(mut v, c) },
             .NewStrength => { draw_new_strength_sheet(mut v, c) },
             .None => {},
         }

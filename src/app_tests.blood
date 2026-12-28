@@ -1877,6 +1877,95 @@ test "fresh home starts empty and breathing picker offers scratch and templates"
     assert phone.shows("Buteyko") == false
 }
 
+test "breathing templates have localized method names, how and reusable purpose tags" {
+    let en = app.copy(core.Lang.English)
+    let pt = app.copy(core.Lang.PtBr)
+    assert app.breath_template_name(core.BUTEYKO_TEMPLATE_ID, en) == "Buteyko"
+    assert app.breath_template_name(core.FOUR_SEVEN_EIGHT_TEMPLATE_ID, pt) == "Respiração 4-7-8"
+    assert app.breath_template_name(core.BOX_TEMPLATE_ID, pt) == "Respiração quadrada"
+    assert app.breath_template_name(core.CYCLIC_SIGHING_TEMPLATE_ID, pt) == "Suspiro fisiológico"
+    assert app.breath_template_name(core.PROLONGED_EXHALE_TEMPLATE_ID, pt) == "Expiração prolongada"
+    assert app.breath_template_name(core.COHERENT_TEMPLATE_ID, pt) == "Respiração coerente"
+    assert app.breath_template_name(core.ALTERNATE_NOSTRIL_TEMPLATE_ID, pt) == "Respiração alternada"
+    assert app.breath_template_name(core.WIM_HOF_TEMPLATE_ID, pt) == "Método Wim Hof"
+    assert app.breath_template_name("unknown", en) == ""
+    assert app.breath_template_how("unknown", pt) == ""
+    let relax_focus: Vec<core.BreathPurpose> = [.Relax, .Focus]
+    assert app.breath_purpose_list(relax_focus, en) == "Relax · Focus"
+    assert app.breath_purpose_list(relax_focus, pt) == "Relaxar · Focar"
+    let relax_sleep: Vec<core.BreathPurpose> = [.Relax, .Sleep]
+    assert app.breath_purpose_list(relax_sleep, pt) == "Relaxar · Dormir"
+    for t in core.breathing_templates() {
+        let id = t.program.id
+        let c_en = app.copy(core.Lang.English)
+        let c_pt = app.copy(core.Lang.PtBr)
+        assert app.breath_template_name(id, c_en).len() > 0u64
+        assert app.breath_template_how(id, c_en).len() > 0u64
+        let en_how = app.breath_template_how(id, c_en)
+        assert en_how.contains("bed") == false && en_how.contains("Bed") == false
+        assert app.breath_template_name(id, c_pt).len() > 0u64
+        assert app.breath_template_how(id, c_pt).len() > 0u64
+        let pt_how = app.breath_template_how(id, c_pt)
+        assert pt_how.contains("bed") == false && pt_how.contains("Bed") == false
+        assert app.breath_template_name(id, c_en) != app.breath_template_name(id, c_pt) || id == core.BUTEYKO_TEMPLATE_ID
+    }
+}
+
+test "breathing template picker shows method names, how and purposes for every method" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.tap("New breathing")
+    assert phone.shows("From scratch")
+    assert phone.shows("Templates")
+    assert phone.shows("Buteyko")
+    assert phone.shows("Best for: Relax · Breathing control")
+    assert phone.shows("How: Breathe through the nose with a smaller volume and gentle pauses; keep the empty hold comfortable (8-11 s), never forced.")
+    assert scroll_to(mut phone, "4-7-8 breathing")
+    assert scroll_to(mut phone, "Best for: Relax · Sleep")
+    assert scroll_to(mut phone, "Box breathing")
+    assert scroll_to(mut phone, "Best for: Relax · Focus")
+    assert scroll_to(mut phone, "Cyclic sighing")
+    assert scroll_to(mut phone, "Prolonged exhale")
+    assert scroll_to(mut phone, "Coherent breathing")
+    assert scroll_to(mut phone, "Alternate nostril breathing")
+    assert scroll_to(mut phone, "Wim Hof method")
+    assert scroll_to(mut phone, "Best for: Energize")
+    assert scroll_to(mut phone, "How: Take 30 deep, fast breaths; release the air and hold as long as comfortable. Repeat 3-4 rounds. The timer covers the 30 breaths.")
+    assert scroll_back_to(mut phone, "Wim Hof method")
+    assert phone.tap("Wim Hof method")
+    assert phone.shows("Breathing program")
+    let p = phone.app.state.breath_editor.draft
+    assert p.id == "" && p.name == "Wim Hof method"
+    assert p.rounds == 30u64 && p.inhale_ms == 2000u64 && p.exhale_ms == 2000u64
+    assert p.hold_full_ms == 0u64 && p.hold_empty_ms == 0u64
+    assert p.duration_mode is .Rounds
+}
+
+test "breathing template picker uses Brazilian method names and purposes" {
+    let st = app.State {}
+    st.settings.lang = core.Lang.PtBr
+    let phone = venule.try_app<app.State, app.Msg>(st)
+    assert phone.tap("Nova respiração")
+    assert phone.shows("Do zero")
+    assert phone.shows("Buteyko")
+    assert phone.shows("Melhor para: Relaxar · Controle da respiração")
+    assert phone.shows("Como: Respire pelo nariz com volume menor e pausas suaves; mantenha a retenção vazia confortável (8-11 s), sem forçar.")
+    assert scroll_to(mut phone, "Respiração 4-7-8")
+    assert scroll_to(mut phone, "Melhor para: Relaxar · Dormir")
+    assert scroll_to(mut phone, "Respiração quadrada")
+    assert scroll_to(mut phone, "Melhor para: Relaxar · Focar")
+    assert scroll_to(mut phone, "Como: Inspire 4 s pelo nariz, segure 4 s, expire 4 s, segure 4 s. Diminua a contagem se ficar esforçado.")
+    assert scroll_back_to(mut phone, "Respiração quadrada")
+    assert phone.tap("Respiração quadrada")
+    assert phone.shows("Programa de respiração")
+    let p = phone.app.state.breath_editor.draft
+    assert p.id == "" && p.name == "Respiração quadrada"
+    assert p.inhale_ms == 4000u64 && p.hold_full_ms == 4000u64 && p.exhale_ms == 4000u64 && p.hold_empty_ms == 4000u64
+    assert p.duration_mode is .Total && p.total_ms == 300000u64
+    assert phone.tap("Salvar")
+    assert phone.app.state.library.breathing.len() == 1u64
+    assert phone.app.state.library.breathing[0].name == "Respiração quadrada"
+}
+
 test "saving a breathing template adds one program and deleting it does not return" {
     let phone = venule.try_app<app.State, app.Msg>(app.State {})
     assert phone.tap("New breathing")

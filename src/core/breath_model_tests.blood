@@ -783,20 +783,86 @@ test "breath_model: single-pass planned total handles 999 rounds and time cadenc
     assert effective_total_ms(p) == total
 }
 
-test "breath_model: template catalog contains Buteyko and copies are independent" {
+test "breath_model: template catalog covers all methods with unique ids and valid purposes" {
     let cat = breathing_templates()
-    assert cat.len() == 1
-    assert cat[0].id == BUTEYKO_TEMPLATE_ID
-    assert cat[0] == buteyko_template()
-    assert err_of(cat[0]) is .None
+    assert cat.len() == 8
+    assert cat[0].program.id == BUTEYKO_TEMPLATE_ID
+    assert cat[0].program == buteyko_template()
+    assert cat[0].purposes.len() == 2 && cat[0].purposes[0] is .Relax && cat[0].purposes[1] is .Control
+
+    let i = 0u64
+    while i < cat.len() {
+        let t = cat[i]
+        assert t.program.id.len() > 0u64
+        assert t.program.name.len() > 0u64
+        assert t.purposes.len() > 0u64
+        assert err_of(t.program) is .None
+        let j = i + 1u64
+        while j < cat.len() {
+            assert t.program.id != cat[j].program.id
+            j += 1u64
+        }
+        i += 1u64
+    }
 
     // The app copies catalog entries, clears or reassigns ids without touching later reads.
-    let cleared = cat[0].clone()
+    let cleared = cat[0].program.clone()
     cleared.id = ""
     assert cleared.id == ""
-    let renamed = cat[0].clone()
+    let renamed = cat[0].program.clone()
     renamed.id = "template-custom"
     assert renamed.id == "template-custom"
-    assert breathing_templates()[0].id == BUTEYKO_TEMPLATE_ID
-    assert cat[0].id == BUTEYKO_TEMPLATE_ID
+    assert breathing_templates()[0].program.id == BUTEYKO_TEMPLATE_ID
+    assert cat[0].program.id == BUTEYKO_TEMPLATE_ID
+}
+
+test "breath_model: non-Buteyko templates use five-minute cues and method purposes" {
+    let five_min = 300000u64
+    let cat = breathing_templates()
+    let i = 1u64
+    while i < cat.len() {
+        let t = cat[i]
+        if t.program.id == WIM_HOF_TEMPLATE_ID {
+            assert t.program.inhale_ms == 2000u64 && t.program.exhale_ms == 2000u64
+            assert t.program.hold_full_ms == 0u64 && t.program.hold_empty_ms == 0u64
+            assert t.program.rounds == 30u64
+            assert t.program.duration_mode is .Rounds
+            assert t.purposes.len() == 1 && t.purposes[0] is .Energize
+        } else {
+            assert t.program.duration_mode is .Total
+            assert t.program.total_ms == five_min
+            assert t.program.prepare_ms == 3000u64
+            assert t.program.variation.enabled == false
+            assert t.program.progressions.inhale.enabled == false
+            assert t.program.progressions.hold_full.enabled == false
+            assert t.program.progressions.exhale.enabled == false
+            assert t.program.progressions.hold_empty.enabled == false
+        }
+        i += 1u64
+    }
+    let box = find_template(cat, BOX_TEMPLATE_ID)
+    assert box.program.inhale_ms == 4000u64 && box.program.hold_full_ms == 4000u64
+    assert box.program.exhale_ms == 4000u64 && box.program.hold_empty_ms == 4000u64
+    assert box.purposes.len() == 2 && box.purposes[0] is .Relax && box.purposes[1] is .Focus
+    let f478 = find_template(cat, FOUR_SEVEN_EIGHT_TEMPLATE_ID)
+    assert f478.program.inhale_ms == 4000u64 && f478.program.hold_full_ms == 7000u64
+    assert f478.program.exhale_ms == 8000u64 && f478.program.hold_empty_ms == 0u64
+    assert f478.purposes.len() == 2 && f478.purposes[0] is .Relax && f478.purposes[1] is .Sleep
+    let coherent = find_template(cat, COHERENT_TEMPLATE_ID)
+    assert coherent.program.inhale_ms == 5000u64 && coherent.program.exhale_ms == 5000u64
+    let alternate = find_template(cat, ALTERNATE_NOSTRIL_TEMPLATE_ID)
+    assert alternate.program.inhale_ms == 5000u64 && alternate.program.exhale_ms == 5000u64
+    assert alternate.purposes.len() == 1 && alternate.purposes[0] is .Focus
+    let cyclic = find_template(cat, CYCLIC_SIGHING_TEMPLATE_ID)
+    assert cyclic.program.exhale_ms == 8000u64
+    let prolonged = find_template(cat, PROLONGED_EXHALE_TEMPLATE_ID)
+    assert prolonged.program.inhale_ms == 4000u64 && prolonged.program.exhale_ms == 6000u64
+}
+
+priv fn find_template(cat: Vec<BreathingTemplate>, id: str) -> BreathingTemplate {
+    for t in cat {
+        if t.program.id == id { return t.clone() }
+    }
+    assert(false)
+    cat[0]
 }

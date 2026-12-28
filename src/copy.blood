@@ -306,6 +306,29 @@ pub struct Copy {
     pub of: str
     pub from_scratch: str
     pub templates: str
+    pub template_how_label: str
+    pub template_purpose_label: str
+    pub purpose_relax: str
+    pub purpose_sleep: str
+    pub purpose_focus: str
+    pub purpose_energize: str
+    pub purpose_control: str
+    pub template_buteyko_name: str
+    pub template_buteyko_how: str
+    pub template_478_name: str
+    pub template_478_how: str
+    pub template_box_name: str
+    pub template_box_how: str
+    pub template_cyclic_name: str
+    pub template_cyclic_how: str
+    pub template_prolonged_name: str
+    pub template_prolonged_how: str
+    pub template_coherent_name: str
+    pub template_coherent_how: str
+    pub template_alternate_name: str
+    pub template_alternate_how: str
+    pub template_wim_hof_name: str
+    pub template_wim_hof_how: str
     pub descend: str
     pub ascend: str
     pub pause_bottom: str
@@ -638,6 +661,29 @@ pub fn copy(lang: core.Lang) -> Copy {
             of: "of"
             from_scratch: "From scratch"
             templates: "Templates"
+            template_how_label: "How"
+            template_purpose_label: "Best for"
+            purpose_relax: "Relax"
+            purpose_sleep: "Sleep"
+            purpose_focus: "Focus"
+            purpose_energize: "Energize"
+            purpose_control: "Breathing control"
+            template_buteyko_name: "Buteyko"
+            template_buteyko_how: "Breathe through the nose with a smaller volume and gentle pauses; keep the empty hold comfortable (8-11 s), never forced."
+            template_478_name: "4-7-8 breathing"
+            template_478_how: "Inhale 4 s through the nose, hold 7 s and exhale 8 s through the mouth."
+            template_box_name: "Box breathing"
+            template_box_how: "Inhale 4 s through the nose, hold 4 s, exhale 4 s, hold 4 s. Ease the count if it feels strained."
+            template_cyclic_name: "Cyclic sighing"
+            template_cyclic_how: "Inhale through the nose, add a short second inhale, then exhale long and fully through the mouth."
+            template_prolonged_name: "Prolonged exhale"
+            template_prolonged_how: "Inhale 4 s through the nose and exhale 6 s slowly; keep the exhale longer than the inhale."
+            template_coherent_name: "Coherent breathing"
+            template_coherent_how: "Inhale 5 s and exhale 5 s through the nose at a steady pace (~6 breaths/min)."
+            template_alternate_name: "Alternate nostril breathing"
+            template_alternate_how: "Close one nostril, inhale through the other, then switch and exhale slowly; alternate sides each round."
+            template_wim_hof_name: "Wim Hof method"
+            template_wim_hof_how: "Take 30 deep, fast breaths; release the air and hold as long as comfortable. Repeat 3-4 rounds. The timer covers the 30 breaths."
             descend: "Lowering"
             ascend: "Raising"
             pause_bottom: "Bottom pause"
@@ -965,6 +1011,29 @@ pub fn copy(lang: core.Lang) -> Copy {
             of: "de"
             from_scratch: "Do zero"
             templates: "Modelos"
+            template_how_label: "Como"
+            template_purpose_label: "Melhor para"
+            purpose_relax: "Relaxar"
+            purpose_sleep: "Dormir"
+            purpose_focus: "Focar"
+            purpose_energize: "Energizar"
+            purpose_control: "Controle da respiração"
+            template_buteyko_name: "Buteyko"
+            template_buteyko_how: "Respire pelo nariz com volume menor e pausas suaves; mantenha a retenção vazia confortável (8-11 s), sem forçar."
+            template_478_name: "Respiração 4-7-8"
+            template_478_how: "Inspire 4 s pelo nariz, segure 7 s e expire 8 s pela boca."
+            template_box_name: "Respiração quadrada"
+            template_box_how: "Inspire 4 s pelo nariz, segure 4 s, expire 4 s, segure 4 s. Diminua a contagem se ficar esforçado."
+            template_cyclic_name: "Suspiro fisiológico"
+            template_cyclic_how: "Inspire pelo nariz, dê um segundo suspiro curto e expire longo e completo pela boca."
+            template_prolonged_name: "Expiração prolongada"
+            template_prolonged_how: "Inspire 4 s pelo nariz e expire 6 s devagar; mantenha a expiração mais longa que a inspiração."
+            template_coherent_name: "Respiração coerente"
+            template_coherent_how: "Inspire 5 s e expire 5 s pelo nariz, em ritmo constante (~6 respirações/min)."
+            template_alternate_name: "Respiração alternada"
+            template_alternate_how: "Feche uma narina, inspire pela outra, troque e expire devagar; alterne os lados a cada ciclo."
+            template_wim_hof_name: "Método Wim Hof"
+            template_wim_hof_how: "Faça 30 respirações profundas e rápidas; solte o ar e segure o máximo confortável. Repita 3-4 ciclos. O timer cobre as 30 respirações."
             descend: "Descendo"
             ascend: "Subindo"
             pause_bottom: "Pausa em baixo"
