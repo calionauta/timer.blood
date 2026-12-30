@@ -611,6 +611,15 @@
           "to": "done"
         }
       ]
+    },
+    {
+      "id": "QCU-28",
+      "title": "Upgrade toolchain to Blood 0.0.28+ once Venule upgrades past 0.0.23",
+      "state": "proposed",
+      "group": "QCU",
+      "at": "2026-12-30T16:04:33Z",
+      "by": "gemini",
+      "desc": "Upstream-blocked: timer.blood pins Venule 0.0.3 + Blood 0.0.23 (and venule@0.0.6 on npm still hardcodes toolchain 0.0.23). Once Venule ships a Blood 0.0.28+ release, migrate timer.blood and adopt native Blood 0.0.26-0.0.28 improvements:\n\n- Replace src/sound/wav.blood custom WAV16 encoder with native audio.encode_wav_mono_i16 (and leverage audio bandlimiting/SIMD synthesis).\n- Drop caps: [.Fs] from audio dependency edge if no longer required.\n- Adopt Android accessibility announcement hook (blood_ui_a11y_announce) for phase/set transitions and timer completion cues.\n- Audit 0.0.23 -> 0.0.28 breaking changes (std.json, ui/ui.android signatures, Venule App hooks) and verify full gate (bash scripts/verify-all.sh + bandage --fail-on warn).\n\nDone when: Venule upgraded, scripts/venule check + test + Android APK build pass, custom WAV encoder removed, and bandage --fail-on warn is clean."
     }
   ]
 }
