@@ -36,3 +36,5 @@ Scripts that need the Android SDK source `scripts/android-env.sh` (`ANDROID_HOME
   preview state and transient flags before saving. Active sessions survive only as `resume` snapshot.
 - Run `blood lint` on edited files and resolve warnings and applicable advice; keep touched functions within `bandage` complexity limits (`bandage complexity`). Never add `blood-lint.json` allow lists, weaken checks to pass, or add unjustified `bandage-ignore-next-line` comments; fix the code.
 - `dist/`, `build/` are gitignored build outputs.
+- **Scope & stdlib first:** Check `blood guide packages`, `std.sig`, and `pkg.sig` before writing helpers — never duplicate official Blood primitives (`html`, `std.Redacted`, `std.enc`, `std.url`, `std.bytes` SIMD), and keep test-only or optional tooling in separate `pkg/*` workspace members (`test_deps`).
+- **Orthogonal, immediate-mode APIs:** Keep one primary verb per operation — let Blood carry the semantics (`mut buf`, defaulted `options = ...` with struct labels, `Vec.push`, `linear` frame tokens) instead of adding single-field wrappers, preset variants, or intermediate trees/buffers that force double passes.
